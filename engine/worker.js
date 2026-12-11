@@ -132,14 +132,15 @@ async function init(base, opts) {
 
   // warm-up so the first real photo is not slow
   const t1 = now();
-  await sessions.yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) });
-  // warm the body model at the batch sizes a photo usually has
-  for (const n of [2, 3]) await sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) });
-  for (const n of [2, 3]) await sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) });
-  await sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) });
-  await sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(3 * 112 * 112), [1, 3, 112, 112]) });
-  await sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(3 * 256 * 128), [1, 3, 256, 128]) });
+  const warm = {};
+  const step = async (k, fn) => { const t = now(); await fn(); warm[k] = Math.round(now() - t); };
+  await step('yunet', () => sessions.yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) }));
+  await step('yolox', () => sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) }));
+  // the face and body models are also warmed at the batch sizes a photo usually has
+  for (const n of [1, 2, 3]) await step('sface' + n, () => sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) }));
+  for (const n of [1, 2, 3]) await step('osnet' + n, () => sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) }));
   const tWarm = now() - t1;
+  prof.warm = warm;
   postMessage({
     type: 'ready',
     stats: { backend, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads },
