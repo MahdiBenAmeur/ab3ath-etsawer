@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '23';
+const BUILD = '24';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -287,7 +287,7 @@ function renderScanStart(fresh) {
 function updateScanCount() {
   $('scan-done').textContent = String(S.scan.done);
   $('scan-total').textContent = String(S.scan.total);
-  $('scan-bar').style.clipPath = `inset(0 ${100 - (S.scan.total ? (S.scan.done / S.scan.total) * 100 : 0)}% 0 0)`;
+  $('scan-bar').style.transform = `scaleX(${S.scan.total ? S.scan.done / S.scan.total : 0})`;
   // time left from the real pace since the first photo came back (not counting the warm-up wait)
   const done = S.scan.done - S.scan.startIndex, left = S.scan.total - S.scan.done;
   let eta = '';
@@ -495,11 +495,13 @@ const onceGroups = () => S.groups.filter((g) => !isMain(g)).sort((a, b) => b.pho
 function renderResults(animate) {
   const main = mainGroups(), once = onceGroups();
   const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
-  $('results-title').textContent = main.length ? plural(main.length, 'person', 'people')
-    : once.length ? plural(once.length, 'person', 'people') : 'Nobody found';
+  const who = main.length ? `${plural(main.length, 'person', 'people')} in them.`
+    : once.length ? `${plural(once.length, 'person', 'people')} in them.` : 'Nobody in them.';
+  $('results-title').replaceChildren(`${plural(S.photos.length, 'photo', 'photos')}.`, h('br'), h('em', {}, who));
+  parkPanel();
   if (!main.length && once.length) $('others').open = true; // nothing up top, so show them straight away
-  $('results-sub').textContent = `in ${plural(S.photos.length, 'photo', 'photos')}` + (noPeople ? `, ${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}` : '')
-    + (main.length ? '. Tap someone to name them or fix a mix-up.' : '');
+  $('results-sub').textContent = (noPeople ? `${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}. ` : '')
+    + (main.length ? 'Tap a name to see their photos or fix a mix-up.' : '');
   const list = $('people-list');
   // FLIP: rows that stay glide to their new place, new rows fade in, instead of jumping
   const before = animate ? null : flipCapture(list);
@@ -510,6 +512,7 @@ function renderResults(animate) {
   $('others-label').textContent = `More people (${once.length})`;
   $('others-list').replaceChildren(...once.map((g) => personRow(g, -1)));
   $('send-all').disabled = !main.length;
+  placePanel(false);
 }
 
 function flipCapture(container) {
@@ -534,19 +537,19 @@ function personRow(g, staggerIndex) {
   const st = sendState(g);
   const n = st.total;
   const done = st.done;
-  const name = g.name || "Who's this?";
-  const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} of ${n} not sent yet` : plural(n, 'photo', 'photos'));
-  if (g.faceless) meta.append(h('span', { class: 'badge' }, '  ', icon('shirt'), 'by outfit'));
+  const name = g.name || 'Add a name';
+  const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} left` : String(n));
+  if (g.faceless) meta.prepend(h('span', { class: 'badge', title: 'Matched by outfit' }, icon('shirt')));
   const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor),
     'aria-label': `${g.name || 'Unnamed person'}, ${plural(n, 'photo', 'photos')}. Open to name or fix` },
     h('img', { class: 'avatar', src: g.avatar, alt: '' }),
-    h('span', { class: 'row-text' }, h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta));
+    h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta);
   const pop = done && justSent.has(g.anchor);
   if (pop) justSent.delete(g.anchor);
   const pill = h('button', { class: 'pill' + (done ? ' done' : '') + (pop ? ' pop' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` },
-    icon(done ? 'check' : 'send'), done ? 'Sent' : 'Send');
+    done ? 'Sent' : 'Send');
   pill.addEventListener('click', () => shareGroup(g, pill));
-  const li = h('li', { class: 'row', 'data-anchor': g.anchor }, main, pill);
+  const li = h('li', { class: 'row' + (saCurrent() === g ? ' next' : ''), 'data-anchor': g.anchor }, main, pill);
   if (staggerIndex >= 0 && staggerIndex < 12 && !reduceMotion()) { li.classList.add('entering'); li.style.animationDelay = `${60 + staggerIndex * 45}ms`; }
   return li;
 }
@@ -593,7 +596,7 @@ function shareGroup(g, btn) {
     shareBusy = false;
     if (btn) btn.classList.remove('busy');
     refreshRows();
-    if (openSheetId === 'sheet-person') fillPersonSheet();
+    if (panelOpen) fillPersonSheet();
   });
 }
 
@@ -674,27 +677,60 @@ for (const root of document.querySelectorAll('.sheet-root')) {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSheetId) closeSheet(openSheetId); });
 
 /* ---------------- person sheet ---------------- */
-let personAnchor = null;
+let personAnchor = null, panelOpen = false;
 function currentGroup() { return personAnchor != null ? S.byInstance.get(personAnchor) : null; }
 
+/** Tap a name: their photos open right under it. Tap again (or another name) to close. */
 function openPerson(anchor) {
+  const cur = currentGroup();
+  if (panelOpen && cur && cur === S.byInstance.get(anchor)) { closePerson(); return; }
+  if (panelOpen) commitName();
   personAnchor = anchor;
+  panelOpen = true;
   $('ps-merge-pick').hidden = true;
   $('ps-merge').classList.remove('on');
   fillPersonSheet();
-  openSheet('sheet-person');
+  placePanel(true);
 }
+function closePerson() {
+  if (!panelOpen) return;
+  commitName();
+  panelOpen = false;
+  const panel = $('person-panel');
+  const li = panel.closest('.row');
+  if (li) li.classList.remove('open');
+  panel.hidden = true;
+  document.body.append(panel);
+}
+/** rows get rebuilt on every change: keep the panel in the page while they are */
+function parkPanel() {
+  const panel = $('person-panel');
+  if (panel.parentNode !== document.body) document.body.append(panel);
+}
+function placePanel(scroll) {
+  if (!panelOpen) return;
+  const g = currentGroup();
+  const li = g && document.querySelector(`.rows [data-anchor="${g.anchor}"]`);
+  if (!li) { closePerson(); return; }
+  const panel = $('person-panel');
+  if (panel.parentNode !== li) li.append(panel);
+  li.classList.add('open');
+  panel.hidden = false;
+  if (scroll) requestAnimationFrame(() => li.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' }));
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panelOpen && !openSheetId && document.activeElement !== $('ps-name')) closePerson(); });
 
 function fillPersonSheet() {
   const g = currentGroup();
-  if (!g) { closeSheet('sheet-person'); return; }
+  if (!g) { closePerson(); return; }
   const all = [...g.photos];
   if (S.settings.noFace) for (const p of S.photos) if (!p.count && !p.error && !all.includes(p.id)) all.push(p.id);
   const ex = excludedFor(g);
   const chosen = all.filter((id) => !ex.has(id)).length;
   $('ps-avatar').src = g.avatar;
   if (document.activeElement !== $('ps-name')) $('ps-name').value = g.name || '';
-  $('ps-meta').textContent = `In ${plural(g.photos.size, 'photo', 'photos')}` + (g.faceless ? ', matched by outfit' : '');
+  $('ps-meta').textContent = g.faceless ? 'Matched by outfit, not by face.' : '';
+  $('ps-meta').hidden = !g.faceless;
   renderSuggestion(g);
   const grid = $('ps-grid');
   grid.replaceChildren(...S.photos.filter((p) => all.includes(p.id)).map((p) => {
@@ -848,7 +884,7 @@ async function commitName() {
     regroup();
     refreshRows();
     renderHomePeople();
-    if (openSheetId === 'sheet-person') fillPersonSheet();
+    if (panelOpen) fillPersonSheet();
   } catch (e) {
     logEvent('Naming failed: ' + (e && e.message));
     toast('Could not save that name.');
@@ -891,77 +927,58 @@ $('ps-hide').addEventListener('click', () => {
   if (!g) return;
   const ids = g.members.map((m) => m.id);
   ids.forEach((id) => S.hidden.add(id));
-  closeSheet('sheet-person');
+  closePerson();
   regroup();
   refreshRows();
   toast('Removed from the list.', 'Undo', () => { ids.forEach((id) => S.hidden.delete(id)); regroup(); refreshRows(); });
 });
 
-/* ---------------- send to everyone ---------------- */
-const SA = { queue: [], i: 0, sent: 0 };
-
+/* ---------------- send to everyone: one tap per friend, right in the list ---------------- */
+// Each WhatsApp share needs its own tap, so the big button walks down the list: it names
+// who is next, the row lights up, one tap sends to them, and it moves on.
+const SA = { active: false, queue: [], i: 0 };
+function saCurrent() { return SA.active ? S.byInstance.get(SA.queue[SA.i]) || null : null; }
+function saAdvance() {
+  while (SA.i < SA.queue.length) {
+    const g = S.byInstance.get(SA.queue[SA.i]);
+    if (g && photosFor(g).length && !sendState(g).done) return;
+    SA.i++;
+  }
+  saStop();
+  toast('Everyone has their photos.');
+}
+function saStop() { SA.active = false; SA.queue = []; SA.i = 0; renderSendAll(); refreshRows(); }
+function renderSendAll() {
+  const g = saCurrent();
+  const btn = $('send-all');
+  btn.classList.toggle('next', !!g);
+  btn.querySelector('span').textContent = g ? `Send to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
+  $('sa-line').hidden = !!g;
+  $('sa-skip').hidden = !g;
+  $('sa-stop').hidden = !g;
+}
+function scrollToNext() {
+  const g = saCurrent();
+  const li = g && document.querySelector(`#people-list [data-anchor="${g.anchor}"]`);
+  if (li) li.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+}
 $('send-all').addEventListener('click', () => {
-  SA.queue = mainGroups().filter((g) => photosFor(g).length).map((g) => g.anchor);
-  if (!SA.queue.length) return;
-  SA.i = 0; SA.sent = 0;
-  const firstUnsent = SA.queue.findIndex((a) => { const g = S.byInstance.get(a); return g && !sendState(g).done; });
-  if (firstUnsent > 0) SA.i = firstUnsent;
-  $('sa-done').hidden = true; $('sa-card').hidden = false; $('sa-dock').hidden = false;
-  fillSendAll(false);
-  openSheet('sheet-sendall');
+  if (!SA.active) {
+    SA.queue = mainGroups().filter((g) => photosFor(g).length && !sendState(g).done).map((g) => g.anchor);
+    if (!SA.queue.length) { toast('Everyone already has their photos.'); return; }
+    SA.active = true; SA.i = 0;
+    renderSendAll(); refreshRows(); scrollToNext();
+    return;
+  }
+  const g = saCurrent();
+  if (!g) { SA.i++; saAdvance(); renderSendAll(); return; }
+  shareGroup(g, $('send-all')).then((complete) => {
+    if (complete) { SA.i++; saAdvance(); }
+    renderSendAll(); refreshRows(); scrollToNext();
+  });
 });
-
-function fillSendAll(animate) {
-  const g = S.byInstance.get(SA.queue[SA.i]);
-  if (!g) return nextSendAll();
-  const card = $('sa-card');
-  const apply = () => {
-    const st = sendState(g);
-    $('sa-step').textContent = `${SA.i + 1} of ${SA.queue.length}`;
-    $('sa-avatar').src = g.avatar;
-    $('sa-name').textContent = g.name || 'Not named yet';
-    $('sa-meta').textContent = st.done ? `Already sent ${plural(st.total, 'photo', 'photos')}` : st.partial ? `${st.left} of ${st.total} not sent yet` : plural(st.total, 'photo', 'photos');
-    $('sa-send').querySelector('span').textContent = st.done ? 'Send again' : st.partial ? `Send the other ${st.left}` : 'Send';
-    // a fanned peek at the photos about to go, so you can trust it at a glance
-    const ps = photosFor(g);
-    const fan = [[-8, 6], [-3, 1], [2, 0], [7, 3]];
-    $('sa-peek').replaceChildren(...ps.slice(0, 4).map((p, k) => h('img', { src: p.thumbUrl, alt: '', style: `--r:${fan[k][0]}deg;--y:${fan[k][1]}px` })),
-      ps.length > 4 ? h('span', { class: 'more' }, `+${ps.length - 4}`) : null);
-    $('sa-dots').replaceChildren(...SA.queue.map((a, k) => {
-      const gg = S.byInstance.get(a);
-      return h('i', { class: k === SA.i ? 'now' : gg && sendState(gg).done ? 'sent' : '' });
-    }));
-  };
-  if (!animate || reduceMotion()) { apply(); return; }
-  card.classList.remove('in-right');
-  card.classList.add('out-left');
-  setTimeout(() => { apply(); card.classList.remove('out-left'); void card.offsetWidth; card.classList.add('in-right'); }, 200);
-}
-
-function nextSendAll() {
-  SA.i++;
-  if (SA.i >= SA.queue.length) return finishSendAll();
-  fillSendAll(true);
-}
-
-function finishSendAll() {
-  $('sa-card').hidden = true;
-  $('sa-dock').hidden = true;
-  $('sa-done').hidden = false;
-  const done = SA.queue.filter((a) => { const g = S.byInstance.get(a); return g && sendState(g).done; }).length;
-  $('sa-done-meta').textContent = `${done} of ${SA.queue.length} sent`;
-  $('sa-dots').replaceChildren();
-  const mark = $('sa-done').querySelector('.done-mark');
-  const clone = mark.cloneNode(true); mark.replaceWith(clone); // replay the drawing
-  setTimeout(() => { if (openSheetId === 'sheet-sendall') closeSheet('sheet-sendall'); }, 2200);
-}
-
-$('sa-send').addEventListener('click', () => {
-  const g = S.byInstance.get(SA.queue[SA.i]);
-  if (!g) return nextSendAll();
-  shareGroup(g, $('sa-send')).then((complete) => { if (complete) { SA.sent++; nextSendAll(); } else fillSendAll(false); });
-});
-$('sa-skip').addEventListener('click', () => nextSendAll());
+$('sa-skip').addEventListener('click', () => { SA.i++; saAdvance(); if (SA.active) { renderSendAll(); refreshRows(); scrollToNext(); } });
+$('sa-stop').addEventListener('click', saStop);
 
 /* ---------------- settings ---------------- */
 function saveSettings() { local.set('settings', { noFace: S.settings.noFace, batch: S.settings.batch, strict: S.settings.strict }); }
@@ -1012,6 +1029,8 @@ $('st-strict').addEventListener('input', (e) => {
 $('st-reset').addEventListener('click', () => {
   if (S.photos.length && !confirm('Clear these photos and start over? Saved people stay.')) return;
   resetBatch(true);
+  if (SA.active) saStop();
+  closePerson();
   closeSheet('sheet-settings');
   go('home');
 });
@@ -1102,63 +1121,7 @@ function toast(msg, actionLabel, onAction) {
 $('pick').addEventListener('click', pickPhotos);
 $('add-more').addEventListener('click', pickPhotos);
 
-/* ---------------- home demo: photos fly to the friend they belong to ---------------- */
-const demo = (() => {
-  const stack = $('demo-stack');
-  const people = [...document.querySelectorAll('.demo-p')];
-  const seq = [0, 1, 0, 2, 1, 0, 2, 1, 0, 2, 2, 1];
-  const tilt = [-7, 4, -3, 6];
-  const counts = [0, 0, 0];
-  let k = 0, timer = 0, running = false;
-
-  function card(i) {
-    const c = seq[i % seq.length], r = tilt[i % tilt.length];
-    const el = h('div', { class: 'demo-card', style: `--c:var(--who-${c});--r:${r}deg` }, h('div', { class: 'ph' }), h('div', { class: 'cap' }));
-    el.dataset.c = c; el.dataset.r = r;
-    return el;
-  }
-  function fill() {
-    stack.replaceChildren();
-    for (let i = 3; i >= 0; i--) stack.append(card(k + i)); // last child sits on top
-    stack.lastElementChild && (stack.lastElementChild.dataset.i = k);
-  }
-  function step() {
-    if (!running) return;
-    const top = stack.lastElementChild;
-    if (!top) return;
-    const c = +top.dataset.c, r = +top.dataset.r;
-    const av = people[c].querySelector('.demo-av');
-    const a = top.getBoundingClientRect(), b = av.getBoundingClientRect();
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
-    const fly = top.animate([
-      { transform: `translate(0, 0) rotate(${r}deg) scale(1)`, opacity: 1 },
-      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 22}px) rotate(${r / 3}deg) scale(0.72)`, opacity: 1, offset: 0.5 },
-      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(0.28)`, opacity: 0 },
-    ], { duration: 760, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' });
-    const done = () => {
-      if (!running) return;
-      counts[c]++;
-      people[c].querySelector('b').textContent = String(counts[c]);
-      av.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' });
-      top.remove();
-      k++;
-      const fresh = card(k + 3);
-      stack.prepend(fresh);
-      fresh.animate([{ opacity: 0, transform: `translateY(8px) rotate(${fresh.dataset.r}deg)` }, { opacity: 1, transform: `rotate(${fresh.dataset.r}deg)` }], { duration: 320, easing: 'ease-out' });
-      if (counts[0] + counts[1] + counts[2] >= 15) {
-        counts.fill(0);
-        setTimeout(() => people.forEach((p) => { p.querySelector('b').textContent = '0'; }), 700);
-      }
-      timer = setTimeout(step, 560);
-    };
-    fly.onfinish = done;
-  }
-  fill();
-  return {
-    start() { if (running || reduceMotion()) return; running = true; timer = setTimeout(step, 700); },
-    stop() { running = false; clearTimeout(timer); },
-  };
-})();
+const demo = { start() {}, stop() {} }; // the home page no longer animates
 document.addEventListener('visibilitychange', () => { if (document.hidden) demo.stop(); else if (S.screen === 'home') demo.start(); });
 
 /** Service worker first, so the model downloads go through it and get cached for next time. */

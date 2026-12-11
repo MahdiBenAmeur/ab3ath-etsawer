@@ -1,33 +1,44 @@
-# ab3ath etsawer: design
+# ab3ath: design
 
-**World: Par Avion.** The app is an airmail envelope. Photos arrive as a pile of mail, get sorted into one envelope per friend, and each send lands a red postmark on that friend's stamp. Light only; there is no dark theme.
+**One quiet page.** The whole app lives on one page:
+
+- Pick photos.
+- Watch the people appear.
+- Send each person their photos.
+
+There are no screens to navigate and no pop-up sheets, except Settings. Tapping a name opens that person's photos in place, right under their line. Light only.
 
 ## Palette
 | Token | Hex | Use |
 |---|---|---|
-| `--paper` | #F6F8FC | page (airmail sheet) |
-| `--paper-raised` | #FFFFFF | envelope, sheets, stamp paper |
-| `--paper-sunk` | #E8EDF6 | tracks, wells |
-| `--ink` / `--ink-2` / `--ink-3` | #1B2238 / #47526E / #5B6683 | text, all AA on paper |
-| `--blue` | #1F4FA3 | every action; white on it 7.6:1 |
-| `--blue-soft` | #E3EBF8 | secondary buttons, chips, row Send |
-| `--red` | #D9363E | the postmark and the chevron border only |
-| `--red-text` / `--danger` | #B3262E | destructive text |
+| `--bg` | #FFFFFF | page |
+| `--soft` | #F3F5F9 | empty tiles, tip box, quiet button |
+| `--ink` | #1B2238 | text, the main button |
+| `--ink-2` | #6B7590 | secondary text (4.7:1 on white) |
+| `--sep` | #ECEFF5 | hairlines between people |
+| `--blue` | #1F4FA3 | every "Send", links, the button while sending to everyone |
+| `--red` | #B3262E | destructive only |
 
 ## Type
-- Display and numbers: **Archivo** 600 to 800, self-hosted (`assets/fonts`), tracking -0.03em.
-- Body: the platform sans at 17px.
+Inter, self-hosted (`assets/fonts`), with the platform sans as the fallback.
 
-## Materials
-- **Chevron border** (`--chevron`): a red and blue diagonal stripe. Used on the top edge, the sheet tops, the home envelope and the progress bar. Nowhere else.
-- **Stamps:** every face is a perforated stamp (CSS mask, `--perf` pitch).
-- **Postmark:** a red ring reading SENT that lands on a friend's stamp once their photos are sent. It is the only "sent" signal; the pill just turns quiet.
-- **Etiquette:** the blue PAR AVION label with «ابعث التصاور».
+- Headline: 30px/600 at -0.03em, with its second line in `--ink-2`.
+- Body: 16px.
+- Small text: 13 to 14px.
 
-## Logo
-`assets/brand/mark.svg` is a postal-blue stamp with a white Archivo "3" and two red cancellation waves. App icons (`icons/`) come from `assets/brand/icon-*.svg`: the stamp on an airmail-bordered square.
+## Layout
+- Top: the wordmark, plus a "Settings" text link.
+- Headline: "49 photos. / 9 people in them."
+- People: one line each, with a 36px face, the name, the photo count, and a blue "Send" (it turns into a grey "Sent").
+- Dock: one full-width ink button with a single line of small text under it.
+
+## Send to everyone
+Every WhatsApp share needs its own tap, so the big button walks down the list:
+
+1. The first tap arms it. The next person's line lights up, and the button reads "Send to Amira · 1 of 9".
+2. Each further tap sends to the highlighted person and moves on to the next.
+3. "Skip" and "Stop" sit under the button.
 
 ## Motion
-- Exponential ease-out everywhere.
-- Sheets use the drawer curve.
-- The one authored moment is the postmark stamp-down (520ms).
+- Short fades and a 6px rise on entry.
+- Nothing decorative.

@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>ab3ath etsawer</title>
+  <title>ab3ath</title>
   <meta name="description" content="Pick your photos. ab3ath finds who is in each one and you send every friend their photos on WhatsApp. Runs on your phone.">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#F6F8FC">
-  <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ab3ath">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=23">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -39,70 +39,45 @@
 
 <div class="app" id="app" data-screen="home">
   <header class="topbar">
-    <div class="brand" aria-label="ab3ath etsawer">
-      <img class="brand-mark" src="assets/brand/mark.svg" alt="" width="45" height="42">
-      <div class="wordmark">ab3ath <span>etsawer</span></div>
-    </div>
-    <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">
-      <svg class="i"><use href="#i-sliders"/></svg>
-    </button>
+    <div class="wordmark">ab3ath</div>
+    <button class="link" id="open-settings" type="button">Settings</button>
   </header>
 
   <main class="screens">
-    <!-- HOME -->
+    <!-- before any photos -->
     <section class="screen" id="screen-home" aria-labelledby="home-title">
-      <h1 class="display" id="home-title">Send everyone<br>their photos.</h1>
-      <p class="lede">Pick the photos from tonight. ab3ath works out who is in each one, even turned away from the camera, and you send every friend their own.</p>
+      <h1 class="headline" id="home-title">Send everyone<br><em>their photos.</em></h1>
+      <p class="lede">Pick the photos from tonight. ab3ath finds who is in each one, even turned away from the camera, and you send every friend their own on WhatsApp.</p>
 
-      <div class="envelope" aria-hidden="true"><div class="envelope-in">
-      <span class="etiquette"><span>PAR AVION</span><i></i><span lang="ar" dir="rtl">ابعث التصاور</span></span>
-      <div class="demo" id="demo">
-        <div class="demo-stack" id="demo-stack"></div>
-        <svg class="demo-path" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M2 20 C 35 20, 55 20, 98 20"/></svg>
-        <div class="demo-people" id="demo-people">
-          <div class="demo-p" data-c="0"><span class="demo-av"></span><b>0</b></div>
-          <div class="demo-p" data-c="1"><span class="demo-av"></span><b>0</b></div>
-          <div class="demo-p" data-c="2"><span class="demo-av"></span><b>0</b></div>
-        </div>
-      </div>
-      </div></div>
-
-      <div class="people-strip" id="home-people" hidden>
-        <div class="eyebrow">Your people</div>
-        <div class="strip" id="home-people-list"></div>
+      <div class="known" id="home-people" hidden>
+        <p class="small">Remembers</p>
+        <div class="faces" id="home-people-list"></div>
       </div>
 
       <div class="tip" id="install-tip" hidden>
-        <p>Add ab3ath to your Home Screen: tap <svg class="i inline" aria-label="Share"><use href="#i-share"/></svg> then <b>Add to Home Screen</b>. It opens like an app and remembers your people for longer.</p>
+        <p>Add it to your Home Screen: tap <svg class="i inline" aria-label="Share"><use href="#i-share"/></svg> then <b>Add to Home Screen</b>. It opens like an app and remembers your people for longer.</p>
         <button class="tip-x" id="install-tip-x" type="button" aria-label="Dismiss tip"><svg class="i"><use href="#i-x"/></svg></button>
-      </div>
-
-      <div class="engine-line" id="engine-line" data-state="loading">
-        <span class="engine-ring" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><circle class="arc" cx="10" cy="10" r="8" pathLength="100"/></svg></span>
-        <span id="engine-text">Getting ready</span>
       </div>
     </section>
 
-    <!-- SCANNING -->
+    <!-- scanning -->
     <section class="screen" id="screen-scan" aria-labelledby="scan-title" hidden>
-      <div class="scan-head">
-        <h1 class="title" id="scan-title">Finding people</h1>
-        <div class="count"><span id="scan-done">0</span><span class="of">/<span id="scan-total">0</span></span></div>
-      </div>
+      <h1 class="headline"><span id="scan-title">Finding people</span><br><em><span id="scan-done">0</span> of <span id="scan-total">0</span> photos</em></h1>
       <div class="bar" aria-hidden="true"><span id="scan-bar"></span></div>
-      <p class="eta" id="scan-eta" aria-live="off"></p>
+      <p class="small eta" id="scan-eta" aria-live="off"></p>
       <div class="live-people" id="live-people" aria-live="polite"></div>
       <div class="thumb-grid" id="scan-grid"></div>
     </section>
 
-    <!-- RESULTS -->
+    <!-- results -->
     <section class="screen" id="screen-results" aria-labelledby="results-title" hidden>
-      <h1 class="title" id="results-title">People</h1>
-      <p class="sub" id="results-sub"></p>
+      <h1 class="headline" id="results-title">People</h1>
+      <p class="small" id="results-sub"></p>
+      <button class="link add" id="add-more" type="button">+ Add more photos</button>
       <ul class="rows" id="people-list"></ul>
       <details class="others" id="others" hidden>
         <summary><span id="others-label">More people</span><svg class="i"><use href="#i-chevron"/></svg></summary>
-        <p class="hint" style="margin-top:0">Seen in one photo, or never facing the camera. Tap one to name them and they move up.</p>
+        <p class="small">Seen in one photo, or never facing the camera.</p>
         <ul class="rows" id="others-list"></ul>
       </details>
     </section>
@@ -110,100 +85,50 @@
 
   <footer class="dock" id="dock">
     <div class="dock-inner" data-for="home">
-      <button class="btn primary big" id="pick" type="button">
-        <svg class="i"><use href="#i-image-plus"/></svg><span>Choose photos</span>
-      </button>
+      <button class="btn" id="pick" type="button">Choose photos</button>
+      <p class="foot-line engine-line" id="engine-line" data-state="loading"><span class="arc" hidden></span><span id="engine-text">Getting ready</span></p>
     </div>
     <div class="dock-inner" data-for="scan" hidden>
-      <button class="btn quiet big" id="stop-scan" type="button">Stop</button>
+      <button class="btn quiet" id="stop-scan" type="button">Stop</button>
+      <p class="foot-line">Everything stays on your phone</p>
     </div>
-    <div class="dock-inner row2" data-for="results" hidden>
-      <button class="btn square" id="add-more" type="button" aria-label="Add more photos">
-        <svg class="i"><use href="#i-image-plus"/></svg>
-      </button>
-      <button class="btn primary big" id="send-all" type="button">
-        <svg class="i"><use href="#i-send"/></svg><span>Send to everyone</span>
-      </button>
+    <div class="dock-inner" data-for="results" hidden>
+      <button class="btn" id="send-all" type="button"><span>Send to everyone</span></button>
+      <p class="foot-line"><span id="sa-line">Everything stays on your phone</span><button class="link" id="sa-skip" type="button" hidden>Skip</button><button class="link" id="sa-stop" type="button" hidden>Stop</button></p>
     </div>
   </footer>
 </div>
 
 <input type="file" id="picker" class="file-input" accept="image/*" multiple tabindex="-1" aria-hidden="true">
 
-<!-- PERSON SHEET -->
-<div class="sheet-root" id="sheet-person" hidden>
-  <div class="scrim" data-close></div>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ps-name">
-    <div class="grab" aria-hidden="true"></div>
-    <div class="sheet-scroll">
-      <div class="ps-head">
-        <img class="avatar xl" id="ps-avatar" alt="">
-        <div class="ps-id">
-          <input class="name-input" id="ps-name" type="text" placeholder="Who's this?" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="40">
-          <div class="meta" id="ps-meta"></div>
-        </div>
-      </div>
-      <div class="ps-suggest" id="ps-suggest" hidden></div>
-      <div class="ps-actions">
-        <button class="chip" id="ps-merge" type="button"><svg class="i"><use href="#i-merge"/></svg>Same person as…</button>
-        <button class="chip" id="ps-hide" type="button"><svg class="i"><use href="#i-hide"/></svg>Not a friend</button>
-      </div>
-      <div class="merge-pick" id="ps-merge-pick" hidden>
-        <div class="eyebrow">Tap who this also is</div>
-        <div class="strip wrap" id="ps-merge-list"></div>
-      </div>
-      <p class="hint" id="ps-hint">Tap a photo to leave it out. Press and hold to see it bigger.</p>
-      <div class="thumb-grid selectable" id="ps-grid"></div>
-    </div>
-    <div class="sheet-dock">
-      <button class="btn primary big" id="ps-send" type="button"><svg class="i"><use href="#i-send"/></svg><span>Send</span></button>
-    </div>
+<!-- one person, opened in place under their line -->
+<div class="panel" id="person-panel" hidden>
+  <img id="ps-avatar" alt="" hidden>
+  <input class="name-input" id="ps-name" type="text" placeholder="Add a name" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="40" aria-label="Name">
+  <p class="small" id="ps-meta"></p>
+  <div class="ps-suggest" id="ps-suggest" hidden></div>
+  <div class="ps-actions">
+    <button class="link" id="ps-send" type="button"><span>Send</span></button>
+    <button class="link muted" id="ps-merge" type="button">Same person as…</button>
+    <button class="link muted" id="ps-hide" type="button">Not a friend</button>
   </div>
+  <div class="merge-pick" id="ps-merge-pick" hidden>
+    <p class="small">Tap who this also is</p>
+    <div class="faces" id="ps-merge-list"></div>
+  </div>
+  <div class="thumb-grid selectable" id="ps-grid"></div>
+  <p class="small" id="ps-hint">Tap a photo to leave it out. Press and hold to see it bigger.</p>
 </div>
 
-<!-- SEND TO EVERYONE -->
-<div class="sheet-root" id="sheet-sendall" hidden>
-  <div class="scrim" data-close></div>
-  <div class="sheet compact" role="dialog" aria-modal="true" aria-labelledby="sa-name">
-    <div class="grab" aria-hidden="true"></div>
-    <div class="sa-stage" id="sa-stage">
-      <div class="sa-card" id="sa-card">
-        <div class="sa-step" id="sa-step"></div>
-        <img class="avatar xxl" id="sa-avatar" alt="">
-        <div class="sa-name" id="sa-name"></div>
-        <div class="meta" id="sa-meta"></div>
-        <div class="sa-peek" id="sa-peek" aria-hidden="true"></div>
-      </div>
-      <div class="sa-done" id="sa-done" hidden>
-        <svg class="done-mark" viewBox="0 0 112 112" aria-hidden="true">
-          <circle class="ring" cx="56" cy="56" r="48"/>
-          <circle class="ring2" cx="56" cy="56" r="40"/>
-          <text x="56" y="61" text-anchor="middle">SENT</text>
-          <path class="wave" d="M96 36c6-4 12-4 18 0s12 4 18 0"/>
-          <path class="wave" d="M100 56c6-4 12-4 18 0s12 4 18 0"/>
-          <path class="wave" d="M96 76c6-4 12-4 18 0s12 4 18 0"/>
-        </svg>
-        <div class="sa-name">Everyone has their photos</div>
-        <div class="meta" id="sa-done-meta"></div>
-      </div>
-    </div>
-    <div class="sa-dots" id="sa-dots" aria-hidden="true"></div>
-    <div class="sheet-dock row2" id="sa-dock">
-      <button class="btn quiet big" id="sa-skip" type="button">Skip</button>
-      <button class="btn primary big" id="sa-send" type="button"><svg class="i"><use href="#i-send"/></svg><span>Send</span></button>
-    </div>
-  </div>
-</div>
-
-<!-- SETTINGS -->
+<!-- settings -->
 <div class="sheet-root" id="sheet-settings" hidden>
   <div class="scrim" data-close></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st-title">
     <div class="grab" aria-hidden="true"></div>
     <div class="sheet-scroll">
-      <h2 class="title small" id="st-title">Settings</h2>
+      <h2 class="sheet-title" id="st-title">Settings</h2>
 
-      <div class="group-label">Sending</div>
+      <p class="group-label">Sending</p>
       <div class="list">
         <label class="list-row"><span>Also send photos with nobody in them</span><input type="checkbox" class="switch" id="st-noface"></label>
         <label class="list-row"><span>Photos per WhatsApp share</span>
@@ -211,7 +136,7 @@
         </label>
       </div>
 
-      <div class="group-label">Matching</div>
+      <p class="group-label">Matching</p>
       <div class="list">
         <div class="list-row col">
           <div class="spread"><span>How sure before grouping</span><span class="muted" id="st-strict-label">Balanced</span></div>
@@ -220,20 +145,20 @@
         </div>
       </div>
 
-      <div class="group-label">Saved people</div>
+      <p class="group-label">Saved people</p>
       <div class="list" id="st-people"></div>
 
-      <div class="list danger-zone">
-        <button class="list-row btnrow danger" id="st-reset" type="button"><span>Clear photos and start over</span><svg class="i"><use href="#i-rotate"/></svg></button>
+      <div class="list gap">
+        <button class="list-row btnrow danger" id="st-reset" type="button"><span>Clear photos and start over</span></button>
       </div>
 
-      <div class="group-label">Under the hood</div>
+      <p class="group-label">Under the hood</p>
       <div class="list">
         <div class="list-row col"><pre class="report" id="st-report"></pre></div>
-        <button class="list-row btnrow" id="st-copy" type="button"><span>Copy test report</span><svg class="i"><use href="#i-copy"/></svg></button>
-        <button class="list-row btnrow" id="st-gpu" type="button" hidden><span>Try the faster GPU mode again</span><svg class="i"><use href="#i-rotate"/></svg></button>
+        <button class="list-row btnrow" id="st-copy" type="button"><span>Copy test report</span></button>
+        <button class="list-row btnrow" id="st-gpu" type="button" hidden><span>Try the faster GPU mode again</span></button>
       </div>
-      <p class="fine"><svg class="i"><use href="#i-lock"/></svg>Photos and faces stay on this phone. Nothing is uploaded.</p>
+      <p class="small fine">Photos and faces stay on this phone. Nothing is uploaded.</p>
     </div>
   </div>
 </div>
@@ -244,6 +169,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=23"></script>
+<script type="module" src="app.js?v=24"></script>
 </body>
 </html>
