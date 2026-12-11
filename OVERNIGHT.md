@@ -129,3 +129,6 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   Fixed: a batch where everyone appears once said "Nobody yet"; now "22 people" with the list opened.
   Warm-up per model (desktop GPU): yunet 1.3 s, yolox 2.0 s, sface 1.1 s, osnet 1.7 s; all one-time shader
   compiles, overlapped with picking photos. Concurrent runs crash ORT WebGPU, so no parallel warm-up.
+- 07:10 Tested "Photos per WhatsApp share = 10" with a 25-photo person: 10 -> 10 -> 5 -> Sent, labels now
+  "15 of 25 not sent yet" / "Send the other 15". Static checks: every element id used exists, every icon
+  defined, no stale references. Row buttons get explicit accessible names.

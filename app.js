@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '18';
+const BUILD = '19';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -523,7 +523,8 @@ function personRow(g, staggerIndex) {
   const name = g.name || "Who's this?";
   const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} of ${n} not sent yet` : plural(n, 'photo', 'photos'));
   if (g.faceless) meta.append(h('span', { class: 'badge' }, '  ', icon('shirt'), 'by outfit'));
-  const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor) },
+  const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor),
+    'aria-label': `${g.name || 'Unnamed person'}, ${plural(n, 'photo', 'photos')}. Open to name or fix` },
     h('img', { class: 'avatar', src: g.avatar, alt: '' }),
     h('span', { class: 'row-text' }, h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta));
   const pop = done && justSent.has(g.anchor);
