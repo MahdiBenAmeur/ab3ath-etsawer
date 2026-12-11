@@ -44,3 +44,7 @@ Speed on a desktop GPU: about 130 ms per photo. The CPU fallback uses 4 threads
 - `engine/group.js`: who is who
 - `bench.html`: developer bench (timings per stage, grouping contact sheet)
 - `OVERNIGHT.md`: work log
+
+## Credits
+
+Landing avatars: "Notionists" by Zoish (https://heyzoish.gumroad.com/l/notionists), CC0 1.0, generated with DiceBear.
