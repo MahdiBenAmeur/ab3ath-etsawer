@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '10';
+const BUILD = '11';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -244,6 +244,15 @@ function updateScanCount() {
   $('scan-done').textContent = String(S.scan.done);
   $('scan-total').textContent = String(S.scan.total);
   $('scan-bar').style.transform = `scaleX(${S.scan.total ? S.scan.done / S.scan.total : 0})`;
+  // time left from the real pace since the first photo came back (not counting the warm-up wait)
+  const done = S.scan.done - S.scan.startIndex, left = S.scan.total - S.scan.done;
+  let eta = '';
+  if (S.scan.firstAt && done >= 3 && left > 0) {
+    const per = (performance.now() - S.scan.firstAt) / (done - 1);
+    const s = Math.ceil((per * left) / 1000);
+    eta = s <= 3 ? 'Almost done' : s < 60 ? `About ${s} s left` : `About ${Math.ceil(s / 60)} min left`;
+  }
+  $('scan-eta').textContent = eta;
 }
 
 function onPhoto(m) {
@@ -271,6 +280,7 @@ function onPhoto(m) {
     }
     if (tile) { tile.classList.remove('pending'); tile.append(h('img', { src: photo.thumbUrl, alt: '' })); }
   }
+  if (!S.scan.firstAt) S.scan.firstAt = performance.now();
   S.scan.done++;
   updateScanCount();
 }

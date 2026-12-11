@@ -263,6 +263,7 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .count .of { color: var(--ink-3); font-weight: 600; font-size: 20px; }
 .bar { height: 4px; border-radius: 4px; background: var(--paper-sunk); overflow: hidden; margin: var(--s3) 0 var(--s5); }
 .bar span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 300ms var(--ease-out); }
+.eta { margin: calc(var(--s3) * -1) 0 var(--s4); min-height: 18px; font-size: var(--t-tiny); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .live-people { display: flex; flex-wrap: wrap; gap: 10px; min-height: 52px; margin-bottom: var(--s5); }
 .live-people .lp { position: relative; animation: pop 420ms var(--ease-pop) both; }
 .live-people .lp b {
