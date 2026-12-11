@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '8';
+const BUILD = '9';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -94,7 +94,11 @@ const db = (() => {
 async function loadPeople() {
   for (const p of S.people) if (p.url) URL.revokeObjectURL(p.url);
   try { S.people = (await db.all()) || []; } catch (e) { S.people = []; logEvent('Could not read saved people: ' + (e && e.message)); }
-  for (const p of S.people) p.url = p.avatar ? URL.createObjectURL(p.avatar) : '';
+  for (const p of S.people) {
+    p.url = p.avatar ? URL.createObjectURL(p.avatar) : '';
+    // clean what was saved before samples were checked on save (in memory only)
+    if (p.descs && p.descs.length >= 3) p.descs = coreFaces(p.descs.map((d) => ({ face: { desc: d } }))).map((m) => m.face.desc);
+  }
   try { indexedDB.deleteDatabase('ab3ath'); } catch (_) { /* old test build data */ }
 }
 
@@ -607,6 +611,7 @@ function fillPersonSheet() {
   $('ps-avatar').src = g.avatar;
   if (document.activeElement !== $('ps-name')) $('ps-name').value = g.name || '';
   $('ps-meta').textContent = `In ${plural(g.photos.size, 'photo', 'photos')}` + (g.faceless ? ', matched by outfit' : '');
+  renderSuggestion(g);
   const grid = $('ps-grid');
   grid.replaceChildren(...S.photos.filter((p) => all.includes(p.id)).map((p) => {
     const t = h('button', { class: 't' + (ex.has(p.id) ? ' off' : ''), type: 'button', 'aria-pressed': ex.has(p.id) ? 'false' : 'true', 'aria-label': 'Photo' },
@@ -615,6 +620,34 @@ function fillPersonSheet() {
     return t;
   }));
   updateSheetSend(g);
+}
+
+/** Unnamed, but looks a bit like someone saved (not enough to be sure): offer them as one tap. */
+function suggestPeople(g) {
+  if (g.name || !S.people.length) return [];
+  const faces = g.members.filter((m) => m.face).map((m) => m.face.desc);
+  if (!faces.length) return [];
+  const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  const scored = S.people.map((p) => {
+    const sims = [];
+    for (const f of faces.slice(0, 12)) for (const d of (p.descs || []).slice(0, 20)) sims.push(dot(f, d));
+    sims.sort((a, b) => b - a);
+    const top = sims.slice(0, 3);
+    return { p, s: top.length ? top.reduce((x, y) => x + y, 0) / top.length : -1 };
+  }).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s); // party set: strangers top out at 0.43, the real person 0.97
+  return scored.slice(0, 2).map((x) => x.p);
+}
+
+function renderSuggestion(g) {
+  const box = $('ps-suggest');
+  const sugg = suggestPeople(g);
+  box.hidden = !sugg.length;
+  if (!sugg.length) { box.replaceChildren(); return; }
+  box.replaceChildren(h('span', { class: 'q' }, 'Is this'), ...sugg.map((p) => {
+    const b = h('button', { class: 'chip person', type: 'button' }, h('img', { src: p.url, alt: '' }), p.name + '?');
+    b.addEventListener('click', () => { $('ps-name').value = p.name; commitName(); });
+    return b;
+  }));
 }
 
 function sendLabel(g) {
@@ -647,6 +680,25 @@ $('ps-send').addEventListener('click', () => { const g = currentGroup(); if (g) 
 $('ps-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ps-name').blur(); } });
 $('ps-name').addEventListener('blur', () => commitName());
 
+/**
+ * What gets remembered must be clean: one wrong face saved under a name would pull that other
+ * person in on every future night. Keep only faces that agree with the rest of the group.
+ */
+function coreFaces(members) {
+  if (members.length < 3) return members;
+  const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  const score = members.map((m, i) => {
+    let s = 0;
+    members.forEach((o, j) => { if (i !== j) s += dot(m.face.desc, o.face.desc); });
+    return s / (members.length - 1);
+  });
+  const sorted = [...score].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const bar = Math.max(0.3, median - 0.12);
+  const kept = members.filter((_, i) => score[i] >= bar);
+  return kept.length ? kept : members;
+}
+
 let naming = false;
 async function commitName() {
   const g = currentGroup();
@@ -659,7 +711,7 @@ async function commitName() {
       for (const m of g.members) S.names.delete(m.id);
     } else {
       S.names.set(g.anchor, name);
-      const faces = g.members.filter((m) => m.face).sort((a, b) => b.size - a.size);
+      const faces = coreFaces(g.members.filter((m) => m.face)).sort((a, b) => b.size - a.size);
       if (faces.length) {
         let p = S.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
         if (!p && g.personId != null) p = S.people.find((x) => x.id === g.personId);
@@ -755,6 +807,11 @@ function fillSendAll(animate) {
     $('sa-name').textContent = g.name || 'Not named yet';
     $('sa-meta').textContent = st.done ? `Already sent ${plural(st.total, 'photo', 'photos')}` : st.partial ? `${st.left} new of ${st.total} photos` : plural(st.total, 'photo', 'photos');
     $('sa-send').querySelector('span').textContent = st.done ? 'Send again' : st.partial ? `Send ${st.left} new` : 'Send';
+    // a fanned peek at the photos about to go, so you can trust it at a glance
+    const ps = photosFor(g);
+    const fan = [[-8, 6], [-3, 1], [2, 0], [7, 3]];
+    $('sa-peek').replaceChildren(...ps.slice(0, 4).map((p, k) => h('img', { src: p.thumbUrl, alt: '', style: `--r:${fan[k][0]}deg;--y:${fan[k][1]}px` })),
+      ps.length > 4 ? h('span', { class: 'more' }, `+${ps.length - 4}`) : null);
     $('sa-dots').replaceChildren(...SA.queue.map((a, k) => {
       const gg = S.byInstance.get(a);
       return h('i', { class: k === SA.i ? 'now' : gg && sendState(gg).done ? 'sent' : '' });

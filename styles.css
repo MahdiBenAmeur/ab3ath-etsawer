@@ -398,6 +398,17 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 @keyframes in-right { from { opacity: 0; transform: translateX(36%) scale(0.94); } to { opacity: 1; transform: none; } }
 .sa-step { font-size: var(--t-tiny); font-weight: 700; color: var(--ink-3); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: var(--s2); font-variant-numeric: tabular-nums; }
 .sa-name { font: 800 28px/1.1 var(--font-display); letter-spacing: -0.035em; margin-top: var(--s3); }
+.sa-peek { display: flex; justify-content: center; margin-top: var(--s4); height: 64px; }
+.sa-peek img {
+  width: 52px; height: 64px; object-fit: cover; border-radius: 6px; margin: 0 -7px;
+  box-shadow: 0 0 0 2px var(--paper-raised), 0 6px 14px rgba(0, 0, 0, 0.14);
+  transform: rotate(var(--r, 0deg)) translateY(var(--y, 0));
+}
+.sa-peek .more { align-self: center; margin-left: 14px; font-size: 14px; font-weight: 650; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ps-suggest { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); flex-wrap: wrap; animation: rise var(--d-base) var(--ease-out) both; }
+.ps-suggest .q { color: var(--ink-2); font-size: var(--t-small); }
+.chip.person { padding-left: 4px; gap: 8px; background: var(--accent-soft); color: var(--ink); }
+.chip.person img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
 .sa-dots { display: flex; justify-content: center; gap: 6px; padding: var(--s2) 0 var(--s3); }
 .sa-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: width var(--d-base) var(--ease-out), background-color var(--d-base) ease; }
 .sa-dots i.now { width: 20px; background: var(--accent); }

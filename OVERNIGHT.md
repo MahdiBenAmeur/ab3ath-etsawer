@@ -90,3 +90,13 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   group median 0.64, p90 0.80 -> bodyT 0.60 was letting most strangers in. Now bodyT 0.78, margin 0.06.
   Faceless groups (never facing camera) and one-photo people go under "More people".
   Synthetic node test (2 people x 3 photos, + saved anchor) passes.
+- 05:00 SFace had all 174 weights listed as graph inputs (blocks BN folding): stripped -> CPU 80 -> 50 ms
+  per batch of 4, GPU sface 27 -> 23 ms. Now 128 ms/photo on desktop WebGPU.
+  OSNet input size check (Market subset rank-1): 256x128 0.657, 192x96 0.609, 160x80 0.412 -> keep 256x128.
+  Saved-name pollution found: "Amara" was saved when old greedy grouping had 4 faces of another woman in
+  her group -> that woman scored 0.92 vs Amara. Now only "core" faces are saved (mean agreement with the
+  rest of the group >= max(0.30, median-0.12)); same filter applied to saved people on load.
+  After: other woman 0.42, real Amara 0.97.
+  New: "Is this Amara?" suggestion chip in person sheet (top-3 face score >= 0.50; strangers max 0.43).
+  New: send-to-everyone card shows a fanned peek of the photos about to go (+N).
+  Motion: FLIP row reflow after merge/hide/strictness/send, sent pill pop with drawn check, live badge bump.
