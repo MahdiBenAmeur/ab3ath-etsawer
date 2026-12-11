@@ -15,7 +15,12 @@ The landing is the one loud moment, edge-to-edge postal blue:
 - Two rows of friend chips ("Amira · Send", "Youssef · Sent") drift past in opposite directions and run edge to edge. The friends are a drawn cast until 3 people are saved; after that, the real saved faces are used.
 - A white "Choose photos" button.
 
-Once scanning starts, the page turns white, and the theme colour follows.
+## Scanning and results match the landing
+The whole app stays blue; only the Settings sheet and an opened person are white.
+- Headlines use the same face, one size down, with the second line outlined: "Finding people / 18 of 49" and "49 photos. / 9 people."
+- People are white chips like the landing's: face, name, count, and a blue Send. Once sent, a chip empties to a see-through outline. When opened, it becomes a white card holding that person's photos and actions.
+- While sending to everyone, the next chip and the button get a white ring.
+- The Stop button is a white outline.
 
 ## Palette
 | Token | Hex | Use |

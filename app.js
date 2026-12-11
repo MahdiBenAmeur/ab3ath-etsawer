@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '25';
+const BUILD = '26';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -192,9 +192,6 @@ function go(screen) {
     from.classList.remove('leaving');
     to.hidden = false;
     S.screen = screen;
-    document.body.classList.toggle('on-blue', screen === 'home');
-    const tc = document.querySelector('meta[name="theme-color"]');
-    if (tc) tc.content = screen === 'home' ? '#1F4FA3' : '#FFFFFF';
     $('app').dataset.screen = screen;
     for (const d of document.querySelectorAll('.dock-inner')) {
       const on = d.dataset.for === screen;
@@ -497,8 +494,8 @@ const onceGroups = () => S.groups.filter((g) => !isMain(g)).sort((a, b) => b.pho
 function renderResults(animate) {
   const main = mainGroups(), once = onceGroups();
   const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
-  const who = main.length ? `${plural(main.length, 'person', 'people')} in them.`
-    : once.length ? `${plural(once.length, 'person', 'people')} in them.` : 'Nobody in them.';
+  const who = main.length ? `${plural(main.length, 'person', 'people')}.`
+    : once.length ? `${plural(once.length, 'person', 'people')}.` : 'Nobody.';
   $('results-title').replaceChildren(`${plural(S.photos.length, 'photo', 'photos')}.`, h('br'), h('em', {}, who));
   parkPanel();
   if (!main.length && once.length) $('others').open = true; // nothing up top, so show them straight away
