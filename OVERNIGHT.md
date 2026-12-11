@@ -72,3 +72,11 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
     SFace batch dim freed, all faces in one run: 43 -> 27 ms.
     osnet warm-up at batch 2,3: 46 -> 29 ms.
     NOW 133 ms/photo (2x). Python CPU reference: YuNet 9 ms -> browser overhead is the cost.
+- 04:05 Home: Arabic line + animated demo (cards fly to 3 coloured friends, counts tick). Light + dark checked.
+  Contrast measured (node script, WCAG formula): fixed ink-3 (3.26 -> 5.29), accent text (2.79 -> 4.97 via
+  --accent-text #B8400F), ok green (3.73 -> 4.82), dark ink-3 (4.32 -> 5.61), focus ring uses accent-text.
+  No emoji anywhere (scripted check).
+  Sheet drag tested with real pointer drags: long drag closes, short drag snaps back.
+- 04:15 sw.js adds COOP/COEP (cross-origin isolation) -> CPU fallback gets 4 threads:
+  wasm 1 thread 650 ms/photo -> 4 threads 260 ms/photo. WebGPU stays default (~135-140 ms).
+  Hybrid (OSNet on CPU, rest GPU) gave no gain on desktop.

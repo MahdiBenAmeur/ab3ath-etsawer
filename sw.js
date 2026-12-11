@@ -4,7 +4,7 @@
  * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
-const SHELL_CACHE = 'ab3ath-shell-v1';
+const SHELL_CACHE = 'ab3ath-shell-v2';
 const MODEL_CACHE = 'ab3ath-models-v2'; // v2: size-flexible YuNet
 const RUNTIME_CACHE = 'ab3ath-runtime-v1';
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];
@@ -27,18 +27,30 @@ async function cacheFirst(request, cacheName) {
   return res;
 }
 
+/* Cross-origin isolation lets the CPU fallback use several threads (SharedArrayBuffer).
+ * GitHub Pages cannot send these headers, so the service worker adds them to our own
+ * pages and scripts. Everything else we load (jsDelivr) already allows cross-origin use. */
+function isolate(res) {
+  if (!res || res.status === 0 || res.type === 'opaque') return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 async function networkFirst(request) {
   const cache = await caches.open(SHELL_CACHE);
   try {
     const res = await fetch(request, { cache: 'no-cache' });
     if (res.ok) cache.put(request, res.clone()).catch(() => {});
-    return res;
+    return isolate(res);
   } catch (err) {
     const hit = await cache.match(request, { ignoreSearch: true });
-    if (hit) return hit;
+    if (hit) return isolate(hit);
     if (request.mode === 'navigate') {
       const index = await cache.match('./', { ignoreSearch: true }) || await cache.match('index.html', { ignoreSearch: true });
-      if (index) return index;
+      if (index) return isolate(index);
     }
     throw err;
   }
@@ -50,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (url.pathname.includes('/testphotos/')) return;
-    if (url.pathname.endsWith('.onnx')) { event.respondWith(cacheFirst(req, MODEL_CACHE)); return; }
+    if (url.pathname.endsWith('.onnx')) { event.respondWith(cacheFirst(req, MODEL_CACHE).then(isolate)); return; }
     event.respondWith(networkFirst(req));
     return;
   }
