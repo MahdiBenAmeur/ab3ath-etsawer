@@ -4,7 +4,7 @@
  * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
-const SHELL_CACHE = 'ab3ath-shell-v8'; // v8: Notionists avatars
+const SHELL_CACHE = 'ab3ath-shell-v9'; // v9: smooth marquee
 const MODEL_CACHE = 'ab3ath-models-v4'; // v4: SFace weights packed as int8 (sface.q8)
 const RUNTIME_CACHE = 'ab3ath-runtime-v1';
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];

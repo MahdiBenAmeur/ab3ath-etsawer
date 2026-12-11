@@ -126,6 +126,7 @@ html:has(body.on-blue) { background: var(--blue); }
 .on-blue .btn { background: #fff; color: var(--blue); }
 .on-blue .btn.quiet { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
 .on-blue .foot-line { color: rgba(255, 255, 255, 0.78); }
+.on-blue .engine-line[data-state="error"] { color: #FFD3CF; }
 .on-blue .screens :focus-visible, .on-blue .dock :focus-visible, .on-blue .topbar :focus-visible { outline-color: #fff; }
 .on-blue .row :focus-visible { outline-color: var(--blue); }
 .on-blue ::selection { background: rgba(255, 255, 255, 0.3); }
@@ -143,16 +144,20 @@ html:has(body.on-blue) { background: var(--blue); }
 
 .marquee { margin: 26px calc(var(--gutter) * -1) 0; overflow: hidden; }
 .marquee + .marquee { margin-top: 10px; }
-.track { display: flex; gap: 10px; padding-left: 10px; width: max-content; animation: mq 40s linear infinite; }
-.marquee.rev .track { animation-direction: reverse; animation-duration: 48s; }
-@keyframes mq { to { transform: translateX(-50%); } }
+.track {
+  display: flex; gap: 10px; padding-left: 10px; width: max-content;
+  will-change: transform; backface-visibility: hidden; transform: translate3d(0, 0, 0);
+}
+/* app.js measures one set of chips (--w) once fonts and faces are in, then starts the loop */
+.track.run { animation: mq var(--dur, 40s) linear infinite; }
+.marquee.rev .track.run { animation-direction: reverse; }
+@keyframes mq { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(calc(-1 * var(--w, 0px)), 0, 0); } }
 .chip-p {
   display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px 0 6px;
   border-radius: 26px; background: #fff; color: var(--ink); font-weight: 600; font-size: 15px; white-space: nowrap;
 }
-.chip-p .av { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; background: #E3EBF8; }
-.chip-p .av svg, .chip-p .av img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.chip-p .av img[src*="assets/avatars/"] { transform: scale(1.32); transform-origin: 50% 34%; }
+.chip-p .av { width: 40px; height: 40px; flex: none; }
+.chip-p .av img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 50%; background: #E3EBF8; }
 .chip-p i { font-style: normal; color: var(--blue); }
 .chip-p.sent i { color: var(--ink-2); font-weight: 500; }
 #screen-home .lede { margin-top: 28px; color: rgba(255, 255, 255, 0.82); max-width: 32ch; }
@@ -160,7 +165,7 @@ html:has(body.on-blue) { background: var(--blue); }
 #screen-home .tip b { color: #fff; }
 #screen-home .tip .i.inline { color: #fff; }
 #screen-home .tip-x { color: rgba(255, 255, 255, 0.8); }
-@media (prefers-reduced-motion: reduce) { .track { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .track, .track.run { animation: none; } }
 /* short phones (SE, mini): tighten the rhythm so it all clears the button */
 @media (max-height: 720px) {
   .hero { margin-top: 14px; }

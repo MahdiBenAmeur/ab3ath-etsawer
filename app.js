@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '27';
+const BUILD = '28';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -192,6 +192,7 @@ function go(screen) {
     from.classList.remove('leaving');
     to.hidden = false;
     S.screen = screen;
+    if (screen === 'home') demo.start();
     $('app').dataset.screen = screen;
     for (const d of document.querySelectorAll('.dock-inner')) {
       const on = d.dataset.for === screen;
@@ -1098,7 +1099,38 @@ function renderHomePeople() {
   const rev = [...items.slice(3), ...items.slice(0, 3)].reverse();
   $('mq1').replaceChildren(...chips(items, 0), ...chips(items, 0)); // twice, so the loop has no seam
   $('mq2').replaceChildren(...chips(rev, 1), ...chips(rev, 1));
+  startMarquee();
 }
+
+/**
+ * Start the rows only once the font and faces are in and the real width of one set is known:
+ * a row that starts early jumps when the font swaps in and every chip gets wider.
+ * Distance is that measured width in px, and the speed is the same for both rows.
+ */
+let marqueeToken = 0;
+function startMarquee() {
+  const tracks = [$('mq1'), $('mq2')];
+  for (const t of tracks) t.classList.remove('run');
+  if (S.screen !== 'home') return; // hidden rows have no width; measured again when home shows
+  const token = ++marqueeToken;
+  const imgs = tracks.flatMap((t) => [...t.querySelectorAll('img')]);
+  Promise.all([
+    document.fonts ? document.fonts.ready : null,
+    ...imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : null)),
+  ]).then(() => requestAnimationFrame(() => {
+    if (token !== marqueeToken || S.screen !== 'home') return;
+    for (const t of tracks) {
+      const a = t.children[0], b = t.children[t.children.length / 2];
+      const w = a && b ? b.offsetLeft - a.offsetLeft : 0;
+      if (w <= 0) continue;
+      t.style.setProperty('--w', `${w}px`);
+      t.style.setProperty('--dur', `${(w / 26).toFixed(2)}s`); // about 26 px a second
+      t.classList.add('run');
+    }
+  }));
+}
+let marqueeResize = 0;
+window.addEventListener('resize', () => { clearTimeout(marqueeResize); marqueeResize = setTimeout(startMarquee, 250); });
 
 /* ---------------- toast ---------------- */
 let toastTimer = 0;
@@ -1135,8 +1167,7 @@ function toast(msg, actionLabel, onAction) {
 $('pick').addEventListener('click', pickPhotos);
 $('add-more').addEventListener('click', pickPhotos);
 
-const demo = { start() {}, stop() {} }; // the home page no longer animates
-document.addEventListener('visibilitychange', () => { if (document.hidden) demo.stop(); else if (S.screen === 'home') demo.start(); });
+const demo = { start() { startMarquee(); }, stop() {} }; // the home rows: started (and measured) whenever home shows
 
 /** Service worker first, so the model downloads go through it and get cached for next time. */
 async function registerServiceWorker() {
