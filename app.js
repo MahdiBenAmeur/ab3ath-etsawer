@@ -5,6 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
+const BUILD = '4';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -99,7 +100,7 @@ async function loadPeople() {
 
 /* ---------------- engine ---------------- */
 function startEngine() {
-  const w = new Worker('engine/worker.js');
+  const w = new Worker('engine/worker.js?v=' + BUILD);
   S.engine.worker = w;
   S.engine.state = 'loading';
   S.engine.ready = new Promise((resolve, reject) => { S.engine._res = resolve; S.engine._rej = reject; });
@@ -863,7 +864,21 @@ function toast(msg, actionLabel, onAction) {
 $('pick').addEventListener('click', pickPhotos);
 $('add-more').addEventListener('click', pickPhotos);
 
+/** Service worker first, so the model downloads go through it and get cached for next time. */
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    if (navigator.serviceWorker.controller) return;
+    await Promise.race([
+      new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })),
+      new Promise((r) => setTimeout(r, 1500)),
+    ]);
+  } catch (e) { logEvent('Offline cache unavailable: ' + (e && e.message)); }
+}
+
 (async function boot() {
+  await registerServiceWorker();
   startEngine();
   await loadPeople();
   renderHomePeople();
