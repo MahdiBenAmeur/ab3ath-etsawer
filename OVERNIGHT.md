@@ -100,3 +100,6 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   New: "Is this Amara?" suggestion chip in person sheet (top-3 face score >= 0.50; strangers max 0.43).
   New: send-to-everyone card shows a fanned peek of the photos about to go (+N).
   Motion: FLIP row reflow after merge/hide/strictness/send, sent pill pop with drawn check, live badge bump.
+- 05:15 Stress test: 196 photos (party x4), 368 faces, 120 bodies. Main thread long tasks during the whole
+  scan: one 88 ms (grid build) + the final grouping. Grouping 248 -> ~70 ms: cached best partner per row
+  in the clustering, body matching samples big groups down to 24 bodies, unrolled dot product.

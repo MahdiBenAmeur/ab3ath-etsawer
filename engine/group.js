@@ -20,9 +20,13 @@ export const DEFAULTS = {
 };
 
 function dot(a, b) {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
-  return s;
+  // unrolled by 4: these vectors are 128 or 512 long, and this is the hottest loop in grouping
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+  const n = a.length;
+  let i = 0;
+  for (; i + 3 < n; i += 4) { s0 += a[i] * b[i]; s1 += a[i + 1] * b[i + 1]; s2 += a[i + 2] * b[i + 2]; s3 += a[i + 3] * b[i + 3]; }
+  for (; i < n; i++) s0 += a[i] * b[i];
+  return s0 + s1 + s2 + s3;
 }
 
 function maxSim(list, v, cap = 40) {
@@ -32,11 +36,13 @@ function maxSim(list, v, cap = 40) {
   return best;
 }
 
-/** Mean of the two best matches: steadier than the single best, kinder than the average. */
+/** Mean of the two best matches: steadier than the single best, kinder than the average.
+ *  Big groups are sampled down to 24 evenly spread bodies (keeps the variety of angles, 4x less work). */
 function top2Sim(list, v) {
   let a = -1, b = -1;
-  for (const x of list) {
-    const s = dot(x, v);
+  const step = list.length > 24 ? list.length / 24 : 1;
+  for (let f = 0; f < list.length; f += step) {
+    const s = dot(list[Math.floor(f)], v);
     if (s > a) { b = a; a = s; } else if (s > b) b = s;
   }
   if (a < 0) return -1;
@@ -85,28 +91,38 @@ function clusterFaces(groups, faces, o) {
     }
   }
   const alive = new Uint8Array(N).fill(1);
+  // each row remembers its best partner, so finding the next merge is O(N) instead of O(N^2)
+  const bestJ = new Int32Array(N).fill(-1), bestS = new Float32Array(N).fill(-9);
+  const rescan = (i) => {
+    let bj = -1, bs = -9;
+    const row = i * N;
+    for (let j = 0; j < N; j++) if (j !== i && alive[j] && sim[row + j] > bs) { bs = sim[row + j]; bj = j; }
+    bestJ[i] = bj; bestS[i] = bs;
+  };
+  for (let i = 0; i < N; i++) rescan(i);
   for (;;) {
-    let bi = -1, bj = -1, bs = T;
-    for (let i = 0; i < N; i++) {
-      if (!alive[i]) continue;
-      const row = i * N;
-      for (let j = i + 1; j < N; j++) if (alive[j] && sim[row + j] >= bs) { bs = sim[row + j]; bi = i; bj = j; }
-    }
+    let bi = -1, bs = T;
+    for (let i = 0; i < N; i++) if (alive[i] && bestJ[i] >= 0 && bestS[i] >= bs) { bs = bestS[i]; bi = i; }
     if (bi < 0) break;
+    let bj = bestJ[bi];
     // keep the anchor (if any) as the survivor
     if (C[bj].anchor) { const t = bi; bi = bj; bj = t; }
     const A = C[bi], B = C[bj];
     const na = Math.max(1, A.n), nb = B.n;
+    alive[bj] = 0;
     for (let k = 0; k < N; k++) {
-      if (!alive[k] || k === bi || k === bj) continue;
+      if (!alive[k] || k === bi) continue;
       const sa = sim[bi * N + k], sb = sim[bj * N + k];
       let s = (sa <= -9 || sb <= -9) ? -9 : (sa * na + sb * nb) / (na + nb); // a forbidden pair stays forbidden
       if (A.anchor && C[k].anchor) s = -9;
       sim[bi * N + k] = s; sim[k * N + bi] = s;
+      // keep k's cached best right: its partner may be gone or changed, or bi may now beat it
+      if (bestJ[k] === bi || bestJ[k] === bj) rescan(k);
+      else if (s > bestS[k]) { bestS[k] = s; bestJ[k] = bi; }
     }
     A.members.push(...B.members); A.n += B.n;
     for (const p of B.photos) A.photos.add(p);
-    alive[bj] = 0;
+    rescan(bi);
   }
   for (let i = 0; i < N; i++) {
     if (!alive[i]) continue;
