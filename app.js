@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '11';
+const BUILD = '12';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -967,6 +967,21 @@ function toast(msg, actionLabel, onAction) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), actionLabel ? 4500 : 2800);
 }
+
+/* ---------------- install tip (iPhone Safari, not yet on the Home Screen) ---------------- */
+(function installTip() {
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (standalone || !iOS || local.get('tipDismissed', false)) return;
+  $('install-tip').hidden = false;
+  $('install-tip-x').addEventListener('click', () => {
+    local.set('tipDismissed', true);
+    const tip = $('install-tip');
+    if (reduceMotion()) { tip.hidden = true; return; }
+    tip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 180, easing: 'ease-out' }).onfinish = () => { tip.hidden = true; };
+    setTimeout(() => { tip.hidden = true; }, 260);
+  });
+})();
 
 /* ---------------- wiring ---------------- */
 $('pick').addEventListener('click', pickPhotos);

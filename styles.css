@@ -201,6 +201,17 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .strip.wrap { flex-wrap: wrap; overflow: visible; }
 .strip .person-mini { display: grid; justify-items: center; gap: 6px; width: 64px; font-size: var(--t-tiny); color: var(--ink-2); text-align: center; }
 .strip .person-mini span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip {
+  position: relative; margin-top: var(--s8); padding: var(--s4) 44px var(--s4) var(--s4);
+  border-radius: 16px; background: var(--paper-sunk); color: var(--ink-2); font-size: var(--t-small);
+  animation: rise var(--d-base) var(--ease-out) both;
+}
+.tip p { margin: 0; line-height: 1.45; }
+.tip b { color: var(--ink); font-weight: 650; }
+.i.inline { width: 17px; height: 17px; vertical-align: -3px; color: var(--ink); }
+.tip-x { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--ink-3); display: grid; place-items: center; }
+.tip-x .i { width: 18px; height: 18px; }
+.tip-x:active { background: var(--line); }
 .engine-line {
   display: inline-flex; align-items: center; gap: var(--s2);
   margin-top: var(--s8); font-size: var(--t-small); color: var(--ink-3);
