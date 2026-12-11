@@ -132,3 +132,5 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
 - 07:10 Tested "Photos per WhatsApp share = 10" with a 25-photo person: 10 -> 10 -> 5 -> Sent, labels now
   "15 of 25 not sent yet" / "Send the other 15". Static checks: every element id used exists, every icon
   defined, no stale references. Row buttons get explicit accessible names.
+- 07:15 Experiment: outfit bonus inside face clustering (+0.05/+0.10 when outfits match > 0.85).
+  No change on party or walk2 -> not kept.
