@@ -14,13 +14,25 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
 4. Scan speed: much faster.
 5. Download lots of example photos to test with (approved by user).
 
-## Plan / status
-- [ ] Test photo set with the same people across shots (faces, backs, side views)
-- [ ] Body + outfit matching (person detector + clothing colour/texture fingerprint, linked to faces)
-- [ ] Speed: measure, then cut (decode cost, models, pipelining, worker)
-- [ ] UI redesign + motion
-- [ ] Button-by-button test pass in phone window
-- [ ] Push to Pages after each solid step
+## Morning summary
+- **New design**: rebuilt from scratch, native-iPhone feel (big titles, edge-to-edge rows, bottom action
+  button, drag-to-dismiss sheets), warm paper + ink + one orange, Arabic line on home, animated demo,
+  no emoji. Light + dark. Contrast measured to WCAG AA.
+- **New AI engine** (all on the phone, in a background worker so the UI never stutters):
+  faces (YuNet + SFace) AND bodies/outfits (YOLOX-nano + OSNet re-ID). People seen from behind or the
+  side are matched by outfit to their face group. Grouping by average-linkage clustering (no chaining).
+- **Speed**: ~130 ms per photo on a desktop GPU (first engine this morning: ~2 s per photo cold,
+  200-300 ms warm). 49 photos in ~6.5 s. CPU fallback with 4 threads: ~260 ms/photo.
+- **First download**: 43 MB -> ~18 MB on the wire (face model weights packed int8, rebuilt on phone).
+  After that it is cached and works offline.
+- **Safety nets**: GPU fails -> switches to CPU by itself and rescans; scanner crash -> keeps what it
+  found; saved names only keep "clean" face samples.
+- **New features**: live faces while scanning (friends float to the front), time left, person sheet
+  (name, "Is this Amara?" suggestion, leave photos out, press-and-hold preview, merge, not a friend +
+  undo), send-to-everyone with a photo peek per friend, "N of M not sent yet" tracking, Add to Home
+  Screen tip, settings (strictness slider, photos per share, saved people, copy test report).
+- **Not testable here**: real iPhone Safari (WebGPU in workers, speed, share sheet with WhatsApp).
+  Please test on the phone and paste the Settings > Copy test report.
 
 ## Log
 - 02:00 Scheduler set (cron b6d3a5c4). Loaded skills: design-doctrine, emil-design-eng, mobile-native.
