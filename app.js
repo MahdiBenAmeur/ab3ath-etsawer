@@ -153,6 +153,11 @@ function renderEngine() {
     arc.style.setProperty('--off', '100');
     text.textContent = 'Could not get ready. Check your connection and reopen.';
   }
+  // photos picked before the scanner is ready: say what we are waiting for
+  if (S.screen === 'scan' && S.scan.running && S.scan.done === S.scan.startIndex) {
+    $('scan-title').textContent = S.engine.state === 'ready' ? 'Finding people'
+      : S.engine.pct > 0 && S.engine.pct < 100 ? `Getting ready ${S.engine.pct}%` : 'Getting ready';
+  }
 }
 
 /* ---------------- screens ---------------- */
@@ -398,7 +403,8 @@ function renderResults(animate) {
   const main = mainGroups(), once = onceGroups();
   const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
   $('results-title').textContent = main.length ? plural(main.length, 'person', 'people') : 'Nobody yet';
-  $('results-sub').textContent = `in ${plural(S.photos.length, 'photo', 'photos')}` + (noPeople ? `, ${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}` : '');
+  $('results-sub').textContent = `in ${plural(S.photos.length, 'photo', 'photos')}` + (noPeople ? `, ${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}` : '')
+    + (main.length ? '. Tap someone to name them or fix a mix-up.' : '');
   const list = $('people-list');
   list.replaceChildren(...main.map((g, i) => personRow(g, animate ? i : -1)));
   if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Everyone appears in just one photo. Look in "Seen once" below.' : 'No people found in these photos.'));
