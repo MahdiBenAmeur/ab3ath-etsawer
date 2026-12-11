@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '24';
+const BUILD = '25';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -192,7 +192,9 @@ function go(screen) {
     from.classList.remove('leaving');
     to.hidden = false;
     S.screen = screen;
-    if (screen === 'home') demo.start(); else demo.stop();
+    document.body.classList.toggle('on-blue', screen === 'home');
+    const tc = document.querySelector('meta[name="theme-color"]');
+    if (tc) tc.content = screen === 'home' ? '#1F4FA3' : '#FFFFFF';
     $('app').dataset.screen = screen;
     for (const d of document.querySelectorAll('.dock-inner')) {
       const on = d.dataset.for === screen;
@@ -1079,11 +1081,49 @@ function reportText() {
   ].join('\n');
 }
 
-/* ---------------- home ---------------- */
+/* ---------------- home: two rows of friends drifting past ---------------- */
+// Until you have saved a few people, the rows show a small drawn cast (no real faces, nobody's photo).
+const CAST = [
+  { n: 'Amira', skin: '#8A5A3C', hair: '#5B1A1A', style: 'curly', shirt: '#D9363E' },
+  { n: 'Youssef', skin: '#6B4430', hair: '#17120F', style: 'short', shirt: '#1F4FA3' },
+  { n: 'Sarra', skin: '#C98E64', hair: '#2B1B12', style: 'long', shirt: '#E2A42B' },
+  { n: 'Karim', skin: '#A8714E', hair: '#1B1410', style: 'buzz', shirt: '#2E7D73' },
+  { n: 'Ines', skin: '#D9A47F', hair: '#1F4FA3', style: 'hijab', shirt: '#1B2238' },
+  { n: 'Mehdi', skin: '#B97E57', hair: '#231811', style: 'quiff', shirt: '#6B7590' },
+];
+function portraitSvg(p) {
+  const s = 1.05, cx = 50, cy = 48, g = [];
+  g.push(`<path d="M${cx - 58 * s} ${cy + 120 * s} Q${cx - 56 * s} ${cy + 44 * s} ${cx} ${cy + 38 * s} Q${cx + 56 * s} ${cy + 44 * s} ${cx + 58 * s} ${cy + 120 * s} Z" fill="${p.shirt}"/>`);
+  g.push(`<rect x="${cx - 8 * s}" y="${cy + 12 * s}" width="${16 * s}" height="${30 * s}" rx="${6 * s}" fill="${p.skin}"/>`);
+  if (p.style === 'long') g.push(`<path d="M${cx - 27 * s} ${cy - 4 * s} Q${cx - 30 * s} ${cy + 50 * s} ${cx - 18 * s} ${cy + 58 * s} L${cx + 18 * s} ${cy + 58 * s} Q${cx + 30 * s} ${cy + 50 * s} ${cx + 27 * s} ${cy - 4 * s} Z" fill="${p.hair}"/>`);
+  if (p.style === 'hijab') g.push(`<path d="M${cx} ${cy - 34 * s} C${cx - 40 * s} ${cy - 34 * s} ${cx - 36 * s} ${cy + 30 * s} ${cx - 30 * s} ${cy + 48 * s} Q${cx} ${cy + 62 * s} ${cx + 30 * s} ${cy + 48 * s} C${cx + 36 * s} ${cy + 30 * s} ${cx + 40 * s} ${cy - 34 * s} ${cx} ${cy - 34 * s}Z" fill="${p.hair}"/>`);
+  g.push(`<ellipse cx="${cx}" cy="${cy}" rx="${20 * s}" ry="${24 * s}" fill="${p.skin}"/>`);
+  const cap = {
+    short: `M${cx - 21 * s} ${cy - 2 * s} Q${cx - 24 * s} ${cy - 30 * s} ${cx} ${cy - 28 * s} Q${cx + 24 * s} ${cy - 30 * s} ${cx + 21 * s} ${cy - 2 * s} Q${cx + 12 * s} ${cy - 16 * s} ${cx} ${cy - 15 * s} Q${cx - 12 * s} ${cy - 16 * s} ${cx - 21 * s} ${cy - 2 * s}Z`,
+    buzz: `M${cx - 20 * s} ${cy - 6 * s} Q${cx} ${cy - 34 * s} ${cx + 20 * s} ${cy - 6 * s} Q${cx} ${cy - 20 * s} ${cx - 20 * s} ${cy - 6 * s}Z`,
+    quiff: `M${cx - 21 * s} ${cy - 4 * s} Q${cx - 22 * s} ${cy - 34 * s} ${cx + 6 * s} ${cy - 34 * s} Q${cx + 28 * s} ${cy - 30 * s} ${cx + 21 * s} ${cy - 4 * s} Q${cx + 8 * s} ${cy - 20 * s} ${cx - 21 * s} ${cy - 4 * s}Z`,
+    long: `M${cx - 22 * s} ${cy - 2 * s} Q${cx - 20 * s} ${cy - 32 * s} ${cx} ${cy - 30 * s} Q${cx + 22 * s} ${cy - 32 * s} ${cx + 22 * s} ${cy - 2 * s} Q${cx + 6 * s} ${cy - 22 * s} ${cx - 22 * s} ${cy - 2 * s}Z`,
+    hijab: `M${cx - 20 * s} ${cy - 6 * s} Q${cx} ${cy - 36 * s} ${cx + 20 * s} ${cy - 6 * s} Q${cx} ${cy - 24 * s} ${cx - 20 * s} ${cy - 6 * s}Z`,
+  }[p.style];
+  if (cap) g.push(`<path d="${cap}" fill="${p.hair}"/>`);
+  if (p.style === 'curly') for (const [dx, dy, r] of [[-18, -14, 11], [-6, -24, 12], [8, -24, 12], [19, -13, 11], [-22, 2, 9], [22, 2, 9], [0, -28, 9]]) g.push(`<circle cx="${cx + dx * s}" cy="${cy + dy * s}" r="${r * s}" fill="${p.hair}"/>`);
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${g.join('')}</svg>`;
+}
 function renderHomePeople() {
-  const box = $('home-people');
-  box.hidden = !S.people.length;
-  $('home-people-list').replaceChildren(...S.people.map((p) => h('div', { class: 'person-mini' }, h('img', { class: 'avatar md', src: p.url, alt: '' }), h('span', {}, p.name))));
+  const real = S.people.filter((p) => p.url);
+  let items = real.length >= 3
+    ? real.slice(0, 10).map((p) => ({ name: p.name, url: p.url }))
+    : CAST.map((c) => ({ name: c.n, svg: portraitSvg(c) }));
+  while (items.length < 6) items = items.concat(items); // enough to fill a wide screen
+  const chips = (list, off) => list.map((it, j) => {
+    const sent = (j + off) % 3 === 1;
+    const av = h('span', { class: 'av' });
+    if (it.svg) av.innerHTML = it.svg; else av.append(h('img', { src: it.url, alt: '' }));
+    return h('span', { class: 'chip-p' + (sent ? ' sent' : '') }, av, it.name, h('i', {}, sent ? 'Sent' : 'Send'));
+  });
+  const rev = [...items.slice(3), ...items.slice(0, 3)].reverse();
+  $('mq1').replaceChildren(...chips(items, 0), ...chips(items, 0)); // twice, so the loop has no seam
+  $('mq2').replaceChildren(...chips(rev, 1), ...chips(rev, 1));
 }
 
 /* ---------------- toast ---------------- */

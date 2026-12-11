@@ -6,7 +6,7 @@
   <title>ab3ath</title>
   <meta name="description" content="Pick your photos. ab3ath finds who is in each one and you send every friend their photos on WhatsApp. Runs on your phone.">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#1F4FA3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ab3ath">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,9 +14,10 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="preload" href="assets/fonts/inter-800-solid.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=25">
 </head>
-<body>
+<body class="on-blue">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
@@ -46,13 +47,11 @@
   <main class="screens">
     <!-- before any photos -->
     <section class="screen" id="screen-home" aria-labelledby="home-title">
-      <h1 class="headline" id="home-title">Send everyone<br><em>their photos.</em></h1>
-      <p class="lede">Pick the photos from tonight. ab3ath finds who is in each one, even turned away from the camera, and you send every friend their own on WhatsApp.</p>
-
-      <div class="known" id="home-people" hidden>
-        <p class="small">Remembers</p>
-        <div class="faces" id="home-people-list"></div>
-      </div>
+      <h1 class="hero" id="home-title"><span>Send</span> <span class="o">everyone</span> <span>their</span> <span class="o">photos.</span></h1>
+      <p class="ar" lang="ar" dir="rtl">ابعث التصاور</p>
+      <div class="marquee" aria-hidden="true"><div class="track" id="mq1"></div></div>
+      <div class="marquee rev" aria-hidden="true"><div class="track" id="mq2"></div></div>
+      <p class="lede">Pick tonight's photos. ab3ath finds who is in each one, even turned away from the camera. You tap Send.</p>
 
       <div class="tip" id="install-tip" hidden>
         <p>Add it to your Home Screen: tap <svg class="i inline" aria-label="Share"><use href="#i-share"/></svg> then <b>Add to Home Screen</b>. It opens like an app and remembers your people for longer.</p>
@@ -169,6 +168,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>

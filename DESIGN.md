@@ -8,6 +8,15 @@
 
 There are no screens to navigate and no pop-up sheets, except Settings. Tapping a name opens that person's photos in place, right under their line. Light only.
 
+## Landing
+The landing is the one loud moment, edge-to-edge postal blue:
+- A huge "Send *everyone* their *photos.*" headline that alternates solid and outlined words. It uses `assets/fonts/inter-800-solid.woff2`, Inter 800 with overlapping shapes merged, so the outlines draw clean. It is sized from the screen width.
+- «ابعث التصاور» in a softer white, right-aligned under the headline.
+- Two rows of friend chips ("Amira · Send", "Youssef · Sent") drift past in opposite directions and run edge to edge. The friends are a drawn cast until 3 people are saved; after that, the real saved faces are used.
+- A white "Choose photos" button.
+
+Once scanning starts, the page turns white, and the theme colour follows.
+
 ## Palette
 | Token | Hex | Use |
 |---|---|---|

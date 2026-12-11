@@ -17,6 +17,14 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* the headline face: Inter 800 with overlapping shapes merged, so outlined words draw clean */
+@font-face {
+  font-family: "Inter Hero";
+  font-weight: 800;
+  font-display: swap;
+  src: url("assets/fonts/inter-800-solid.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light;
   --bg: #FFFFFF;
@@ -105,8 +113,60 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .headline em { font-style: normal; color: var(--ink-2); }
 .lede { color: var(--ink-2); font-size: 16px; line-height: 1.5; margin: 0; max-width: 34ch; }
 
-/* ---------- home ---------- */
-.known { margin-top: 40px; }
+/* ---------- home: postal blue, edge to edge ---------- */
+body { transition: background-color 360ms ease; }
+body.on-blue { background: var(--blue); }
+html:has(body.on-blue) { background: var(--blue); }
+.on-blue .topbar { background: rgba(31, 79, 163, 0.9); }
+.on-blue .wordmark { color: #fff; }
+.on-blue .topbar .link { color: rgba(255, 255, 255, 0.78); }
+.on-blue .dock { background: linear-gradient(to top, var(--blue) 72%, rgba(31, 79, 163, 0)); }
+.on-blue .btn { background: #fff; color: var(--blue); }
+.on-blue .foot-line { color: rgba(255, 255, 255, 0.78); }
+.on-blue :focus-visible { outline-color: #fff; }
+.on-blue ::selection { background: rgba(255, 255, 255, 0.3); }
+
+#screen-home { color: #fff; }
+.hero {
+  margin: 28px 0 0;
+  font-family: "Inter Hero", var(--font); font-weight: 800; line-height: 0.9; letter-spacing: -0.055em;
+  /* "everyone" is the longest word: size the type so it always fits the screen */
+  font-size: min(calc((100vw - 2 * var(--gutter)) / 4.3), 88px, 9.4vh);
+}
+.hero span { display: block; }
+.hero .o { color: transparent; -webkit-text-stroke: 1.5px #fff; }
+.ar { margin: 14px 0 0; text-align: right; font-weight: 700; font-size: 26px; line-height: 1.2; color: rgba(255, 255, 255, 0.6); letter-spacing: 0; }
+
+.marquee { margin: 26px calc(var(--gutter) * -1) 0; overflow: hidden; }
+.marquee + .marquee { margin-top: 10px; }
+.track { display: flex; gap: 10px; padding-left: 10px; width: max-content; animation: mq 40s linear infinite; }
+.marquee.rev .track { animation-direction: reverse; animation-duration: 48s; }
+@keyframes mq { to { transform: translateX(-50%); } }
+.chip-p {
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px 0 6px;
+  border-radius: 26px; background: #fff; color: var(--ink); font-weight: 600; font-size: 15px; white-space: nowrap;
+}
+.chip-p .av { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; background: #E3EBF8; }
+.chip-p .av svg, .chip-p .av img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.chip-p i { font-style: normal; color: var(--blue); }
+.chip-p.sent i { color: var(--ink-2); font-weight: 500; }
+#screen-home .lede { margin-top: 28px; color: rgba(255, 255, 255, 0.82); max-width: 32ch; }
+#screen-home .tip { background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.85); }
+#screen-home .tip b { color: #fff; }
+#screen-home .tip .i.inline { color: #fff; }
+#screen-home .tip-x { color: rgba(255, 255, 255, 0.8); }
+@media (prefers-reduced-motion: reduce) { .track { animation: none; } }
+/* short phones (SE, mini): tighten the rhythm so it all clears the button */
+@media (max-height: 720px) {
+  .hero { margin-top: 14px; }
+  .ar { margin-top: 8px; font-size: 22px; }
+  .marquee { margin-top: 16px; }
+  .marquee + .marquee { margin-top: 8px; }
+  .chip-p { height: 46px; }
+  .chip-p .av { width: 34px; height: 34px; }
+  #screen-home .lede { margin-top: 16px; font-size: 15px; }
+}
+
 .faces { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .faces .person-mini { display: grid; justify-items: center; gap: 6px; width: 56px; font-size: 12px; color: var(--ink-2); text-align: center; border: 0; background: none; padding: 0; }
 .faces .person-mini span { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
