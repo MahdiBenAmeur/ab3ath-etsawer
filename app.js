@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '19';
+const BUILD = '20';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -686,11 +686,42 @@ function fillPersonSheet() {
   grid.replaceChildren(...S.photos.filter((p) => all.includes(p.id)).map((p) => {
     const t = h('button', { class: 't' + (ex.has(p.id) ? ' off' : ''), type: 'button', 'aria-pressed': ex.has(p.id) ? 'false' : 'true', 'aria-label': 'Photo' },
       h('img', { src: p.thumbUrl, alt: '', loading: 'lazy' }), h('span', { class: 'tick' }, icon('check')));
-    t.addEventListener('click', () => toggleExclude(g, p.id, t));
+    t.addEventListener('click', () => { if (t.dataset.held) { delete t.dataset.held; return; } toggleExclude(g, p.id, t); });
+    holdToPreview(t, p);
     return t;
   }));
   updateSheetSend(g);
 }
+
+/* ---------------- press and hold a photo to see it bigger ---------------- */
+let lightboxUrl = '';
+function holdToPreview(el, photo) {
+  let timer = 0, x = 0, y = 0;
+  const cancel = () => { clearTimeout(timer); timer = 0; };
+  el.addEventListener('pointerdown', (e) => {
+    x = e.clientX; y = e.clientY;
+    timer = setTimeout(() => { el.dataset.held = '1'; openLightbox(photo); }, 420);
+  });
+  el.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 8) cancel(); }); // it was a scroll
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('contextmenu', (e) => e.preventDefault()); // no long-press callout on top of ours
+}
+function openLightbox(photo) {
+  if (lightboxUrl) URL.revokeObjectURL(lightboxUrl);
+  lightboxUrl = URL.createObjectURL(photo.file); // full photo, not the small thumbnail
+  $('lightbox-img').src = lightboxUrl;
+  $('lightbox').hidden = false;
+}
+function closeLightbox() {
+  const lb = $('lightbox');
+  if (lb.hidden) return;
+  if (reduceMotion()) { lb.hidden = true; return; }
+  lb.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out' }).onfinish = () => { lb.hidden = true; };
+  setTimeout(() => { lb.hidden = true; }, 220);
+}
+$('lightbox').addEventListener('click', closeLightbox);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('lightbox').hidden) { e.stopImmediatePropagation(); closeLightbox(); } }, true);
 
 /** Unnamed, but looks a bit like someone saved (not enough to be sure): offer them as one tap. */
 function suggestPeople(g) {

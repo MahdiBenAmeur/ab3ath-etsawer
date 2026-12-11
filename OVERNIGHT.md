@@ -134,3 +134,5 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   defined, no stale references. Row buttons get explicit accessible names.
 - 07:15 Experiment: outfit bonus inside face clustering (+0.05/+0.10 when outfits match > 0.85).
   No change on party or walk2 -> not kept.
+- 07:25 Person sheet: press and hold a photo to see the full photo (lightbox, fade + zoom), tap to close,
+  Escape closes. A hold never toggles the photo; a short tap still does. Tested with real pointer events.
