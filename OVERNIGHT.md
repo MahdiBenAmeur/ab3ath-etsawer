@@ -125,3 +125,7 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
 - 06:50 12 MP test (16 party photos upscaled to 4032x3024, like iPhone): decode ~117 ms but overlapped
   with the previous photo's analysis (prefetch), wall stays 133 ms/photo. No reduced-size decode needed.
   Dark mode pass on results / person sheet / send sheet: fine.
+- 07:00 Live site verified end to end (WebGPU, packed models download 5.8 s, 6 photos at 164 ms each).
+  Fixed: a batch where everyone appears once said "Nobody yet"; now "22 people" with the list opened.
+  Warm-up per model (desktop GPU): yunet 1.3 s, yolox 2.0 s, sface 1.1 s, osnet 1.7 s; all one-time shader
+  compiles, overlapped with picking photos. Concurrent runs crash ORT WebGPU, so no parallel warm-up.

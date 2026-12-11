@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '16';
+const BUILD = '17';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -481,7 +481,9 @@ const onceGroups = () => S.groups.filter((g) => !isMain(g)).sort((a, b) => b.pho
 function renderResults(animate) {
   const main = mainGroups(), once = onceGroups();
   const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
-  $('results-title').textContent = main.length ? plural(main.length, 'person', 'people') : 'Nobody yet';
+  $('results-title').textContent = main.length ? plural(main.length, 'person', 'people')
+    : once.length ? plural(once.length, 'person', 'people') : 'Nobody found';
+  if (!main.length && once.length) $('others').open = true; // nothing up top, so show them straight away
   $('results-sub').textContent = `in ${plural(S.photos.length, 'photo', 'photos')}` + (noPeople ? `, ${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}` : '')
     + (main.length ? '. Tap someone to name them or fix a mix-up.' : '');
   const list = $('people-list');
@@ -489,7 +491,7 @@ function renderResults(animate) {
   const before = animate ? null : flipCapture(list);
   list.replaceChildren(...main.map((g, i) => personRow(g, animate ? i : -1)));
   if (before) flipPlay(list, before);
-  if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Nobody shows up in more than one photo. Look in "More people" below.' : 'No people found in these photos.'));
+  if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Everyone here shows up in just one photo. You can still send each their photo.' : 'No people found in these photos.'));
   $('others').hidden = !once.length;
   $('others-label').textContent = `More people (${once.length})`;
   $('others-list').replaceChildren(...once.map((g) => personRow(g, -1)));
