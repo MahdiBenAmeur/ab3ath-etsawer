@@ -1,609 +1,875 @@
-'use strict';
+import { groupPeople, DEFAULTS } from './engine/group.js';
 
-// ---------- settings ----------
-const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
-const MAX_DIM = 1280;      // photos are shrunk to this size before face detection
-const MIN_FACE = 36;       // ignore faces smaller than this (px, on the shrunk photo)
-const THUMB = 200;         // photo thumbnail size
-const CROP = 112;          // face crop size
-const MAX_DESCS = 30;      // face samples remembered per person
-
-// ---------- state ----------
-const state = {
-  photos: [],        // { id, shareFile, thumb, faceCount }
-  faces: [],         // { id, photoId, desc: Float32Array, crop, size }
-  people: [],        // saved in IndexedDB: { id, name, descs: Float32Array[], crop, createdAt, updatedAt }
-  groups: [],        // computed by recluster()
-  threshold: 0.5,
-  includeNoFace: false,
-  batch: 0,
-  sent: {},          // groupKey -> number of photos already shared
-  nextPhotoId: 1,
-  nextFaceId: 1,
-  busy: false,
-  log: [],
-  stats: {
-    backend: '-', modelLoadMs: null, warmupMs: null,
-    processed: 0, failed: 0, processMs: 0, lastRunPhotos: 0, lastRunMs: 0,
-    persisted: null,
-  },
-};
+/* ============================================================
+   ab3ath: pick photos, find who is in them, send each friend theirs.
+   Everything runs on the phone. The heavy lifting is in engine/worker.js.
+   ============================================================ */
 
 const $ = (id) => document.getElementById(id);
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function h(tag, attrs = {}, ...children) {
+const local = {
+  get(k, d) { try { const v = localStorage.getItem('ab3ath:' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem('ab3ath:' + k, JSON.stringify(v)); } catch (_) { /* private mode */ } },
+};
+
+const STRICT = [
+  { label: 'Groups a lot', faceT: 0.32, faceWeak: 0.24, bodyT: 0.54, margin: 0.03 },
+  { label: 'Groups more', faceT: 0.36, faceWeak: 0.27, bodyT: 0.57, margin: 0.04 },
+  { label: 'Balanced', ...DEFAULTS },
+  { label: 'Careful', faceT: 0.45, faceWeak: 0.34, bodyT: 0.64, margin: 0.06 },
+  { label: 'Very careful', faceT: 0.50, faceWeak: 0.38, bodyT: 0.70, margin: 0.08 },
+];
+
+const S = {
+  screen: 'home',
+  engine: { state: 'loading', worker: null, ready: null, stats: null, pct: 0, error: null },
+  photos: [],            // { id, shareFile, thumbUrl, count, error }
+  instances: [],         // { id, photoId, face, body, avatarUrl, size }
+  groups: [],
+  byInstance: new Map(), // instance id -> group
+  people: [],            // saved: { id, name, descs, avatar, url, createdAt }
+  names: new Map(),      // instance id -> name for this batch (people with no clear face)
+  merges: [],            // [instanceId, instanceId] the user said are one person
+  hidden: new Set(),     // instance ids of people the user hid
+  excluded: new Map(),   // anchor instance id -> Set(photo ids) left out
+  sent: new Map(),       // anchor instance id -> number of photos shared
+  settings: { noFace: false, batch: 0, strict: 2, ...local.get('settings', {}) },
+  scan: { job: 0, running: false, total: 0, done: 0, t0: 0, stage: {} },
+  live: [],              // quick face-only grouping shown while scanning
+  log: [],
+  nextPhoto: 1,
+  nextInst: 1,
+};
+
+function logEvent(msg) {
+  S.log.push(`${new Date().toLocaleTimeString()}  ${msg}`);
+  if (S.log.length > 80) S.log.shift();
+}
+
+function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of children.flat()) {
-    if (c == null || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
 }
-
-function logEvent(msg) {
-  const t = new Date().toLocaleTimeString();
-  state.log.push(`${t}  ${msg}`);
-  if (state.log.length > 60) state.log.shift();
-  renderReport();
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'i');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
 }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-// ---------- IndexedDB (saved people) ----------
+/* ---------------- saved people (IndexedDB) ---------------- */
 const db = (() => {
-  let dbp = null;
-  function open() {
-    if (!dbp) {
-      dbp = new Promise((resolve, reject) => {
-        const req = indexedDB.open('ab3ath', 1);
-        req.onupgradeneeded = () => req.result.createObjectStore('people', { keyPath: 'id', autoIncrement: true });
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-    }
-    return dbp;
-  }
-  async function tx(mode, fn) {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('ab3ath-v2', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('people', { keyPath: 'id', autoIncrement: true });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = async (mode, fn) => {
     const d = await open();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const t = d.transaction('people', mode);
-      const store = t.objectStore('people');
-      const req = fn(store);
-      t.oncomplete = () => resolve(req && req.result);
-      t.onerror = () => reject(t.error);
-      t.onabort = () => reject(t.error);
+      const req = fn(t.objectStore('people'));
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = () => rej(t.error);
     });
-  }
-  return {
-    all: () => tx('readonly', (s) => s.getAll()),
-    put: (p) => tx('readwrite', (s) => s.put(p)),
-    del: (id) => tx('readwrite', (s) => s.delete(id)),
   };
+  return { all: () => tx('readonly', (s) => s.getAll()), put: (v) => tx('readwrite', (s) => s.put(v)), del: (id) => tx('readwrite', (s) => s.delete(id)) };
 })();
 
 async function loadPeople() {
-  try {
-    state.people = (await db.all()) || [];
-  } catch (e) {
-    state.people = [];
-    logEvent(`Could not read saved people: ${e && e.message}`);
+  for (const p of S.people) if (p.url) URL.revokeObjectURL(p.url);
+  try { S.people = (await db.all()) || []; } catch (e) { S.people = []; logEvent('Could not read saved people: ' + (e && e.message)); }
+  for (const p of S.people) p.url = p.avatar ? URL.createObjectURL(p.avatar) : '';
+  try { indexedDB.deleteDatabase('ab3ath'); } catch (_) { /* old test build data */ }
+}
+
+/* ---------------- engine ---------------- */
+function startEngine() {
+  const w = new Worker('engine/worker.js');
+  S.engine.worker = w;
+  S.engine.state = 'loading';
+  S.engine.ready = new Promise((resolve, reject) => { S.engine._res = resolve; S.engine._rej = reject; });
+  S.engine.ready.catch(() => {});
+  w.onmessage = (e) => onEngine(e.data);
+  w.onerror = (e) => { failEngine(e.message || 'The scanner stopped unexpectedly.'); };
+  w.postMessage({ type: 'init', base: location.href, opts: {} });
+  renderEngine();
+}
+
+function failEngine(msg) {
+  S.engine.state = 'error';
+  S.engine.error = msg;
+  logEvent('Engine error: ' + msg);
+  S.engine._rej && S.engine._rej(new Error(msg));
+  renderEngine();
+}
+
+function onEngine(m) {
+  if (m.type === 'loading') {
+    S.engine.pct = m.total ? Math.round((m.got / m.total) * 100) : 0;
+    renderEngine();
+  } else if (m.type === 'ready') {
+    S.engine.state = 'ready';
+    S.engine.stats = m.stats;
+    logEvent(`Engine ready on ${m.stats.backend}: download ${m.stats.downloadMs} ms, setup ${m.stats.createMs} ms, warm-up ${m.stats.warmupMs} ms`);
+    S.engine._res();
+    renderEngine();
+  } else if (m.type === 'error') {
+    if (m.where === 'init') failEngine(m.message);
+    else logEvent('Scan error: ' + m.message);
+  } else if (m.type === 'photo') {
+    if (m.jobId === S.scan.job) onPhoto(m);
+  } else if (m.type === 'done') {
+    if (m.jobId === S.scan.job) finishScan();
   }
 }
 
-async function askPersist() {
-  try {
-    if (navigator.storage && navigator.storage.persist) {
-      state.stats.persisted = await navigator.storage.persist();
-    }
-  } catch (_) { /* ignore */ }
-}
-
-// ---------- face models ----------
-let modelsReady = null;
-
-function setModelStatus(text, kind) {
-  $('model-status').textContent = text;
-  $('model-dot').className = 'dot' + (kind ? ' ' + kind : '');
-}
-
-async function loadModels() {
-  if (typeof faceapi === 'undefined') throw new Error('Face library did not load (check your connection).');
-  const t0 = performance.now();
-  try {
-    await faceapi.tf.setBackend('webgl');
-  } catch (_) { /* falls back below */ }
-  await faceapi.tf.ready();
-  state.stats.backend = faceapi.tf.getBackend();
-  await Promise.all([
-    faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
-    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-  ]);
-  state.stats.modelLoadMs = Math.round(performance.now() - t0);
-
-  // The first run compiles the GPU programs for one image size. Every photo is
-  // drawn onto the same fixed-size square, so this warm-up covers all of them.
-  const t1 = performance.now();
-  resetWork();
-  await faceapi.detectAllFaces(work, detectorOptions()).withFaceLandmarks().withFaceDescriptors();
-  state.stats.warmupMs = Math.round(performance.now() - t1);
-}
-
-function detectorOptions() {
-  return new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5, maxResults: 30 });
-}
-
-// ---------- photo processing ----------
-const work = document.createElement('canvas');
-work.width = MAX_DIM; work.height = MAX_DIM;
-const workCtx = work.getContext('2d');
-
-function resetWork() {
-  workCtx.fillStyle = '#000';
-  workCtx.fillRect(0, 0, MAX_DIM, MAX_DIM);
-}
-
-// draw the photo, scaled to fit, into the fixed square (same size every time)
-function drawToWork(img) {
-  resetWork();
-  const w = img.naturalWidth, h0 = img.naturalHeight;
-  const s = Math.min(MAX_DIM / w, MAX_DIM / h0);
-  const dw = Math.round(w * s), dh = Math.round(h0 * s);
-  workCtx.drawImage(img, Math.round((MAX_DIM - dw) / 2), Math.round((MAX_DIM - dh) / 2), dw, dh);
-}
-
-function loadImage(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => resolve({ img, url });
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('could not open image')); };
-    img.src = url;
-  });
-}
-
-function drawScaled(img, max, canvas) {
-  const w = img.naturalWidth, h0 = img.naturalHeight;
-  const s = Math.min(1, max / Math.max(w, h0));
-  canvas.width = Math.max(1, Math.round(w * s));
-  canvas.height = Math.max(1, Math.round(h0 * s));
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return s;
-}
-
-function cropFace(box) {
-  const pad = Math.max(box.width, box.height) * 0.3;
-  const size = Math.max(box.width, box.height) + pad * 2;
-  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-  const c = document.createElement('canvas');
-  c.width = CROP; c.height = CROP;
-  c.getContext('2d').drawImage(work, cx - size / 2, cy - size / 2, size, size, 0, 0, CROP, CROP);
-  return c.toDataURL('image/jpeg', 0.8);
-}
-
-function extFor(type) {
-  if (type === 'image/png') return 'png';
-  if (type === 'image/heic') return 'heic';
-  if (type === 'image/webp') return 'webp';
-  return 'jpg';
-}
-
-async function processFile(file) {
-  const id = state.nextPhotoId++;
-  const type = file.type || 'image/jpeg';
-  const shareFile = new File([file], `ab3ath-${String(id).padStart(3, '0')}.${extFor(type)}`, { type });
-  const photo = { id, shareFile, thumb: null, faceCount: 0 };
-
-  const { img, url } = await loadImage(file);
-  try {
-    // thumbnail
-    const tc = document.createElement('canvas');
-    drawScaled(img, THUMB, tc);
-    photo.thumb = tc.toDataURL('image/jpeg', 0.7);
-    // detection copy
-    drawToWork(img);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-
-  const results = await faceapi.detectAllFaces(work, detectorOptions()).withFaceLandmarks().withFaceDescriptors();
-  for (const r of results) {
-    const box = r.detection.box;
-    if (Math.min(box.width, box.height) < MIN_FACE) continue;
-    state.faces.push({
-      id: state.nextFaceId++,
-      photoId: id,
-      desc: r.descriptor,
-      crop: cropFace(box),
-      size: box.width * box.height,
-    });
-    photo.faceCount++;
-  }
-  state.photos.push(photo);
-}
-
-async function handleFiles(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length || state.busy) return;
-  state.busy = true;
-  $('progress').hidden = false;
-  setProgress(0, files.length, 'Waiting for face models…');
-
-  try {
-    await modelsReady;
-  } catch (e) {
-    setProgress(0, files.length, 'Face models failed to load, so photos cannot be scanned. Reload the page and try again.');
-    state.busy = false;
-    return;
-  }
-
-  const t0 = performance.now();
-  for (let i = 0; i < files.length; i++) {
-    setProgress(i, files.length, `Looking for faces… ${i + 1} of ${files.length}`);
-    await new Promise((r) => setTimeout(r, 0)); // let the screen update
-    try {
-      await processFile(files[i]);
-      state.stats.processed++;
-    } catch (e) {
-      state.stats.failed++;
-      logEvent(`Photo ${i + 1} failed: ${e && e.message}`);
-    }
-  }
-  const ms = Math.round(performance.now() - t0);
-  state.stats.processMs += ms;
-  state.stats.lastRunPhotos = files.length;
-  state.stats.lastRunMs = ms;
-  logEvent(`Scanned ${files.length} photos in ${(ms / 1000).toFixed(1)} s`);
-  setProgress(files.length, files.length, `Done: ${files.length} photos in ${(ms / 1000).toFixed(1)} s`);
-
-  state.busy = false;
-  recluster();
-  render();
-}
-
-function setProgress(done, total, text) {
-  $('progress-bar').style.width = total ? `${Math.round((done / total) * 100)}%` : '0';
-  $('progress-text').textContent = text;
-}
-
-// ---------- grouping ----------
-function dist(a, b) {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
-  return Math.sqrt(s);
-}
-
-function groupDist(g, desc) {
-  let best = Infinity;
-  if (g.centroid) best = dist(g.centroid, desc);
-  for (const r of g.refs) { const d = dist(r, desc); if (d < best) best = d; }
-  return best;
-}
-
-function addFace(g, f) {
-  g.faces.push(f);
-  g.photoIds.add(f.photoId);
-  if (!g.centroid) { g.centroid = Float32Array.from(f.desc); return; }
-  const n = g.faces.length;
-  for (let i = 0; i < g.centroid.length; i++) g.centroid[i] += (f.desc[i] - g.centroid[i]) / n;
-}
-
-function recluster() {
-  const T = state.threshold;
-  // saved people are the starting groups, so known friends get their name right away
-  const groups = state.people.map((p) => ({
-    key: 'p' + p.id, personId: p.id, refs: p.descs || [], faces: [], photoIds: new Set(), centroid: null,
-  }));
-  // biggest faces first: they give the cleanest match
-  const faces = [...state.faces].sort((a, b) => b.size - a.size);
-  for (const f of faces) {
-    let best = null, bestD = Infinity;
-    for (const g of groups) {
-      if (g.photoIds.has(f.photoId)) continue; // one person can't appear twice in one photo
-      const d = groupDist(g, f.desc);
-      if (d < bestD) { bestD = d; best = g; }
-    }
-    if (best && bestD < T) addFace(best, f);
-    else {
-      const g = { key: 'u' + f.id, personId: null, refs: [], faces: [], photoIds: new Set(), centroid: null };
-      addFace(g, f);
-      groups.push(g);
-    }
-  }
-  state.groups = groups.filter((g) => g.faces.length > 0);
-}
-
-function personById(id) { return state.people.find((p) => p.id === id); }
-
-function photosForGroup(g) {
-  const ids = new Set(g.photoIds);
-  if (state.includeNoFace) for (const p of state.photos) if (p.faceCount === 0) ids.add(p.id);
-  return state.photos.filter((p) => ids.has(p.id));
-}
-
-// ---------- naming ----------
-async function nameGroup(g, rawName) {
-  const name = rawName.trim().replace(/\s+/g, ' ').slice(0, 40);
-  if (!name) return;
-  const samples = [...g.faces].sort((a, b) => b.size - a.size).slice(0, MAX_DESCS).map((f) => Float32Array.from(f.desc));
-  let p = state.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
-  const now = Date.now();
-  if (p) {
-    p.descs = [...samples, ...(p.descs || [])].slice(0, MAX_DESCS);
-    p.updatedAt = now;
+function renderEngine() {
+  const line = $('engine-line'), text = $('engine-text');
+  line.dataset.state = S.engine.state;
+  const arc = line.querySelector('.arc');
+  if (S.engine.state === 'loading') {
+    arc.style.setProperty('--off', String(100 - Math.max(4, S.engine.pct * 0.9)));
+    text.textContent = S.engine.pct < 100 ? `Getting ready  ${S.engine.pct}%` : 'Almost ready';
+  } else if (S.engine.state === 'ready') {
+    arc.style.setProperty('--off', '0');
+    text.textContent = 'Ready. Nothing leaves your phone.';
   } else {
-    p = { name, descs: samples, crop: g.faces[0].crop, createdAt: now, updatedAt: now };
+    arc.style.setProperty('--off', '100');
+    text.textContent = 'Could not get ready. Check your connection and reopen.';
   }
-  try {
-    const id = await db.put(p);
-    if (p.id == null) p.id = id;
-  } catch (e) {
-    logEvent(`Could not save ${name}: ${e && e.message}`);
+}
+
+/* ---------------- screens ---------------- */
+function go(screen) {
+  if (S.screen === screen) return;
+  const from = $('screen-' + S.screen);
+  const to = $('screen-' + screen);
+  const swap = () => {
+    from.hidden = true;
+    from.classList.remove('leaving');
+    to.hidden = false;
+    S.screen = screen;
+    $('app').dataset.screen = screen;
+    for (const d of document.querySelectorAll('.dock-inner')) {
+      const on = d.dataset.for === screen;
+      d.hidden = !on;
+      if (on && !reduceMotion()) { d.classList.remove('entering'); void d.offsetWidth; d.classList.add('entering'); }
+    }
+    window.scrollTo(0, 0);
+    if (!reduceMotion()) {
+      to.classList.remove('entering'); void to.offsetWidth; to.classList.add('entering');
+      setTimeout(() => to.classList.remove('entering'), 600);
+    }
+  };
+  if (reduceMotion()) return swap();
+  let swapped = false;
+  const once = () => { if (!swapped) { swapped = true; swap(); } };
+  from.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out' }).onfinish = once;
+  setTimeout(once, 180); // never wait on an animation that a busy or hidden page may not run
+}
+
+/* ---------------- picking and scanning ---------------- */
+function pickPhotos() { $('picker').click(); }
+
+$('picker').addEventListener('change', (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (files.length) scanFiles(files);
+});
+
+function extFor(type) { return type === 'image/png' ? 'png' : type === 'image/heic' ? 'heic' : type === 'image/webp' ? 'webp' : 'jpg'; }
+
+async function scanFiles(files) {
+  const fresh = S.screen !== 'results';
+  if (fresh) resetBatch(false);
+  const first = S.photos.length;
+  const added = files.map((file) => {
+    const id = S.nextPhoto++;
+    const type = file.type || 'image/jpeg';
+    return { id, file, shareFile: new File([file], `photo-${String(id).padStart(3, '0')}.${extFor(type)}`, { type }), thumbUrl: '', count: 0, error: null };
+  });
+  S.photos.push(...added);
+  S.scan = { job: S.scan.job + 1, running: true, total: S.photos.length, done: first, t0: performance.now(), stage: {}, startIndex: first };
+  renderScanStart(fresh);
+  go('scan');
+  logEvent(`Scanning ${files.length} photos`);
+
+  if (S.engine.state === 'error') { startEngine(); }
+  try { await S.engine.ready; } catch (_) {
+    toast('The scanner could not start. Check your connection and try again.');
+    S.scan.running = false;
+    go(S.photos.length > added.length ? 'results' : 'home');
     return;
   }
-  await loadPeople();
-  await askPersist();
-  logEvent(`Saved "${name}"`);
-  // keep "already sent" progress when an unnamed group becomes a named one
-  if (state.sent[g.key] && !state.sent['p' + p.id]) state.sent['p' + p.id] = state.sent[g.key];
-  recluster();
-  render();
+  if (!S.scan.running) return;
+  S.engine.worker.postMessage({ type: 'scan', jobId: S.scan.job, files: added.map((p) => p.file) });
 }
 
-async function forgetPerson(p) {
-  if (!confirm(`Forget ${p.name}? Their face will need tagging again.`)) return;
-  try { await db.del(p.id); } catch (e) { logEvent(`Could not forget: ${e && e.message}`); }
-  await loadPeople();
-  logEvent(`Forgot "${p.name}"`);
-  recluster();
-  render();
+function renderScanStart(fresh) {
+  $('scan-title').textContent = S.engine.state === 'ready' ? 'Finding people' : 'Getting ready';
+  if (fresh) { $('scan-grid').replaceChildren(); $('live-people').replaceChildren(); S.live = []; }
+  const frag = document.createDocumentFragment();
+  for (const p of S.photos.slice(S.scan.startIndex)) frag.append(h('div', { class: 't pending', 'data-photo': p.id }));
+  $('scan-grid').append(frag);
+  updateScanCount();
 }
 
-// ---------- sending ----------
-async function sendGroup(g, label, statusEl, btn) {
-  const all = photosForGroup(g);
-  const done = state.sent[g.key] || 0;
-  const size = state.batch > 0 ? state.batch : all.length;
-  const start = done >= all.length ? 0 : done;  // after finishing, tapping again resends from the top
-  const slice = all.slice(start, start + size);
+function updateScanCount() {
+  $('scan-done').textContent = String(S.scan.done);
+  $('scan-total').textContent = String(S.scan.total);
+  $('scan-bar').style.transform = `scaleX(${S.scan.total ? S.scan.done / S.scan.total : 0})`;
+}
+
+function onPhoto(m) {
+  const photo = S.photos[S.scan.startIndex + m.index];
+  if (!photo) return;
+  if (S.engine.state === 'ready') $('scan-title').textContent = 'Finding people';
+  const tile = $('scan-grid').querySelector(`[data-photo="${photo.id}"]`);
+  if (m.error) {
+    photo.error = m.error;
+    logEvent(`Photo ${photo.id} could not be read: ${m.error}`);
+    if (tile) tile.classList.remove('pending');
+  } else {
+    const r = m.result;
+    photo.thumbUrl = URL.createObjectURL(r.thumb);
+    photo.count = r.instances.length;
+    for (const k in r.timing) S.scan.stage[k] = (S.scan.stage[k] || 0) + r.timing[k];
+    for (const inst of r.instances) {
+      const it = {
+        id: S.nextInst++, photoId: photo.id, face: inst.face, body: inst.body,
+        avatarUrl: URL.createObjectURL(inst.avatar),
+        size: inst.face ? inst.face.box[2] : inst.body.box[3] * 0.25,
+      };
+      S.instances.push(it);
+      if (it.face) addLive(it);
+    }
+    if (tile) { tile.classList.remove('pending'); tile.append(h('img', { src: photo.thumbUrl, alt: '' })); }
+  }
+  S.scan.done++;
+  updateScanCount();
+}
+
+/* quick, stable grouping for the live row while scanning (faces only) */
+function addLive(inst) {
+  const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  let best = null, bs = -1;
+  for (const g of S.live) {
+    if (g.photos.has(inst.photoId)) continue;
+    for (const d of g.descs) { const s = dot(d, inst.face.desc); if (s > bs) { bs = s; best = g; } }
+  }
+  for (const p of S.people) for (const d of p.descs || []) {
+    const s = dot(d, inst.face.desc);
+    if (s > bs && s >= DEFAULTS.faceT) {
+      let g = S.live.find((x) => x.person === p.id);
+      if (!g) { g = { descs: [], photos: new Set(), person: p.id, url: p.url || inst.avatarUrl, el: null }; S.live.push(g); }
+      bs = s; best = g;
+    }
+  }
+  if (best && bs >= DEFAULTS.faceT) {
+    best.descs.push(inst.face.desc); best.photos.add(inst.photoId);
+  } else {
+    best = { descs: [inst.face.desc], photos: new Set([inst.photoId]), url: inst.avatarUrl, el: null };
+    S.live.push(best);
+  }
+  renderLive(best);
+}
+
+function renderLive(g) {
+  const box = $('live-people');
+  if (!g.el) {
+    if (box.children.length >= 14) return;
+    g.el = h('div', { class: 'lp' }, h('img', { class: 'avatar', src: g.url, alt: '' }), h('b'));
+    box.append(g.el);
+  }
+  g.el.querySelector('b').textContent = String(g.photos.size);
+}
+
+function finishScan() {
+  S.scan.running = false;
+  const ms = performance.now() - S.scan.t0;
+  const n = S.scan.total - S.scan.startIndex;
+  S.scan.lastMs = ms; S.scan.lastN = n;
+  logEvent(`Scanned ${n} photos in ${(ms / 1000).toFixed(1)} s (${Math.round(ms / Math.max(1, n))} ms per photo)`);
+  regroup();
+  renderResults(true);
+  go('results');
+}
+
+$('stop-scan').addEventListener('click', () => {
+  if (!S.scan.running) return;
+  S.engine.worker && S.engine.worker.postMessage({ type: 'cancel' });
+  S.scan.running = false;
+  S.scan.job++; // ignore anything still coming
+  const keep = new Set(S.instances.map((i) => i.photoId));
+  S.photos = S.photos.filter((p) => p.thumbUrl || keep.has(p.id));
+  logEvent('Scan stopped');
+  if (!S.photos.length) { go('home'); return; }
+  regroup();
+  renderResults(true);
+  go('results');
+});
+
+/* ---------------- grouping ---------------- */
+function regroup() {
+  const opt = STRICT[S.settings.strict] || STRICT[2];
+  let groups = groupPeople(S.instances, S.people, opt);
+  const owner = new Map();
+  groups.forEach((g) => g.members.forEach((m) => owner.set(m.id, g)));
+  for (const [a, b] of S.merges) {
+    const ga = owner.get(a), gb = owner.get(b);
+    if (!ga || !gb || ga === gb) continue;
+    for (const m of gb.members) { ga.members.push(m); ga.photos.add(m.photoId); owner.set(m.id, ga); }
+    ga.faces.push(...gb.faces); ga.bodies.push(...gb.bodies);
+    if (ga.personId == null) ga.personId = gb.personId;
+    gb.members = [];
+  }
+  groups = groups.filter((g) => g.members.length && !g.members.some((m) => S.hidden.has(m.id)));
+  S.byInstance = new Map();
+  for (const g of groups) {
+    g.anchor = Math.min(...g.members.map((m) => m.id));
+    for (const m of g.members) S.byInstance.set(m.id, g);
+    const person = g.personId != null ? S.people.find((p) => p.id === g.personId) : null;
+    let name = person ? person.name : '';
+    if (!name) for (const m of g.members) if (S.names.has(m.id)) { name = S.names.get(m.id); break; }
+    g.name = name;
+    const best = [...g.members].sort((a, b) => (b.face ? 1e6 : 0) + b.size - ((a.face ? 1e6 : 0) + a.size))[0];
+    g.avatar = person && person.url && !g.members.some((m) => m.face) ? person.url : best.avatarUrl;
+    g.faceless = !g.members.some((m) => m.face);
+  }
+  S.groups = groups;
+}
+
+/** a user decision stored under any instance id resolves to whichever group holds it now */
+function decisionFor(map, g) {
+  for (const m of g.members) if (map.has(m.id)) return map.get(m.id);
+  return null;
+}
+function excludedFor(g) {
+  const out = new Set();
+  for (const m of g.members) { const s = S.excluded.get(m.id); if (s) s.forEach((x) => out.add(x)); }
+  return out;
+}
+function photosFor(g) {
+  const ids = new Set(g.photos);
+  if (S.settings.noFace) for (const p of S.photos) if (!p.count && !p.error) ids.add(p.id);
+  const ex = excludedFor(g);
+  return S.photos.filter((p) => ids.has(p.id) && !ex.has(p.id));
+}
+/** which photos already went to this person (tracked by photo, so edits never confuse it) */
+function sentSetFor(g) {
+  const out = new Set();
+  for (const m of g.members) { const s = S.sent.get(m.id); if (s) s.forEach((x) => out.add(x)); }
+  return out;
+}
+function markSent(g, ids) {
+  let s = S.sent.get(g.anchor);
+  if (!s) { s = new Set(); S.sent.set(g.anchor, s); }
+  ids.forEach((id) => s.add(id));
+}
+/** { total, left, done }: left = photos not sent yet */
+function sendState(g) {
+  const all = photosFor(g);
+  const sent = sentSetFor(g);
+  const left = all.filter((p) => !sent.has(p.id)).length;
+  return { total: all.length, left, done: all.length > 0 && left === 0, partial: left > 0 && left < all.length };
+}
+const mainGroups = () => S.groups.filter((g) => g.photos.size > 1 || g.name).sort((a, b) => b.photos.size - a.photos.size);
+const onceGroups = () => S.groups.filter((g) => g.photos.size <= 1 && !g.name);
+
+/* ---------------- results ---------------- */
+function renderResults(animate) {
+  const main = mainGroups(), once = onceGroups();
+  const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
+  $('results-title').textContent = main.length ? plural(main.length, 'person', 'people') : 'Nobody yet';
+  $('results-sub').textContent = `in ${plural(S.photos.length, 'photo', 'photos')}` + (noPeople ? `, ${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}` : '');
+  const list = $('people-list');
+  list.replaceChildren(...main.map((g, i) => personRow(g, animate ? i : -1)));
+  if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Everyone appears in just one photo. Look in "Seen once" below.' : 'No people found in these photos.'));
+  $('others').hidden = !once.length;
+  $('others-label').textContent = `Seen once (${once.length})`;
+  $('others-list').replaceChildren(...once.map((g) => personRow(g, -1)));
+  $('send-all').disabled = !main.length;
+}
+
+function personRow(g, staggerIndex) {
+  const st = sendState(g);
+  const n = st.total;
+  const done = st.done;
+  const name = g.name || "Who's this?";
+  const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} new of ${n}` : plural(n, 'photo', 'photos'));
+  if (g.faceless) meta.append(h('span', { class: 'badge' }, '  ', icon('shirt'), 'by outfit'));
+  const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor) },
+    h('img', { class: 'avatar', src: g.avatar, alt: '' }),
+    h('span', { class: 'row-text' }, h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta));
+  const pill = h('button', { class: 'pill' + (done ? ' done' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` },
+    icon(done ? 'check' : 'send'), done ? 'Sent' : 'Send');
+  pill.addEventListener('click', () => shareGroup(g, pill));
+  const li = h('li', { class: 'row', 'data-anchor': g.anchor }, main, pill);
+  if (staggerIndex >= 0 && staggerIndex < 12 && !reduceMotion()) { li.classList.add('entering'); li.style.animationDelay = `${60 + staggerIndex * 45}ms`; }
+  return li;
+}
+
+/* ---------------- sharing ---------------- */
+let shareBusy = false;
+/** Must run straight from a tap: no awaiting before navigator.share, or the phone refuses. */
+function shareGroup(g, btn) {
+  if (shareBusy) return Promise.resolve(false);
+  const all = photosFor(g);
+  if (!all.length) { toast('No photos left for this person.'); return Promise.resolve(false); }
+  const sentSet = sentSetFor(g);
+  const left = all.filter((p) => !sentSet.has(p.id));
+  const pool = left.length ? left : all; // everything sent already: send it all again
+  const size = S.settings.batch > 0 ? S.settings.batch : pool.length;
+  const slice = pool.slice(0, size);
   const files = slice.map((p) => p.shareFile);
-
+  const who = g.name || 'this person';
   if (!navigator.share || !navigator.canShare) {
-    statusEl.className = 'err-note';
-    statusEl.textContent = 'This browser cannot share files. Open the page in Safari on your iPhone.';
-    logEvent('Share: not supported in this browser');
-    return;
+    toast('Sharing photos needs Safari on iPhone or Chrome on Android.');
+    logEvent('Share not supported here');
+    return Promise.resolve(false);
   }
   if (!navigator.canShare({ files })) {
-    statusEl.className = 'err-note';
-    statusEl.textContent = `This phone refused to share ${files.length} files at once. Try a smaller "photos per share" setting.`;
-    logEvent(`Share: canShare=false for ${files.length} files`);
-    return;
+    toast(`Your phone would not share ${files.length} photos at once. Try fewer per share in Settings.`);
+    logEvent(`canShare false for ${files.length} files`);
+    return Promise.resolve(false);
   }
-
+  shareBusy = true;
+  if (btn) btn.classList.add('busy');
   const t0 = performance.now();
-  btn.disabled = true;
-  try {
-    // files only, no text: WhatsApp drops the photos if text is attached
-    await navigator.share({ files });
-    const end = start + slice.length;
-    state.sent[g.key] = end;
-    logEvent(`Share OK: ${label}, photos ${start + 1}-${end} of ${all.length} (${Math.round(performance.now() - t0)} ms)`);
-  } catch (e) {
-    if (e && e.name === 'AbortError') {
-      logEvent(`Share cancelled: ${label} (${files.length} photos)`);
-    } else {
-      statusEl.className = 'err-note';
-      statusEl.textContent = `Share failed: ${e && e.name} ${e && e.message}`;
-      logEvent(`Share failed: ${label}, ${files.length} photos: ${e && e.name} ${e && e.message}`);
-      btn.disabled = false;
-      return;
-    }
-  }
-  btn.disabled = false;
-  render();
-}
-
-// ---------- rendering ----------
-function sendButton(g, label) {
-  const all = photosForGroup(g);
-  const done = state.sent[g.key] || 0;
-  const size = state.batch > 0 ? state.batch : all.length;
-  let text;
-  if (done >= all.length) text = `Sent. Send again`;
-  else if (size >= all.length) text = `Send ${all.length} photo${all.length === 1 ? '' : 's'}`;
-  else text = `Send photos ${done + 1}-${Math.min(done + size, all.length)} of ${all.length}`;
-
-  const status = h('div', { class: 'sent-note' });
-  if (done > 0) status.textContent = done >= all.length ? `All ${all.length} shared` : `${done} of ${all.length} shared`;
-  const btn = h('button', { class: 'btn ' + (done >= all.length ? '' : 'primary'), type: 'button' }, text);
-  btn.addEventListener('click', () => sendGroup(g, label, status, btn));
-  return [btn, status];
-}
-
-function photoGrid(g) {
-  const d = h('details', {}, h('summary', {}, 'Check the photos'));
-  let filled = false;
-  d.addEventListener('toggle', () => {
-    if (!d.open || filled) return;
-    filled = true;
-    const grid = h('div', { class: 'grid' });
-    for (const p of photosForGroup(g)) grid.append(h('img', { src: p.thumb, alt: '', loading: 'lazy' }));
-    const strip = h('div', { class: 'faces-strip' });
-    for (const f of g.faces.slice(0, 24)) strip.append(h('img', { src: f.crop, alt: '' }));
-    d.append(h('div', { class: 'muted', style: 'font-size:13px;margin-top:6px' }, 'Faces matched:'), strip, grid);
+  return navigator.share({ files }).then(() => {
+    markSent(g, slice.map((p) => p.id));
+    const remaining = pool.length - slice.length;
+    logEvent(`Shared ${who}: ${slice.length} photos, ${remaining} left (${Math.round(performance.now() - t0)} ms)`);
+    if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${Math.min(size, remaining)}.`);
+    return remaining === 0;
+  }).catch((e) => {
+    if (e && e.name === 'AbortError') logEvent(`Share cancelled: ${who}`);
+    else { logEvent(`Share failed: ${who}: ${e && e.name} ${e && e.message}`); toast('Sharing did not work. Try again.'); }
+    return false;
+  }).finally(() => {
+    shareBusy = false;
+    if (btn) btn.classList.remove('busy');
+    refreshRows();
+    if (openSheetId === 'sheet-person') fillPersonSheet();
   });
-  return d;
 }
 
-function personCard(g) {
-  const person = g.personId != null ? personById(g.personId) : null;
-  const count = g.photoIds.size;
-  const label = person ? person.name : `Unknown (${count})`;
-  const crop = g.faces[0].crop;
+function refreshRows() {
+  if (S.screen !== 'results') return;
+  renderResults(false);
+}
 
-  let top;
-  if (person) {
-    top = h('div', {},
-      h('div', { class: 'name' }, person.name),
-      h('div', { class: 'meta' }, `In ${count} photo${count === 1 ? '' : 's'}`));
-  } else {
-    const input = h('input', { type: 'text', placeholder: "Who's this?", autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', list: 'known-names' });
-    const form = h('form', {}, input, h('button', { class: 'btn small', type: 'submit' }, 'Save'));
-    form.addEventListener('submit', (e) => { e.preventDefault(); input.blur(); nameGroup(g, input.value); });
-    top = h('div', {},
-      h('div', { class: 'meta' }, `In ${count} photo${count === 1 ? '' : 's'}`),
-      form);
+/* ---------------- sheets ---------------- */
+let openSheetId = null;
+function openSheet(id) {
+  const root = $(id);
+  if (openSheetId && openSheetId !== id) closeSheet(openSheetId, true);
+  openSheetId = id;
+  root.hidden = false;
+  root.classList.remove('closing');
+  const sheet = root.querySelector('.sheet');
+  sheet.style.transform = '';
+  void sheet.offsetHeight;
+  root.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeSheet(id, instant) {
+  const root = $(id);
+  if (root.hidden) return;
+  if (openSheetId === id) openSheetId = null;
+  const sheet = root.querySelector('.sheet');
+  const done = () => { root.hidden = true; root.classList.remove('closing'); sheet.style.transform = ''; };
+  document.body.style.overflow = '';
+  if (instant || reduceMotion()) { root.classList.remove('open'); done(); return; }
+  root.classList.add('closing');
+  root.classList.remove('open');
+  sheet.style.transform = '';
+  let finished = false;
+  const fin = () => { if (finished) return; finished = true; done(); };
+  sheet.addEventListener('transitionend', fin, { once: true });
+  setTimeout(fin, 400);
+  if (id === 'sheet-person') commitName();
+}
+
+for (const root of document.querySelectorAll('.sheet-root')) {
+  root.querySelector('.scrim').addEventListener('click', () => closeSheet(root.id));
+  const sheet = root.querySelector('.sheet');
+  const handles = [root.querySelector('.grab'), root.querySelector('.ps-head')].filter(Boolean);
+  let drag = null;
+  const down = (e) => {
+    if (e.target.closest('input, button, select')) return;
+    drag = { y: e.clientY, t: performance.now(), dy: 0, id: e.pointerId, lastY: e.clientY, lastT: performance.now(), v: 0 };
+    sheet.classList.add('dragging');
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y;
+    const now = performance.now();
+    drag.v = (e.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
+    drag.lastY = e.clientY; drag.lastT = now;
+    drag.dy = dy;
+    // past the top it resists, the further you pull the less it moves
+    const y = dy >= 0 ? dy : -Math.sqrt(-dy) * 2;
+    sheet.style.transform = `translateY(${y}px)`;
+  };
+  const up = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    sheet.classList.remove('dragging');
+    const { dy, v } = drag;
+    drag = null;
+    if (dy > 110 || v > 0.55) closeSheet(root.id);
+    else sheet.style.transform = '';
+  };
+  for (const el of handles) {
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   }
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openSheetId) closeSheet(openSheetId); });
 
-  return h('div', { class: 'card person' },
-    h('img', { class: 'face', src: crop, alt: '' }),
-    top,
-    h('div', { class: 'actions' }, sendButton(g, label), photoGrid(g)));
+/* ---------------- person sheet ---------------- */
+let personAnchor = null;
+function currentGroup() { return personAnchor != null ? S.byInstance.get(personAnchor) : null; }
+
+function openPerson(anchor) {
+  personAnchor = anchor;
+  $('ps-merge-pick').hidden = true;
+  $('ps-merge').classList.remove('on');
+  fillPersonSheet();
+  openSheet('sheet-person');
 }
 
-function render() {
-  const has = state.photos.length > 0;
-  $('results').hidden = !has;
-
-  // name suggestions for the "who's this" fields
-  let dl = $('known-names');
-  if (!dl) { dl = h('datalist', { id: 'known-names' }); document.body.append(dl); }
-  dl.replaceChildren(...state.people.map((p) => h('option', { value: p.name })));
-
-  if (has) {
-    const named = state.groups.filter((g) => g.personId != null).sort((a, b) => b.photoIds.size - a.photoIds.size);
-    const unnamed = state.groups.filter((g) => g.personId == null).sort((a, b) => b.photoIds.size - a.photoIds.size);
-    const main = [...named, ...unnamed.filter((g) => g.photoIds.size > 1)];
-    const rare = unnamed.filter((g) => g.photoIds.size <= 1);
-
-    $('people-title').textContent = main.length ? `People (${main.length})` : 'People';
-    $('people').replaceChildren(...(main.length ? main.map(personCard)
-      : [h('p', { class: 'muted' }, rare.length ? 'Nobody appears in more than one photo. See "Others" below.' : 'No faces found in these photos.')]));
-
-    $('others-wrap').hidden = rare.length === 0;
-    $('others-summary').textContent = `Others: ${rare.length} face${rare.length === 1 ? '' : 's'} seen in only one photo`;
-    $('others').replaceChildren(...rare.map(personCard));
-
-    const noFace = state.photos.filter((p) => p.faceCount === 0).length;
-    $('noface-note').textContent = `${state.photos.length} photos scanned. ${noFace} had no faces${noFace ? (state.includeNoFace ? ' and will go to everyone.' : ' and are not sent.') : '.'}`;
-  }
-
-  renderSaved();
-  renderReport();
-}
-
-function ago(ts) {
-  if (!ts) return '?';
-  const m = Math.round((Date.now() - ts) / 60000);
-  if (m < 60) return `${m} min ago`;
-  const hrs = Math.round(m / 60);
-  if (hrs < 48) return `${hrs} h ago`;
-  return `${Math.round(hrs / 24)} days ago`;
-}
-
-function renderSaved() {
-  const box = $('saved-list');
-  if (!state.people.length) {
-    box.replaceChildren(h('span', { class: 'muted' }, 'Nobody saved yet. Name a face and it will be remembered next time.'));
-    return;
-  }
-  box.replaceChildren(...state.people.map((p) => {
-    const btn = h('button', { class: 'btn small', type: 'button' }, 'Forget');
-    btn.addEventListener('click', () => forgetPerson(p));
-    return h('div', { class: 'saved-item' },
-      h('img', { src: p.crop, alt: '' }),
-      h('div', { class: 'grow' },
-        h('div', {}, p.name),
-        h('div', { class: 'muted', style: 'font-size:13px' }, `Saved ${ago(p.createdAt)}`)),
-      btn);
+function fillPersonSheet() {
+  const g = currentGroup();
+  if (!g) { closeSheet('sheet-person'); return; }
+  const all = [...g.photos];
+  if (S.settings.noFace) for (const p of S.photos) if (!p.count && !p.error && !all.includes(p.id)) all.push(p.id);
+  const ex = excludedFor(g);
+  const chosen = all.filter((id) => !ex.has(id)).length;
+  $('ps-avatar').src = g.avatar;
+  if (document.activeElement !== $('ps-name')) $('ps-name').value = g.name || '';
+  $('ps-meta').textContent = `In ${plural(g.photos.size, 'photo', 'photos')}` + (g.faceless ? ', matched by outfit' : '');
+  const grid = $('ps-grid');
+  grid.replaceChildren(...S.photos.filter((p) => all.includes(p.id)).map((p) => {
+    const t = h('button', { class: 't' + (ex.has(p.id) ? ' off' : ''), type: 'button', 'aria-pressed': ex.has(p.id) ? 'false' : 'true', 'aria-label': 'Photo' },
+      h('img', { src: p.thumbUrl, alt: '', loading: 'lazy' }), h('span', { class: 'tick' }, icon('check')));
+    t.addEventListener('click', () => toggleExclude(g, p.id, t));
+    return t;
   }));
+  updateSheetSend(g);
 }
 
-function isStandalone() {
-  return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+function sendLabel(g) {
+  const st = sendState(g);
+  if (!st.total) return 'Nothing selected';
+  if (st.done) return `Sent. Send ${st.total} again`;
+  if (st.partial) return `Send ${st.left} new`;
+  return `Send ${plural(st.total, 'photo', 'photos')}`;
+}
+function updateSheetSend(g) {
+  const btn = $('ps-send');
+  btn.querySelector('span').textContent = sendLabel(g);
+  btn.disabled = sendState(g).total === 0;
+}
+
+function toggleExclude(g, photoId, tile) {
+  let set = S.excluded.get(g.anchor);
+  if (!set) { set = new Set(); S.excluded.set(g.anchor, set); }
+  const all = excludedFor(g);
+  if (all.has(photoId)) { for (const m of g.members) { const s = S.excluded.get(m.id); if (s) s.delete(photoId); } }
+  else set.add(photoId);
+  tile.classList.toggle('off');
+  tile.setAttribute('aria-pressed', tile.classList.contains('off') ? 'false' : 'true');
+  updateSheetSend(g);
+  refreshRows();
+}
+
+$('ps-send').addEventListener('click', () => { const g = currentGroup(); if (g) shareGroup(g, $('ps-send')); });
+
+$('ps-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('ps-name').blur(); } });
+$('ps-name').addEventListener('blur', () => commitName());
+
+let naming = false;
+async function commitName() {
+  const g = currentGroup();
+  if (!g || naming) return;
+  const name = $('ps-name').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (name === (g.name || '')) return;
+  naming = true;
+  try {
+    if (!name) {
+      for (const m of g.members) S.names.delete(m.id);
+    } else {
+      S.names.set(g.anchor, name);
+      const faces = g.members.filter((m) => m.face).sort((a, b) => b.size - a.size);
+      if (faces.length) {
+        let p = S.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+        if (!p && g.personId != null) p = S.people.find((x) => x.id === g.personId);
+        const descs = faces.slice(0, 30).map((m) => Float32Array.from(m.face.desc));
+        const avatar = await (await fetch(faces[0].avatarUrl)).blob();
+        const now = Date.now();
+        const rec = p
+          ? { id: p.id, name, descs: [...descs, ...(p.descs || [])].slice(0, 40), avatar, createdAt: p.createdAt, updatedAt: now }
+          : { name, descs, avatar, createdAt: now, updatedAt: now };
+        await db.put(rec);
+        await loadPeople();
+        try { if (navigator.storage && navigator.storage.persist) S.persisted = await navigator.storage.persist(); } catch (_) { /* ignore */ }
+        logEvent(`Saved ${name} (${descs.length} face samples)`);
+      } else {
+        logEvent(`Named ${name} for this batch (no clear face to remember)`);
+        toast(`${name} has no clear face, so the name is kept for these photos only.`);
+      }
+    }
+    regroup();
+    refreshRows();
+    renderHomePeople();
+    if (openSheetId === 'sheet-person') fillPersonSheet();
+  } catch (e) {
+    logEvent('Naming failed: ' + (e && e.message));
+    toast('Could not save that name.');
+  } finally { naming = false; }
+}
+
+$('ps-merge').addEventListener('click', () => {
+  const pick = $('ps-merge-pick');
+  const g = currentGroup();
+  if (!g) return;
+  const open = pick.hidden;
+  pick.hidden = !open;
+  $('ps-merge').classList.toggle('on', open);
+  if (!open) return;
+  const others = S.groups.filter((x) => x !== g && ![...x.photos].some((id) => g.photos.has(id)))
+    .sort((a, b) => b.photos.size - a.photos.size).slice(0, 24);
+  $('ps-merge-list').replaceChildren(...(others.length ? others.map((o) => {
+    const b = h('button', { type: 'button', class: 'person-mini', 'aria-label': o.name || 'Unnamed person' },
+      h('img', { class: 'avatar md', src: o.avatar, alt: '' }), h('span', {}, o.name || `${o.photos.size} photos`));
+    b.addEventListener('click', () => mergeInto(g, o));
+    return b;
+  }) : [h('span', { class: 'muted' }, 'Nobody else to merge with.')]));
+});
+
+function mergeInto(g, other) {
+  S.merges.push([g.anchor, other.anchor]);
+  logEvent(`Merged two groups (${g.photos.size} + ${other.photos.size} photos)`);
+  const keep = g.anchor;
+  regroup();
+  personAnchor = S.byInstance.has(keep) ? keep : other.anchor;
+  $('ps-merge-pick').hidden = true;
+  $('ps-merge').classList.remove('on');
+  fillPersonSheet();
+  refreshRows();
+  toast('Merged.');
+}
+
+$('ps-hide').addEventListener('click', () => {
+  const g = currentGroup();
+  if (!g) return;
+  const ids = g.members.map((m) => m.id);
+  ids.forEach((id) => S.hidden.add(id));
+  closeSheet('sheet-person');
+  regroup();
+  refreshRows();
+  toast('Removed from the list.', 'Undo', () => { ids.forEach((id) => S.hidden.delete(id)); regroup(); refreshRows(); });
+});
+
+/* ---------------- send to everyone ---------------- */
+const SA = { queue: [], i: 0, sent: 0 };
+
+$('send-all').addEventListener('click', () => {
+  SA.queue = mainGroups().filter((g) => photosFor(g).length).map((g) => g.anchor);
+  if (!SA.queue.length) return;
+  SA.i = 0; SA.sent = 0;
+  const firstUnsent = SA.queue.findIndex((a) => { const g = S.byInstance.get(a); return g && !sendState(g).done; });
+  if (firstUnsent > 0) SA.i = firstUnsent;
+  $('sa-done').hidden = true; $('sa-card').hidden = false; $('sa-dock').hidden = false;
+  fillSendAll(false);
+  openSheet('sheet-sendall');
+});
+
+function fillSendAll(animate) {
+  const g = S.byInstance.get(SA.queue[SA.i]);
+  if (!g) return nextSendAll();
+  const card = $('sa-card');
+  const apply = () => {
+    const st = sendState(g);
+    $('sa-step').textContent = `${SA.i + 1} of ${SA.queue.length}`;
+    $('sa-avatar').src = g.avatar;
+    $('sa-name').textContent = g.name || 'Not named yet';
+    $('sa-meta').textContent = st.done ? `Already sent ${plural(st.total, 'photo', 'photos')}` : st.partial ? `${st.left} new of ${st.total} photos` : plural(st.total, 'photo', 'photos');
+    $('sa-send').querySelector('span').textContent = st.done ? 'Send again' : st.partial ? `Send ${st.left} new` : 'Send';
+    $('sa-dots').replaceChildren(...SA.queue.map((a, k) => {
+      const gg = S.byInstance.get(a);
+      return h('i', { class: k === SA.i ? 'now' : gg && sendState(gg).done ? 'sent' : '' });
+    }));
+  };
+  if (!animate || reduceMotion()) { apply(); return; }
+  card.classList.remove('in-right');
+  card.classList.add('out-left');
+  setTimeout(() => { apply(); card.classList.remove('out-left'); void card.offsetWidth; card.classList.add('in-right'); }, 200);
+}
+
+function nextSendAll() {
+  SA.i++;
+  if (SA.i >= SA.queue.length) return finishSendAll();
+  fillSendAll(true);
+}
+
+function finishSendAll() {
+  $('sa-card').hidden = true;
+  $('sa-dock').hidden = true;
+  $('sa-done').hidden = false;
+  const done = SA.queue.filter((a) => { const g = S.byInstance.get(a); return g && sendState(g).done; }).length;
+  $('sa-done-meta').textContent = `${done} of ${SA.queue.length} sent`;
+  $('sa-dots').replaceChildren();
+  const mark = $('sa-done').querySelector('.done-mark');
+  const clone = mark.cloneNode(true); mark.replaceWith(clone); // replay the drawing
+  setTimeout(() => { if (openSheetId === 'sheet-sendall') closeSheet('sheet-sendall'); }, 2200);
+}
+
+$('sa-send').addEventListener('click', () => {
+  const g = S.byInstance.get(SA.queue[SA.i]);
+  if (!g) return nextSendAll();
+  shareGroup(g, $('sa-send')).then((complete) => { if (complete) { SA.sent++; nextSendAll(); } else fillSendAll(false); });
+});
+$('sa-skip').addEventListener('click', () => nextSendAll());
+
+/* ---------------- settings ---------------- */
+function saveSettings() { local.set('settings', { noFace: S.settings.noFace, batch: S.settings.batch, strict: S.settings.strict }); }
+
+$('open-settings').addEventListener('click', () => { fillSettings(); openSheet('sheet-settings'); });
+
+function fillSettings() {
+  $('st-noface').checked = S.settings.noFace;
+  $('st-batch').value = String(S.settings.batch);
+  $('st-strict').value = String(S.settings.strict);
+  $('st-strict-label').textContent = (STRICT[S.settings.strict] || STRICT[2]).label;
+  const list = $('st-people');
+  list.replaceChildren(...(S.people.length ? S.people.map((p) => {
+    const forget = h('button', { class: 'forget', type: 'button' }, 'Forget');
+    forget.addEventListener('click', async () => {
+      if (!confirm(`Forget ${p.name}? You will need to name them again next time.`)) return;
+      try { await db.del(p.id); } catch (_) { /* ignore */ }
+      await loadPeople();
+      logEvent(`Forgot ${p.name}`);
+      regroup(); refreshRows(); renderHomePeople(); fillSettings();
+    });
+    return h('div', { class: 'list-row' }, h('span', { class: 'person-line' }, h('img', { class: 'avatar sm', src: p.url, alt: '' }), h('span', {}, p.name)), forget);
+  }) : [h('div', { class: 'list-row muted' }, 'Name someone and they are recognised next time.')]));
+  $('st-report').textContent = reportText();
+}
+
+$('st-noface').addEventListener('change', (e) => { S.settings.noFace = e.target.checked; saveSettings(); refreshRows(); });
+$('st-batch').addEventListener('change', (e) => { S.settings.batch = parseInt(e.target.value, 10) || 0; saveSettings(); });
+$('st-strict').addEventListener('input', (e) => {
+  S.settings.strict = parseInt(e.target.value, 10);
+  $('st-strict-label').textContent = STRICT[S.settings.strict].label;
+  saveSettings();
+  if (S.instances.length) { regroup(); refreshRows(); }
+});
+$('st-reset').addEventListener('click', () => {
+  if (S.photos.length && !confirm('Clear these photos and start over? Saved people stay.')) return;
+  resetBatch(true);
+  closeSheet('sheet-settings');
+  go('home');
+});
+$('st-copy').addEventListener('click', async () => {
+  const text = reportText();
+  try { await navigator.clipboard.writeText(text); toast('Report copied. Paste it in the chat.'); return; } catch (_) { /* try the old way */ }
+  const ta = h('textarea', { style: 'position:fixed;top:0;left:0;opacity:0;font-size:16px', readonly: true });
+  ta.value = text;
+  document.body.append(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+  ta.remove();
+  toast(ok ? 'Report copied. Paste it in the chat.' : 'Could not copy. Press and hold the text to copy it.');
+});
+
+function resetBatch(log) {
+  if (S.scan.running) { S.engine.worker && S.engine.worker.postMessage({ type: 'cancel' }); S.scan.running = false; S.scan.job++; }
+  for (const p of S.photos) if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
+  for (const i of S.instances) URL.revokeObjectURL(i.avatarUrl);
+  S.photos = []; S.instances = []; S.groups = []; S.byInstance = new Map();
+  S.names.clear(); S.merges = []; S.hidden.clear(); S.excluded.clear(); S.sent.clear(); S.live = [];
+  if (log) logEvent('Started over');
 }
 
 function reportText() {
-  const s = state.stats;
-  const avg = s.processed ? Math.round(s.processMs / s.processed) : null;
-  const oldest = state.people.length ? Math.min(...state.people.map((p) => p.createdAt || Date.now())) : null;
-  let mem = '-';
-  try { if (typeof faceapi !== 'undefined') mem = `${faceapi.tf.memory().numTensors} tensors`; } catch (_) { /* ignore */ }
-  const lines = [
+  const e = S.engine.stats || {};
+  const n = S.instances.length;
+  const scanned = S.photos.filter((p) => p.thumbUrl).length;
+  const st = S.scan.stage || {};
+  const per = (k) => (scanned && st[k] != null ? Math.round(st[k] / scanned) + ' ms' : '-');
+  return [
     `Device: ${navigator.userAgent}`,
-    `Opened from Home Screen: ${isStandalone() ? 'yes' : 'no'}`,
+    `Home Screen app: ${navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? 'yes' : 'no'}`,
+    `Engine: ${e.backend || S.engine.state}${e.threads ? `, ${e.threads} thread(s)` : ''}`,
+    `Model download ${e.downloadMs ?? '-'} ms, setup ${e.createMs ?? '-'} ms, warm-up ${e.warmupMs ?? '-'} ms`,
+    `Photos scanned: ${scanned}${S.scan.lastN ? `, last batch ${S.scan.lastN} in ${(S.scan.lastMs / 1000).toFixed(1)} s` : ''}`,
+    `Per photo: decode ${per('decode')}, faces ${per('faceDetect')} + ${per('faceEmbed')}, people ${per('personDetect')} + ${per('bodyEmbed')}`,
+    `Found: ${S.instances.filter((i) => i.face).length} faces, ${S.instances.filter((i) => i.body).length} bodies, ${n} people sightings, ${S.groups.length} groups`,
+    `Matching: ${(STRICT[S.settings.strict] || STRICT[2]).label}`,
+    `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
+    `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
     `Can share files: ${navigator.canShare ? 'yes' : 'no'}`,
-    `Face engine: ${s.backend}`,
-    `Model load: ${s.modelLoadMs != null ? s.modelLoadMs + ' ms' : '-'}`,
-    `Warm-up: ${s.warmupMs != null ? s.warmupMs + ' ms' : '-'}`,
-    `Photos scanned: ${s.processed} (failed: ${s.failed})`,
-    `Last batch: ${s.lastRunPhotos} photos in ${(s.lastRunMs / 1000).toFixed(1)} s`,
-    `Average per photo: ${avg != null ? avg + ' ms' : '-'}`,
-    `Faces found: ${state.faces.length}, groups: ${state.groups.length}`,
-    `Strictness: ${state.threshold.toFixed(2)}`,
-    `Saved people: ${state.people.length}${oldest ? ` (oldest saved ${ago(oldest)})` : ''}`,
-    `Storage persistent: ${s.persisted == null ? 'not asked yet' : s.persisted ? 'yes' : 'no'}`,
-    `Memory: ${mem}`,
     '',
-    'Events:',
-    ...(state.log.length ? state.log : ['(none yet)']),
-  ];
-  return lines.join('\n');
+    ...(S.log.length ? S.log : ['(no events yet)']),
+  ].join('\n');
 }
 
-function renderReport() { $('report').textContent = reportText(); }
-
-// ---------- wiring ----------
-function init() {
-  $('install-hint').hidden = isStandalone();
-
-  $('picker').addEventListener('change', (e) => {
-    const files = e.target.files;
-    handleFiles(files).finally(() => { e.target.value = ''; });
-  });
-
-  $('threshold').addEventListener('input', (e) => {
-    state.threshold = parseFloat(e.target.value);
-    recluster();
-    render();
-  });
-  $('include-noface').addEventListener('change', (e) => { state.includeNoFace = e.target.checked; state.sent = {}; render(); });
-  $('batch').addEventListener('change', (e) => { state.batch = parseInt(e.target.value, 10) || 0; state.sent = {}; render(); });
-
-  $('reset').addEventListener('click', () => {
-    state.photos = []; state.faces = []; state.groups = []; state.sent = {};
-    $('progress').hidden = true;
-    logEvent('Started over');
-    render();
-  });
-
-  $('copy-report').addEventListener('click', async () => {
-    const btn = $('copy-report');
-    try {
-      await navigator.clipboard.writeText(reportText());
-      btn.textContent = 'Copied';
-    } catch (_) {
-      btn.textContent = 'Copy failed: select the text instead';
-    }
-    setTimeout(() => { btn.textContent = 'Copy report'; }, 2000);
-  });
-
-  modelsReady = loadModels();
-  modelsReady.then(() => {
-    setModelStatus(`Face models ready (${(state.stats.modelLoadMs / 1000).toFixed(1)} s load)`, 'ok');
-    logEvent(`Models loaded in ${state.stats.modelLoadMs} ms, warm-up ${state.stats.warmupMs} ms, engine ${state.stats.backend}`);
-  }).catch((e) => {
-    setModelStatus(`Face models failed to load: ${e && e.message}`, 'err');
-    logEvent(`Model load failed: ${e && e.message}`);
-  });
-
-  loadPeople().then(() => { recluster(); render(); });
-  render();
+/* ---------------- home ---------------- */
+function renderHomePeople() {
+  const box = $('home-people');
+  box.hidden = !S.people.length;
+  $('home-people-list').replaceChildren(...S.people.map((p) => h('div', { class: 'person-mini' }, h('img', { class: 'avatar md', src: p.url, alt: '' }), h('span', {}, p.name))));
 }
 
-init();
+/* ---------------- toast ---------------- */
+let toastTimer = 0;
+function toast(msg, actionLabel, onAction) {
+  const t = $('toast');
+  t.replaceChildren(msg);
+  t.style.pointerEvents = 'none';
+  if (actionLabel) {
+    const b = h('button', { type: 'button', style: 'margin-left:14px;border:0;background:none;color:var(--accent);font-weight:700;padding:0' }, actionLabel);
+    b.addEventListener('click', () => { t.classList.remove('show'); onAction(); });
+    t.append(b);
+    t.style.pointerEvents = 'auto';
+  }
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), actionLabel ? 4500 : 2800);
+}
+
+/* ---------------- wiring ---------------- */
+$('pick').addEventListener('click', pickPhotos);
+$('add-more').addEventListener('click', pickPhotos);
+
+(async function boot() {
+  startEngine();
+  await loadPeople();
+  renderHomePeople();
+  $('screen-home').classList.add('entering');
+  setTimeout(() => $('screen-home').classList.remove('entering'), 700);
+})();
+
+// exposed for testing in the browser console
+window.__ab3ath = { S, regroup, renderResults, go, openPerson, shareGroup, reportText, scanFiles };

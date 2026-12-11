@@ -48,4 +48,15 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   with margin 0.06: 74 right / 1 wrong. Set bodyT 0.60, margin 0.05.
   Speed ideas next: dynamic input sizes (YuNet 640 -> 320/480), batch SFace, decode at reduced size,
   cross-origin isolation for multi-thread CPU fallback.
-- NEXT: UI redesign (priority: user said current UI is horrendous), wire new engine, push.
+- 03:00 UI rebuilt from scratch (index.html, styles.css, app.js). Native-iOS structure: large titles,
+  edge-to-edge rows, bottom dock, drag-to-dismiss sheets. Warm paper/ink + one orange accent
+  (ink text on orange for contrast). No emoji, lucide-style inline icons. Motion: transform/opacity only,
+  custom ease-out curves, stagger on list entry, pop on live faces, sheet drawer curve.
+  Screens: home -> scanning (live faces + grid filling) -> results (people list) ; sheets: person,
+  send-to-everyone (guided, one tap per friend), settings.
+  Tested in phone-size window (note: screenshots need html scale(0.8) hack, DPR 1.25 crop bug in pane):
+  scan 49 photos (14 s, WebGPU desktop), name -> saved -> recognised after reload, exclude photo,
+  send from sheet, merge, hide + undo, send-to-everyone with send/skip/done, settings: switch, select,
+  strictness slider regroups, copy report (fallback added), stop mid-scan, add more photos.
+  Bugs fixed: sent-tracking by count -> by photo id ("7 new" after merge), screen swap waited on
+  WAAPI onfinish (timer fallback).

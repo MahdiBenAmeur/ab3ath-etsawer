@@ -1,24 +1,40 @@
-# ab3ath etsawer
+# ab3ath
 
-Test build of a web app: pick the photos from an outing, it finds who is in them,
-and you send each friend their photos on WhatsApp.
+Pick the photos from a night out. ab3ath works out who is in each one, even people turned
+away from the camera, and you send every friend their own photos on WhatsApp.
 
-Everything runs on the phone. Photos are never uploaded anywhere.
+Everything runs on the phone. Photos and faces are never uploaded.
 
-## What this test checks
-
-1. Selecting many photos at once from the iPhone photo picker.
-2. Finding and grouping faces in the browser, and how long it takes.
-3. Remembering named friends between visits (saved on the phone).
-4. Sharing one friend's photos to WhatsApp through the share sheet, and how many go through in one share.
-
-The "Test report" section at the bottom of the page collects the numbers.
+Live: https://mahdibenameur.github.io/ab3ath-etsawer/
 
 ## How it works
 
-- Face detection and matching: [@vladmandic/face-api](https://github.com/vladmandic/face-api) (SSD MobileNet + 128-number face fingerprints), loaded from jsDelivr.
-- Grouping: faces closer than the "strictness" value are treated as the same person. Two faces in the same photo are never merged.
-- Saved people: names and face fingerprints in IndexedDB on the phone.
-- Sending: the Web Share API with files only (WhatsApp drops photos when text is attached).
+All the image work runs in a Web Worker (`engine/worker.js`) on
+[onnxruntime-web](https://onnxruntime.ai/) using the phone's GPU (WebGPU) when available,
+otherwise the CPU (WebAssembly).
 
-Static files only, hosted on GitHub Pages. No server.
+| Step | Model | Size | Licence |
+|---|---|---|---|
+| Find faces + 5 landmarks | YuNet (OpenCV Zoo) | 0.2 MB | MIT |
+| Face fingerprint (128 numbers) | SFace (OpenCV Zoo) | 37 MB | Apache-2.0 |
+| Find people | YOLOX-nano (Megvii) | 3.5 MB | Apache-2.0 |
+| Body and outfit fingerprint (512 numbers) | OSNet x0.25, MSMT17 weights (torchreid) | 0.9 MB | MIT |
+
+Each face is linked to the body it sits on. Grouping (`engine/group.js`):
+
+1. Faces first. Faces this similar are the same person. Borderline faces are accepted
+   only if the outfit agrees too.
+2. Then people seen without a usable face (from behind, from the side) are matched by
+   outfit, only when the best match clearly beats the runner-up.
+3. One person never appears twice in the same photo.
+
+Faces are what the app remembers between nights (named people are saved on the phone).
+Outfits only count within one batch, because people change clothes.
+
+## Files
+
+- `index.html`, `styles.css`, `app.js`: the app
+- `engine/worker.js`: decoding and models, off the main thread
+- `engine/group.js`: who is who
+- `bench.html`: developer bench (timings per stage, grouping contact sheet)
+- `OVERNIGHT.md`: work log

@@ -2,195 +2,211 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ab3ath etsawer</title>
-  <meta name="description" content="Pick your photos, the app finds who is in them, send each friend their photos on WhatsApp.">
-  <meta name="theme-color" content="#E8590C">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>ab3ath</title>
+  <meta name="description" content="Pick your photos. ab3ath finds who is in each one and you send every friend their photos on WhatsApp. Runs on your phone.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F2EC">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ab3ath">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <style>
-    :root {
-      --bg: #FAF8F5;
-      --surface: #FFFFFF;
-      --surface-2: #F2EFEA;
-      --text: #1C1A17;
-      --muted: #6B655C;
-      --border: #E4DFD6;
-      --accent: #E8590C;
-      --accent-text: #FFFFFF;
-      --ok: #2B8A3E;
-      --warn: #B35C00;
-      --err: #C92A2A;
-      --radius: 14px;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #141311;
-        --surface: #1E1C1A;
-        --surface-2: #2A2724;
-        --text: #F3F0EA;
-        --muted: #A39C91;
-        --border: #36322D;
-        --accent: #FF7A2F;
-        --accent-text: #1A0E05;
-        --ok: #51CF66;
-        --warn: #FFA94D;
-        --err: #FF6B6B;
-      }
-    }
-    * { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-    }
-    main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
-    header h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 4px; letter-spacing: -0.02em; }
-    header p { margin: 0; color: var(--muted); font-size: 15px; }
-    h2 { font-size: 18px; margin: 28px 0 10px; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      margin-top: 14px;
-    }
-    .hint { background: var(--surface-2); border: none; font-size: 14px; color: var(--muted); }
-    .hint strong { color: var(--text); }
-    .status { display: flex; align-items: center; gap: 10px; font-size: 15px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); flex: none; }
-    .dot.ok { background: var(--ok); }
-    .dot.err { background: var(--err); }
-    .btn {
-      display: flex; align-items: center; justify-content: center;
-      width: 100%; min-height: 52px; padding: 12px 16px;
-      border-radius: var(--radius); border: 1px solid var(--border);
-      background: var(--surface); color: var(--text);
-      font: inherit; font-weight: 600; cursor: pointer; user-select: none; -webkit-user-select: none;
-      position: relative;
-    }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-    .btn.small { width: auto; min-height: 40px; padding: 8px 14px; font-size: 15px; }
-    .btn:disabled { opacity: .5; cursor: default; }
-    .btn:active:not(:disabled) { transform: scale(.98); }
-    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
-    .pick { margin-top: 18px; }
-    .progress { margin-top: 14px; }
-    .bar { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
-    .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s ease-out; }
-    .progress p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
-    .options label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 15px; }
-    .options label + label { border-top: 1px solid var(--border); }
-    .options input[type=range] { width: 50%; accent-color: var(--accent); }
-    .options input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
-    .options select { font: inherit; font-size: 16px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
-    .muted { color: var(--muted); }
-    .person { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
-    .person img.face { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
-    .person .name { font-weight: 600; font-size: 17px; }
-    .person .meta { font-size: 14px; color: var(--muted); }
-    .person form { display: flex; gap: 8px; margin-top: 4px; }
-    .person input[type=text] {
-      flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px;
-      border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
-    }
-    .person .actions { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
-    .sent-note { font-size: 14px; color: var(--ok); }
-    .err-note { font-size: 14px; color: var(--err); }
-    details > summary { cursor: pointer; font-size: 15px; color: var(--muted); padding: 6px 0; }
-    .faces-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-    .faces-strip img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
-    .grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
-    .row { display: flex; gap: 8px; margin-top: 14px; }
-    .row .btn { flex: 1; }
-    .saved-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-    .saved-item + .saved-item { border-top: 1px solid var(--border); }
-    .saved-item img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
-    .saved-item .grow { flex: 1; min-width: 0; }
-    pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--surface-2); padding: 10px; border-radius: 10px; margin: 8px 0; }
-    [hidden] { display: none !important; }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>ab3ath etsawer</h1>
-    <p>Test build. Your photos never leave this phone.</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
+    <symbol id="i-image-plus" viewBox="0 0 24 24"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 24 24"><path d="m8 6 4-4 4 4"/><path d="M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22"/><path d="m20 22-5-5"/></symbol>
+    <symbol id="i-hide" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="m17 8 5 5"/><path d="m22 8-5 5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app" data-screen="home">
+  <header class="topbar">
+    <div class="wordmark" aria-label="ab3ath">ab<span>3</span>ath</div>
+    <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">
+      <svg class="i"><use href="#i-sliders"/></svg>
+    </button>
   </header>
 
-  <div class="card hint" id="install-hint" hidden>
-    <strong>Tip:</strong> add this to your Home Screen (Share button, then "Add to Home Screen") and open it from there. That's how we test whether saved faces survive.
-  </div>
+  <main class="screens">
+    <!-- HOME -->
+    <section class="screen" id="screen-home" aria-labelledby="home-title">
+      <h1 class="display" id="home-title">Send everyone<br>their photos.</h1>
+      <p class="lede">Pick the photos from tonight. ab3ath works out who is in each one, even turned away from the camera, and you send every friend their own.</p>
 
-  <div class="card">
-    <div class="status"><span class="dot" id="model-dot"></span><span id="model-status">Loading face models (about 12 MB, first time only)…</span></div>
-  </div>
+      <div class="people-strip" id="home-people" hidden>
+        <div class="eyebrow">Your people</div>
+        <div class="strip" id="home-people-list"></div>
+      </div>
 
-  <label class="btn primary pick" id="pick-label">
-    <input class="file-input" type="file" id="picker" accept="image/*" multiple>
-    Choose photos
-  </label>
+      <div class="engine-line" id="engine-line" data-state="loading">
+        <span class="engine-ring" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><circle class="arc" cx="10" cy="10" r="8" pathLength="100"/></svg></span>
+        <span id="engine-text">Getting ready</span>
+      </div>
+    </section>
 
-  <div class="progress" id="progress" hidden>
-    <div class="bar"><span id="progress-bar"></span></div>
-    <p id="progress-text"></p>
-  </div>
+    <!-- SCANNING -->
+    <section class="screen" id="screen-scan" aria-labelledby="scan-title" hidden>
+      <div class="scan-head">
+        <h1 class="title" id="scan-title">Finding people</h1>
+        <div class="count"><span id="scan-done">0</span><span class="of">/<span id="scan-total">0</span></span></div>
+      </div>
+      <div class="bar" aria-hidden="true"><span id="scan-bar"></span></div>
+      <div class="live-people" id="live-people" aria-live="polite"></div>
+      <div class="thumb-grid" id="scan-grid"></div>
+    </section>
 
-  <section id="results" hidden>
-    <div class="card options">
-      <label>Grouping strictness <input type="range" id="threshold" min="0.40" max="0.65" step="0.01" value="0.50"></label>
-      <label><span>Also send photos with no faces</span><input type="checkbox" id="include-noface"></label>
-      <label><span>Photos per WhatsApp share</span>
-        <select id="batch">
-          <option value="0">All at once</option>
-          <option value="30">30</option>
-          <option value="10">10</option>
-        </select>
-      </label>
+    <!-- RESULTS -->
+    <section class="screen" id="screen-results" aria-labelledby="results-title" hidden>
+      <h1 class="title" id="results-title">People</h1>
+      <p class="sub" id="results-sub"></p>
+      <ul class="rows" id="people-list"></ul>
+      <details class="others" id="others" hidden>
+        <summary><span id="others-label">Seen once</span><svg class="i"><use href="#i-chevron"/></svg></summary>
+        <ul class="rows" id="others-list"></ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="dock" id="dock">
+    <div class="dock-inner" data-for="home">
+      <button class="btn primary big" id="pick" type="button">
+        <svg class="i"><use href="#i-image-plus"/></svg><span>Choose photos</span>
+      </button>
     </div>
-    <p class="muted" id="threshold-note" style="font-size:13px;margin:6px 2px 0">Move left if different people get mixed together, right if one person is split in two.</p>
-
-    <h2 id="people-title">People</h2>
-    <div id="people"></div>
-
-    <details id="others-wrap" class="card">
-      <summary id="others-summary">Others</summary>
-      <div id="others"></div>
-    </details>
-
-    <p class="muted" id="noface-note" style="font-size:14px"></p>
-
-    <div class="row">
-      <label class="btn small" for="picker">Add more photos</label>
-      <button class="btn small" id="reset" type="button">Start over</button>
+    <div class="dock-inner" data-for="scan" hidden>
+      <button class="btn quiet big" id="stop-scan" type="button">Stop</button>
     </div>
-  </section>
-
-  <section>
-    <h2>Saved people</h2>
-    <div class="card" id="saved-list"><span class="muted">Nobody saved yet. Name a face and it will be remembered next time.</span></div>
-  </section>
-
-  <section>
-    <h2>Test report</h2>
-    <div class="card">
-      <p class="muted" style="margin:0;font-size:14px">Numbers from this phone. Copy and paste them back in the chat.</p>
-      <pre id="report">Waiting…</pre>
-      <button class="btn small" id="copy-report" type="button">Copy report</button>
+    <div class="dock-inner row2" data-for="results" hidden>
+      <button class="btn square" id="add-more" type="button" aria-label="Add more photos">
+        <svg class="i"><use href="#i-image-plus"/></svg>
+      </button>
+      <button class="btn primary big" id="send-all" type="button">
+        <svg class="i"><use href="#i-send"/></svg><span>Send to everyone</span>
+      </button>
     </div>
-  </section>
-</main>
+  </footer>
+</div>
 
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
-<script src="app.js"></script>
+<input type="file" id="picker" class="file-input" accept="image/*" multiple tabindex="-1" aria-hidden="true">
+
+<!-- PERSON SHEET -->
+<div class="sheet-root" id="sheet-person" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ps-name">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-scroll">
+      <div class="ps-head">
+        <img class="avatar xl" id="ps-avatar" alt="">
+        <div class="ps-id">
+          <input class="name-input" id="ps-name" type="text" placeholder="Who's this?" autocomplete="off" autocapitalize="words" enterkeyhint="done" maxlength="40">
+          <div class="meta" id="ps-meta"></div>
+        </div>
+      </div>
+      <div class="ps-actions">
+        <button class="chip" id="ps-merge" type="button"><svg class="i"><use href="#i-merge"/></svg>Same person as…</button>
+        <button class="chip" id="ps-hide" type="button"><svg class="i"><use href="#i-hide"/></svg>Not a friend</button>
+      </div>
+      <div class="merge-pick" id="ps-merge-pick" hidden>
+        <div class="eyebrow">Tap who this also is</div>
+        <div class="strip wrap" id="ps-merge-list"></div>
+      </div>
+      <p class="hint" id="ps-hint">Tap a photo to leave it out.</p>
+      <div class="thumb-grid selectable" id="ps-grid"></div>
+    </div>
+    <div class="sheet-dock">
+      <button class="btn primary big" id="ps-send" type="button"><svg class="i"><use href="#i-send"/></svg><span>Send</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- SEND TO EVERYONE -->
+<div class="sheet-root" id="sheet-sendall" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet compact" role="dialog" aria-modal="true" aria-labelledby="sa-name">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sa-stage" id="sa-stage">
+      <div class="sa-card" id="sa-card">
+        <div class="sa-step" id="sa-step"></div>
+        <img class="avatar xxl" id="sa-avatar" alt="">
+        <div class="sa-name" id="sa-name"></div>
+        <div class="meta" id="sa-meta"></div>
+      </div>
+      <div class="sa-done" id="sa-done" hidden>
+        <svg class="done-mark" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+        <div class="sa-name">Everyone has their photos</div>
+        <div class="meta" id="sa-done-meta"></div>
+      </div>
+    </div>
+    <div class="sa-dots" id="sa-dots" aria-hidden="true"></div>
+    <div class="sheet-dock row2" id="sa-dock">
+      <button class="btn quiet big" id="sa-skip" type="button">Skip</button>
+      <button class="btn primary big" id="sa-send" type="button"><svg class="i"><use href="#i-send"/></svg><span>Send</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div class="sheet-root" id="sheet-settings" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st-title">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-scroll">
+      <h2 class="title small" id="st-title">Settings</h2>
+
+      <div class="group-label">Sending</div>
+      <div class="list">
+        <label class="list-row"><span>Also send photos with nobody in them</span><input type="checkbox" class="switch" id="st-noface"></label>
+        <label class="list-row"><span>Photos per WhatsApp share</span>
+          <select id="st-batch"><option value="0">All at once</option><option value="30">30</option><option value="10">10</option></select>
+        </label>
+      </div>
+
+      <div class="group-label">Matching</div>
+      <div class="list">
+        <div class="list-row col">
+          <div class="spread"><span>How sure before grouping</span><span class="muted" id="st-strict-label">Balanced</span></div>
+          <input type="range" id="st-strict" min="0" max="4" step="1" value="2" aria-label="How sure before grouping">
+          <div class="spread tiny muted"><span>Groups more</span><span>Splits more</span></div>
+        </div>
+      </div>
+
+      <div class="group-label">Saved people</div>
+      <div class="list" id="st-people"></div>
+
+      <div class="group-label">This batch</div>
+      <div class="list">
+        <button class="list-row btnrow danger" id="st-reset" type="button"><span>Clear photos and start over</span><svg class="i"><use href="#i-rotate"/></svg></button>
+      </div>
+
+      <div class="group-label">Under the hood</div>
+      <div class="list">
+        <div class="list-row col"><pre class="report" id="st-report"></pre></div>
+        <button class="list-row btnrow" id="st-copy" type="button"><span>Copy test report</span><svg class="i"><use href="#i-copy"/></svg></button>
+      </div>
+      <p class="fine"><svg class="i"><use href="#i-lock"/></svg>Photos and faces stay on this phone. Nothing is uploaded.</p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
 </body>
 </html>
