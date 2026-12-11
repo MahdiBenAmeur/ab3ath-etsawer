@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '20';
+const BUILD = '21';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -234,6 +234,7 @@ async function scanFiles(files) {
   });
   S.photos.push(...added);
   S.scan = { job: S.scan.job + 1, running: true, total: S.photos.length, done: first, t0: performance.now(), stage: {}, startIndex: first };
+  keepAwake(true);
   renderScanStart(fresh);
   go('scan');
   logEvent(`Scanning ${files.length} photos`);
@@ -381,6 +382,19 @@ function renderLive(g) {
   }
   b.textContent = next;
 }
+
+/** Keep the screen on while scanning, so a long batch is not paused by auto-lock. */
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (_) { wakeLock = null; /* not allowed here (low battery, not visible): scanning still works */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.scan.running) keepAwake(true); });
+setInterval(() => { if (!S.scan.running && wakeLock) keepAwake(false); }, 2000); // every way a scan can end lets the screen sleep again
 
 function finishScan() {
   S.scan.running = false;

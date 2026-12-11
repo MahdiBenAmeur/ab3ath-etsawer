@@ -148,3 +148,5 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   No change on party or walk2 -> not kept.
 - 07:25 Person sheet: press and hold a photo to see the full photo (lightbox, fade + zoom), tap to close,
   Escape closes. A hold never toggles the photo; a short tap still does. Tested with real pointer events.
+- 07:35 Screen wake lock while scanning (Safari 16.4+), released when the scan ends. The embedded test
+  browser refuses wake locks (NotAllowedError), so only "refusal is handled, scan unaffected" is verified.
