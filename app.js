@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '13';
+const BUILD = '14';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -116,11 +116,28 @@ function startEngine() {
 }
 
 function failEngine(msg) {
+  const wasReady = S.engine.state === 'ready';
   S.engine.state = 'error';
   S.engine.error = msg;
   logEvent('Engine error: ' + msg);
   S.engine._rej && S.engine._rej(new Error(msg));
   renderEngine();
+  if (wasReady) scanBroke();
+}
+
+/** The scanner died mid-scan (out of memory, GPU lost...): keep what we have, never leave the user stuck. */
+function scanBroke() {
+  try { S.engine.worker && S.engine.worker.terminate(); } catch (_) { /* already gone */ }
+  if (S.scan.running) {
+    S.scan.running = false;
+    S.scan.job++;
+    const keep = new Set(S.instances.map((i) => i.photoId));
+    const missed = S.photos.filter((p) => !p.thumbUrl && !keep.has(p.id)).length;
+    S.photos = S.photos.filter((p) => p.thumbUrl || keep.has(p.id));
+    toast(missed ? `The scanner stopped. ${missed} photos were not checked; add them again.` : 'The scanner stopped.');
+    if (S.photos.length) { regroup(); renderResults(true); go('results'); } else go('home');
+  }
+  startEngine(); // fresh scanner for next time
 }
 
 function onEngine(m) {
@@ -135,7 +152,7 @@ function onEngine(m) {
     renderEngine();
   } else if (m.type === 'error') {
     if (m.where === 'init') failEngine(m.message);
-    else logEvent('Scan error: ' + m.message);
+    else { logEvent('Scan error: ' + m.message); if (S.scan.running) scanBroke(); }
   } else if (m.type === 'photo') {
     if (m.jobId === S.scan.job) onPhoto(m);
   } else if (m.type === 'done') {

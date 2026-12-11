@@ -110,3 +110,8 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   29 real faces: original vs packed fingerprints cosine >= 0.9993, pair score change mean 0.002,
   1 of 406 same/different decisions flipped (borderline). Compute stays fp32.
   sw.js: one cache entry per file (versioned URLs were piling up), .q8 cached as a model.
+- 06:10 Tried packing YOLOX and OSNet as int8 too: YOLOX scores moved up to 0.71 (45 of 959 cells cross
+  the 0.4 bar) -> keep fp32. OSNet fine (cos 0.998) but saves only ~0.5 MB -> not worth it.
+  First visit transfer now ~18.5 MB (ORT runtime 6.0, SFace 8.2, YOLOX 3.4, OSNet 0.8, YuNet 0.2).
+  Crash safety: if the scanner dies mid-scan (simulated GPU loss), keep scanned photos, show results,
+  explain how many were not checked, restart the scanner. Tested: 15 kept -> added the other 34 -> 49.
