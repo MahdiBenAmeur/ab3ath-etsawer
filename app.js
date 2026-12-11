@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '17';
+const BUILD = '18';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -521,7 +521,7 @@ function personRow(g, staggerIndex) {
   const n = st.total;
   const done = st.done;
   const name = g.name || "Who's this?";
-  const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} new of ${n}` : plural(n, 'photo', 'photos'));
+  const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} of ${n} not sent yet` : plural(n, 'photo', 'photos'));
   if (g.faceless) meta.append(h('span', { class: 'badge' }, '  ', icon('shirt'), 'by outfit'));
   const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor) },
     h('img', { class: 'avatar', src: g.avatar, alt: '' }),
@@ -723,7 +723,7 @@ function sendLabel(g) {
   const st = sendState(g);
   if (!st.total) return 'Nothing selected';
   if (st.done) return `Sent. Send ${st.total} again`;
-  if (st.partial) return `Send ${st.left} new`;
+  if (st.partial) return `Send the other ${st.left}`;
   return `Send ${plural(st.total, 'photo', 'photos')}`;
 }
 function updateSheetSend(g) {
@@ -874,8 +874,8 @@ function fillSendAll(animate) {
     $('sa-step').textContent = `${SA.i + 1} of ${SA.queue.length}`;
     $('sa-avatar').src = g.avatar;
     $('sa-name').textContent = g.name || 'Not named yet';
-    $('sa-meta').textContent = st.done ? `Already sent ${plural(st.total, 'photo', 'photos')}` : st.partial ? `${st.left} new of ${st.total} photos` : plural(st.total, 'photo', 'photos');
-    $('sa-send').querySelector('span').textContent = st.done ? 'Send again' : st.partial ? `Send ${st.left} new` : 'Send';
+    $('sa-meta').textContent = st.done ? `Already sent ${plural(st.total, 'photo', 'photos')}` : st.partial ? `${st.left} of ${st.total} not sent yet` : plural(st.total, 'photo', 'photos');
+    $('sa-send').querySelector('span').textContent = st.done ? 'Send again' : st.partial ? `Send the other ${st.left}` : 'Send';
     // a fanned peek at the photos about to go, so you can trust it at a glance
     const ps = photosFor(g);
     const fan = [[-8, 6], [-3, 1], [2, 0], [7, 3]];
