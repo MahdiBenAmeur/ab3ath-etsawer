@@ -10,11 +10,13 @@
 export const DEFAULTS = {
   faceT: 0.40,      // faces this similar are the same person
   faceWeak: 0.30,   // borderline faces need the outfit to agree too
-  bodyStrong: 0.68, // outfit agreement needed to rescue a borderline face
-  bodyT: 0.60,      // body-only match threshold
-  margin: 0.05,     // body-only match must beat the runner-up by this much
-  // Tuned on the party set by hiding faces and matching on body alone:
-  // margin 0.06 -> 74/87 right, 1 wrong; margin 0.03 -> 78 right, 2 wrong.
+  bodyStrong: 0.82, // outfit agreement needed to rescue a borderline face (greedy path)
+  // second pass merges split groups when their 3 best face matches average faceT - 0.02
+  bodyT: 0.78,      // body-only match threshold
+  margin: 0.06,     // body-only match must beat the runner-up by this much
+  // Party set, body crops of people whose face is known: same person scores median 0.90
+  // (10th percentile 0.76); a stranger's best wrong match median 0.64, 90th pct 0.80.
+  // Wrong sends are worse than misses (one tap to merge), so the bar sits high.
 };
 
 function dot(a, b) {
@@ -52,6 +54,117 @@ function join(g, inst) {
   if (inst.body) g.bodies.push(inst.body.emb);
 }
 
+const AGGLO_MAX = 700; // above this many faces fall back to the greedy pass (speed)
+
+/**
+ * Average-linkage clustering of faces, with one hard rule: two faces from the same photo are
+ * never the same person. Two groups merge only when their faces agree on average, so a single
+ * lucky look-alike cannot drag one person's group into another's (the greedy "any face matches"
+ * rule did exactly that). Saved people take part as fixed anchors and never merge with each other.
+ */
+function clusterFaces(groups, faces, o) {
+  const T = o.linkT != null ? o.linkT : o.faceT - 0.04;
+  // clusters: anchors first (saved people), then one per face
+  const C = [];
+  for (const g of groups) C.push({ g, n: 0, refs: g.faceRefs, photos: new Set(), anchor: true, members: [] });
+  for (const f of faces) C.push({ g: null, n: 1, refs: null, photos: new Set([f.photoId]), anchor: false, members: [f] });
+  const N = C.length;
+  const sim = new Float32Array(N * N).fill(-9);
+  const faceToAnchor = (refs, d) => { // average of the 5 best matches against a saved person's samples
+    const s = refs.map((r) => dot(r, d)).sort((a, b) => b - a).slice(0, 5);
+    return s.length ? s.reduce((x, y) => x + y, 0) / s.length : -9;
+  };
+  for (let i = 0; i < N; i++) {
+    for (let j = i + 1; j < N; j++) {
+      const a = C[i], b = C[j];
+      let s;
+      if (a.anchor && b.anchor) s = -9;
+      else if (a.anchor) s = a.refs.length ? faceToAnchor(a.refs, b.members[0].face.desc) : -9;
+      else s = b.members[0].photoId === a.members[0].photoId ? -9 : dot(a.members[0].face.desc, b.members[0].face.desc);
+      sim[i * N + j] = s; sim[j * N + i] = s;
+    }
+  }
+  const alive = new Uint8Array(N).fill(1);
+  for (;;) {
+    let bi = -1, bj = -1, bs = T;
+    for (let i = 0; i < N; i++) {
+      if (!alive[i]) continue;
+      const row = i * N;
+      for (let j = i + 1; j < N; j++) if (alive[j] && sim[row + j] >= bs) { bs = sim[row + j]; bi = i; bj = j; }
+    }
+    if (bi < 0) break;
+    // keep the anchor (if any) as the survivor
+    if (C[bj].anchor) { const t = bi; bi = bj; bj = t; }
+    const A = C[bi], B = C[bj];
+    const na = Math.max(1, A.n), nb = B.n;
+    for (let k = 0; k < N; k++) {
+      if (!alive[k] || k === bi || k === bj) continue;
+      const sa = sim[bi * N + k], sb = sim[bj * N + k];
+      let s = (sa <= -9 || sb <= -9) ? -9 : (sa * na + sb * nb) / (na + nb); // a forbidden pair stays forbidden
+      if (A.anchor && C[k].anchor) s = -9;
+      sim[bi * N + k] = s; sim[k * N + bi] = s;
+    }
+    A.members.push(...B.members); A.n += B.n;
+    for (const p of B.photos) A.photos.add(p);
+    alive[bj] = 0;
+  }
+  for (let i = 0; i < N; i++) {
+    if (!alive[i]) continue;
+    const c = C[i];
+    const g = c.g || newGroup('f' + c.members[0].id, null);
+    for (const m of c.members) join(g, m);
+    if (!c.g) groups.push(g);
+  }
+}
+
+/** Mean of the k strongest face matches between two groups (k up to 3). */
+function linkScore(fa, fb, k = 3) {
+  const A = fa.slice(-20), B = fb.slice(-20);
+  const top = [];
+  for (const a of A) for (const b of B) {
+    const s = dot(a, b);
+    if (top.length < k) { top.push(s); top.sort((x, y) => x - y); }
+    else if (s > top[0]) { top[0] = s; top.sort((x, y) => x - y); }
+  }
+  return { mean: top.length ? top.reduce((x, y) => x + y, 0) / top.length : -1, n: top.length };
+}
+
+/**
+ * The greedy pass sees faces one at a time, so one person can end up split in two
+ * (a big face seen early, a turned face later). Merge groups whose faces agree strongly
+ * and that never share a photo. Two different saved people are never merged.
+ */
+function mergeSplits(groups, o) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < groups.length; i++) {
+      const a = groups[i];
+      if (!a.members.length) continue;
+      for (let j = i + 1; j < groups.length; j++) {
+        const b = groups[j];
+        if (!b.members.length) continue;
+        if (a.personId != null && b.personId != null && a.personId !== b.personId) continue;
+        let overlap = false;
+        for (const p of b.photos) if (a.photos.has(p)) { overlap = true; break; }
+        if (overlap) continue;
+        const fa = a.faceRefs.length ? a.faceRefs.concat(a.faces) : a.faces;
+        const fb = b.faceRefs.length ? b.faceRefs.concat(b.faces) : b.faces;
+        if (!fa.length || !fb.length) continue;
+        const link = linkScore(fa, fb);
+        // with 3+ matching pairs the average may sit a hair under the single-face bar; with fewer, it must clear it
+        const bar = link.n >= 3 ? (o.mergeT != null ? o.mergeT : o.faceT - 0.02) : o.faceT;
+        if (link.mean < bar) continue;
+        for (const m of b.members) { a.members.push(m); a.photos.add(m.photoId); }
+        a.faces.push(...b.faces); a.bodies.push(...b.bodies); a.faceRefs = a.faceRefs.concat(b.faceRefs);
+        if (a.personId == null) { a.personId = b.personId; a.key = b.key; }
+        b.members = []; b.photos = new Set();
+        changed = true;
+      }
+    }
+  }
+}
+
 /**
  * @param instances [{ id, photoId, face: {desc, box} | null, body: {emb, box} | null }]
  * @param people    saved people [{ id, name, descs: Float32Array[] }]
@@ -63,7 +176,9 @@ export function groupPeople(instances, people, opt = {}) {
   const withFace = instances.filter((i) => i.face).sort((a, b) => b.face.box[2] - a.face.box[2]);
   const bodyOnly = instances.filter((i) => !i.face && i.body).sort((a, b) => b.body.box[3] - a.body.box[3]);
 
-  for (const inst of withFace) {
+  if (withFace.length <= AGGLO_MAX) {
+    clusterFaces(groups, withFace, o);
+  } else for (const inst of withFace) {
     let best = null, bestS = -1;
     for (const g of groups) {
       if (g.photos.has(inst.photoId)) continue;
@@ -77,6 +192,8 @@ export function groupPeople(instances, people, opt = {}) {
     if (ok) join(best, inst);
     else { const g = newGroup('f' + inst.id, null); join(g, inst); groups.push(g); }
   }
+
+  mergeSplits(groups, o);
 
   for (const inst of bodyOnly) {
     let best = null, bestS = -1, second = -1;

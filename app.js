@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '6';
+const BUILD = '7';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -15,11 +15,11 @@ const local = {
 };
 
 const STRICT = [
-  { label: 'Groups a lot', faceT: 0.32, faceWeak: 0.24, bodyT: 0.54, margin: 0.03 },
-  { label: 'Groups more', faceT: 0.36, faceWeak: 0.27, bodyT: 0.57, margin: 0.04 },
+  { label: 'Groups a lot', faceT: 0.32, faceWeak: 0.24, bodyT: 0.70, margin: 0.03 },
+  { label: 'Groups more', faceT: 0.36, faceWeak: 0.27, bodyT: 0.74, margin: 0.04 },
   { label: 'Balanced', ...DEFAULTS },
-  { label: 'Careful', faceT: 0.45, faceWeak: 0.34, bodyT: 0.64, margin: 0.06 },
-  { label: 'Very careful', faceT: 0.50, faceWeak: 0.38, bodyT: 0.70, margin: 0.08 },
+  { label: 'Careful', faceT: 0.45, faceWeak: 0.34, bodyT: 0.82, margin: 0.07 },
+  { label: 'Very careful', faceT: 0.50, faceWeak: 0.38, bodyT: 0.86, margin: 0.09 },
 ];
 
 const S = {
@@ -395,8 +395,11 @@ function sendState(g) {
   const left = all.filter((p) => !sent.has(p.id)).length;
   return { total: all.length, left, done: all.length > 0 && left === 0, partial: left > 0 && left < all.length };
 }
-const mainGroups = () => S.groups.filter((g) => g.photos.size > 1 || g.name).sort((a, b) => b.photos.size - a.photos.size);
-const onceGroups = () => S.groups.filter((g) => g.photos.size <= 1 && !g.name);
+/** Main list: named people, and anyone whose face shows up in 2+ photos.
+ *  Everyone else (seen once, or never facing the camera) waits under "More people". */
+const isMain = (g) => !!g.name || (g.photos.size > 1 && !g.faceless);
+const mainGroups = () => S.groups.filter(isMain).sort((a, b) => b.photos.size - a.photos.size);
+const onceGroups = () => S.groups.filter((g) => !isMain(g)).sort((a, b) => b.photos.size - a.photos.size);
 
 /* ---------------- results ---------------- */
 function renderResults(animate) {
@@ -407,9 +410,9 @@ function renderResults(animate) {
     + (main.length ? '. Tap someone to name them or fix a mix-up.' : '');
   const list = $('people-list');
   list.replaceChildren(...main.map((g, i) => personRow(g, animate ? i : -1)));
-  if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Everyone appears in just one photo. Look in "Seen once" below.' : 'No people found in these photos.'));
+  if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Nobody shows up in more than one photo. Look in "More people" below.' : 'No people found in these photos.'));
   $('others').hidden = !once.length;
-  $('others-label').textContent = `Seen once (${once.length})`;
+  $('others-label').textContent = `More people (${once.length})`;
   $('others-list').replaceChildren(...once.map((g) => personRow(g, -1)));
   $('send-all').disabled = !main.length;
 }

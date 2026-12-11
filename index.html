@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -89,7 +89,8 @@
       <p class="sub" id="results-sub"></p>
       <ul class="rows" id="people-list"></ul>
       <details class="others" id="others" hidden>
-        <summary><span id="others-label">Seen once</span><svg class="i"><use href="#i-chevron"/></svg></summary>
+        <summary><span id="others-label">More people</span><svg class="i"><use href="#i-chevron"/></svg></summary>
+        <p class="hint" style="margin-top:0">Seen in one photo, or never facing the camera. Tap one to name them and they move up.</p>
         <ul class="rows" id="others-list"></ul>
       </details>
     </section>
@@ -218,6 +219,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 </body>
 </html>

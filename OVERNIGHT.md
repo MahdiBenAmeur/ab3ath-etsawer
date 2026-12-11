@@ -80,3 +80,13 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
 - 04:15 sw.js adds COOP/COEP (cross-origin isolation) -> CPU fallback gets 4 threads:
   wasm 1 thread 650 ms/photo -> 4 threads 260 ms/photo. WebGPU stays default (~135-140 ms).
   Hybrid (OSNet on CPU, rest GPU) gave no gain on desktop.
+- 04:35 Grouping rework (engine/group.js):
+  Found chaining error: greedy max-linkage let the 24-photo woman's group swallow 3 faces of another
+  woman, which then split the first woman (24 + 4). Replaced with average-linkage agglomerative
+  clustering with cannot-link (same photo) and saved people as fixed anchors (greedy kept as fallback
+  above 700 faces). Party set now: 25 (clean), 22, 12, 12, 7, 6 (previously merged wrongly), 4, 4.
+  Stable for link thresholds 0.30-0.36; 10-20 ms for 92 faces.
+  Body open-set check: same-person outfit score median 0.90 (p10 0.76); stranger's best wrong
+  group median 0.64, p90 0.80 -> bodyT 0.60 was letting most strangers in. Now bodyT 0.78, margin 0.06.
+  Faceless groups (never facing camera) and one-photo people go under "More people".
+  Synthetic node test (2 people x 3 photos, + saved anchor) passes.
