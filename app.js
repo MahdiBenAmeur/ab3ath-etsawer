@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '9';
+const BUILD = '10';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -857,6 +857,7 @@ function fillSettings() {
   $('st-noface').checked = S.settings.noFace;
   $('st-batch').value = String(S.settings.batch);
   $('st-strict').value = String(S.settings.strict);
+  $('st-strict').style.setProperty('--fill', `${S.settings.strict * 25}%`);
   $('st-strict-label').textContent = (STRICT[S.settings.strict] || STRICT[2]).label;
   const list = $('st-people');
   list.replaceChildren(...(S.people.length ? S.people.map((p) => {
@@ -877,6 +878,7 @@ $('st-noface').addEventListener('change', (e) => { S.settings.noFace = e.target.
 $('st-batch').addEventListener('change', (e) => { S.settings.batch = parseInt(e.target.value, 10) || 0; saveSettings(); });
 $('st-strict').addEventListener('input', (e) => {
   S.settings.strict = parseInt(e.target.value, 10);
+  e.target.style.setProperty('--fill', `${S.settings.strict * 25}%`);
   $('st-strict-label').textContent = STRICT[S.settings.strict].label;
   saveSettings();
   if (S.instances.length) { regroup(); refreshRows(); }

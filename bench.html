@@ -22,7 +22,6 @@
   <select id="set"><option>party</option><option>meetup</option><option>samples</option></select>
   <button id="run">Run test set</button>
   <input type="file" id="pick" accept="image/*" multiple>
-  <label><input type="checkbox" id="fp32"> SFace int8</label>
 </div>
 <pre id="log">loading engine...</pre>
 <div id="timing"></div>
@@ -41,10 +40,9 @@ function start(fp32, extra) {
       if (e.data.type === 'error') { log('ERROR ' + e.data.where + ': ' + e.data.message); rej(); }
     };
   });
-  worker.postMessage({ type: 'init', base: location.href, opts: { ...(fp32 ? { sfaceFile: 'models/sface_int8.onnx' } : {}), ...(extra || {}) } });
+  worker.postMessage({ type: 'init', base: location.href, opts: { ...(extra || {}) } });
 }
 start(false);
-document.getElementById('fp32').onchange = (e) => { worker.terminate(); document.getElementById('log').textContent = 'reloading'; start(e.target.checked); };
 
 async function run(files) {
   await ready;
