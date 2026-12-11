@@ -1,0 +1,371 @@
+/* ab3ath scanning engine. Runs in a Web Worker so the interface never waits on it.
+ *
+ * Per photo:
+ *   decode (off-thread)  ->  YuNet finds faces + 5 landmarks  ->  SFace: 128-d face fingerprint
+ *                        ->  YOLOX-nano finds people          ->  OSNet: 512-d body/outfit fingerprint
+ * Faces are linked to the body they sit on, so a person seen from behind in one photo can be
+ * matched by outfit to the same person whose face was seen in another photo.
+ */
+'use strict';
+
+const ORT_VERSION = '1.31.1';
+const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+let backend = 'wasm';
+
+/** Uses the phone's GPU (WebGPU) when there is one, otherwise the CPU (WebAssembly). */
+async function loadRuntime(want) {
+  let gpu = false;
+  if (want !== 'wasm' && self.navigator && navigator.gpu) {
+    try { gpu = !!(await navigator.gpu.requestAdapter()); } catch (_) { gpu = false; }
+  }
+  importScripts(ORT_CDN + (gpu ? 'ort.webgpu.min.js' : 'ort.wasm.min.js'));
+  ort.env.wasm.wasmPaths = ORT_CDN;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  ort.env.logLevel = 'error';
+  backend = gpu ? 'webgpu' : 'wasm';
+}
+
+const WORK_MAX = 1280;          // working copy of each photo (crops come from here)
+const FACE_IN = 640;            // YuNet input
+const PERSON_IN = 416;          // YOLOX input
+const FACE_MIN_PX = 22;         // faces narrower than this (on the working copy) are ignored
+const FACE_MIN_SCORE = 0.72;
+const PERSON_MIN_SCORE = 0.4;
+const PERSON_MIN_HEIGHT = 0.14; // fraction of photo height
+const THUMB_MAX = 420;
+const AVATAR = 176;
+const REF = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
+const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
+
+let sessions = null;
+let cancelled = false;
+
+function now() { return performance.now(); }
+
+async function fetchModel(url, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !total) { const b = await res.arrayBuffer(); onBytes(b.byteLength, b.byteLength); return b; }
+  const reader = res.body.getReader();
+  const buf = new Uint8Array(total);
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf.set(value, got); got += value.byteLength;
+    onBytes(got, total);
+  }
+  return buf.buffer;
+}
+
+async function init(base, opts) {
+  const t0 = now();
+  await loadRuntime(opts.ep);
+  const files = {
+    yunet: 'models/yunet.onnx',
+    sface: opts.sfaceFile || 'models/sface.onnx',
+    yolox: 'models/yolox_nano.onnx',
+    osnet: 'models/osnet_x0_25.onnx',
+  };
+  const progress = {};
+  const report = () => {
+    let got = 0, total = 0;
+    for (const p of Object.values(progress)) { got += p[0]; total += p[1]; }
+    postMessage({ type: 'loading', got, total });
+  };
+  const buffers = await Promise.all(Object.entries(files).map(async ([k, f]) => {
+    const b = await fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); });
+    return [k, b];
+  }));
+  const tLoad = now() - t0;
+  sessions = {};
+  const perModel = opts.perModel || {};
+  for (const [k, b] of buffers) {
+    const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
+    sessions[k] = await ort.InferenceSession.create(b, { executionProviders: ep, graphOptimizationLevel: 'all' });
+  }
+  const tCreate = now() - t0 - tLoad;
+
+  // warm-up so the first real photo is not slow
+  const t1 = now();
+  await sessions.yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) });
+  await sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) });
+  await sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(3 * 112 * 112), [1, 3, 112, 112]) });
+  await sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(3 * 256 * 128), [1, 3, 256, 128]) });
+  const tWarm = now() - t1;
+  postMessage({
+    type: 'ready',
+    stats: { backend, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads },
+  });
+}
+
+// ---------- image helpers ----------
+function canvas(w, h) { return new OffscreenCanvas(w, h); }
+
+/** Draws src (w x h) scaled into a size x size square at top-left. Returns pixels + scale. */
+function letterbox(src, w, h, size, fill) {
+  const c = canvas(size, size);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = fill; ctx.fillRect(0, 0, size, size);
+  const r = size / Math.max(w, h);
+  ctx.drawImage(src, 0, 0, Math.round(w * r), Math.round(h * r));
+  return { data: ctx.getImageData(0, 0, size, size).data, r };
+}
+
+/** RGBA bytes -> CHW float tensor data, in BGR or RGB order, raw 0-255. */
+function toCHW(rgba, size, bgr) {
+  const n = size * size, out = new Float32Array(3 * n);
+  const o0 = bgr ? 2 : 0, o2 = bgr ? 0 : 2;
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    out[i] = rgba[p + o0]; out[n + i] = rgba[p + 1]; out[2 * n + i] = rgba[p + o2];
+  }
+  return out;
+}
+
+// ---------- faces: YuNet ----------
+function iou(a, b) { // boxes as [x, y, w, h]
+  const iw = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
+  const ih = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const inter = iw * ih;
+  return inter / (a[2] * a[3] + b[2] * b[3] - inter);
+}
+
+function nms(dets, thr) {
+  dets.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const d of dets) if (keep.every((k) => iou(k.box, d.box) <= thr)) keep.push(d);
+  return keep;
+}
+
+async function detectFaces(work, w, h) {
+  const { data, r } = letterbox(work, w, h, FACE_IN, '#000');
+  const out = await sessions.yunet.run({ input: new ort.Tensor('float32', toCHW(data, FACE_IN, true), [1, 3, FACE_IN, FACE_IN]) });
+  const dets = [];
+  for (const s of [8, 16, 32]) {
+    const n = FACE_IN / s;
+    const cls = out[`cls_${s}`].data, obj = out[`obj_${s}`].data, bb = out[`bbox_${s}`].data, kp = out[`kps_${s}`].data;
+    for (let i = 0; i < n * n; i++) {
+      const score = Math.sqrt(Math.min(1, Math.max(0, cls[i])) * Math.min(1, Math.max(0, obj[i])));
+      if (score < FACE_MIN_SCORE) continue;
+      const row = Math.floor(i / n), col = i % n;
+      const cx = (col + bb[4 * i]) * s, cy = (row + bb[4 * i + 1]) * s;
+      const bw = Math.exp(bb[4 * i + 2]) * s, bh = Math.exp(bb[4 * i + 3]) * s;
+      const pts = [];
+      for (let k = 0; k < 5; k++) pts.push([(kp[10 * i + 2 * k] + col) * s / r, (kp[10 * i + 2 * k + 1] + row) * s / r]);
+      dets.push({ score, box: [(cx - bw / 2) / r, (cy - bh / 2) / r, bw / r, bh / r], pts });
+    }
+  }
+  return nms(dets, 0.3).filter((d) => d.box[2] >= FACE_MIN_PX);
+}
+
+/** Least-squares similarity transform mapping src points onto dst points. */
+function similarity(src, dst) {
+  const n = src.length;
+  let msx = 0, msy = 0, mdx = 0, mdy = 0;
+  for (let i = 0; i < n; i++) { msx += src[i][0]; msy += src[i][1]; mdx += dst[i][0]; mdy += dst[i][1]; }
+  msx /= n; msy /= n; mdx /= n; mdy /= n;
+  let num1 = 0, num2 = 0, den = 0;
+  for (let i = 0; i < n; i++) {
+    const px = src[i][0] - msx, py = src[i][1] - msy, qx = dst[i][0] - mdx, qy = dst[i][1] - mdy;
+    num1 += px * qx + py * qy; num2 += px * qy - py * qx; den += px * px + py * py;
+  }
+  const a = num1 / den, b = num2 / den;
+  return { a, b, tx: mdx - (a * msx - b * msy), ty: mdy - (b * msx + a * msy) };
+}
+
+const alignCanvas = canvas(112, 112);
+const alignCtx = alignCanvas.getContext('2d', { willReadFrequently: true });
+
+async function faceFingerprint(work, pts) {
+  const m = similarity(pts, REF);
+  alignCtx.setTransform(1, 0, 0, 1, 0, 0);
+  alignCtx.fillStyle = '#000'; alignCtx.fillRect(0, 0, 112, 112);
+  alignCtx.setTransform(m.a, m.b, -m.b, m.a, m.tx, m.ty);
+  alignCtx.drawImage(work, 0, 0);
+  const px = alignCtx.getImageData(0, 0, 112, 112).data;
+  const out = await sessions.sface.run({ data: new ort.Tensor('float32', toCHW(px, 112, false), [1, 3, 112, 112]) });
+  return normalize(out[Object.keys(out)[0]].data);
+}
+
+function normalize(v) {
+  let s = 0;
+  for (let i = 0; i < v.length; i++) s += v[i] * v[i];
+  s = Math.sqrt(s) || 1;
+  const o = new Float32Array(v.length);
+  for (let i = 0; i < v.length; i++) o[i] = v[i] / s;
+  return o;
+}
+
+// ---------- people: YOLOX ----------
+let yoloGrid = null;
+function grid() {
+  if (yoloGrid) return yoloGrid;
+  const g = [];
+  for (const s of [8, 16, 32]) {
+    const n = PERSON_IN / s;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) g.push([x, y, s]);
+  }
+  return (yoloGrid = g);
+}
+
+async function detectPeople(work, w, h) {
+  const { data, r } = letterbox(work, w, h, PERSON_IN, '#727272');
+  const out = await sessions.yolox.run({ images: new ort.Tensor('float32', toCHW(data, PERSON_IN, true), [1, 3, PERSON_IN, PERSON_IN]) });
+  const o = out[Object.keys(out)[0]].data;
+  const g = grid();
+  const dets = [];
+  for (let i = 0; i < g.length; i++) {
+    const p = i * 85;
+    const score = o[p + 4] * o[p + 5]; // objectness x "person"
+    if (score < PERSON_MIN_SCORE) continue;
+    const [gx, gy, s] = g[i];
+    const cx = (o[p] + gx) * s, cy = (o[p + 1] + gy) * s, bw = Math.exp(o[p + 2]) * s, bh = Math.exp(o[p + 3]) * s;
+    let x = (cx - bw / 2) / r, y = (cy - bh / 2) / r, x2 = (cx + bw / 2) / r, y2 = (cy + bh / 2) / r;
+    x = Math.max(0, x); y = Math.max(0, y); x2 = Math.min(w, x2); y2 = Math.min(h, y2);
+    dets.push({ score, box: [x, y, x2 - x, y2 - y] });
+  }
+  return nms(dets, 0.45).filter((d) => d.box[3] >= h * PERSON_MIN_HEIGHT && d.box[2] >= 12);
+}
+
+const bodyCanvas = canvas(128, 256);
+const bodyCtx = bodyCanvas.getContext('2d', { willReadFrequently: true });
+
+async function bodyFingerprints(work, people) {
+  if (!people.length) return [];
+  const n = people.length, plane = 256 * 128;
+  const input = new Float32Array(n * 3 * plane);
+  people.forEach((d, k) => {
+    bodyCtx.drawImage(work, d.box[0], d.box[1], d.box[2], d.box[3], 0, 0, 128, 256);
+    const px = bodyCtx.getImageData(0, 0, 128, 256).data;
+    const off = k * 3 * plane;
+    for (let i = 0, p = 0; i < plane; i++, p += 4) {
+      input[off + i] = (px[p] / 255 - MEAN[0]) / STD[0];
+      input[off + plane + i] = (px[p + 1] / 255 - MEAN[1]) / STD[1];
+      input[off + 2 * plane + i] = (px[p + 2] / 255 - MEAN[2]) / STD[2];
+    }
+  });
+  const out = await sessions.osnet.run({ input: new ort.Tensor('float32', input, [n, 3, 256, 128]) });
+  const e = out[Object.keys(out)[0]].data;
+  const res = [];
+  for (let k = 0; k < n; k++) res.push(normalize(e.subarray(k * 512, (k + 1) * 512)));
+  return res;
+}
+
+// ---------- crops for the interface ----------
+async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
+  side = Math.min(side, w, h);
+  const x = Math.min(Math.max(0, cx - side / 2), w - side), y = Math.min(Math.max(0, cy - side / 2), h - side);
+  const c = canvas(size, size);
+  c.getContext('2d').drawImage(work, x, y, side, side, 0, 0, size, size);
+  return c.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+}
+
+// ---------- one photo ----------
+async function decode(file) {
+  const t = now();
+  const bmp = await createImageBitmap(file);
+  const w0 = bmp.width, h0 = bmp.height;
+  const s = Math.min(1, WORK_MAX / Math.max(w0, h0));
+  const w = Math.round(w0 * s), h = Math.round(h0 * s);
+  const work = canvas(w, h);
+  work.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  return { work, w, h, ms: now() - t };
+}
+
+async function analyse(dec) {
+  const { work, w, h } = dec;
+  const t = { decode: dec.ms };
+  let t0 = now();
+  const faces = await detectFaces(work, w, h);
+  t.faceDetect = now() - t0;
+
+  t0 = now();
+  for (const f of faces) f.desc = await faceFingerprint(work, f.pts);
+  t.faceEmbed = now() - t0;
+
+  t0 = now();
+  const people = await detectPeople(work, w, h);
+  t.personDetect = now() - t0;
+
+  t0 = now();
+  const embs = await bodyFingerprints(work, people);
+  people.forEach((p, i) => { p.emb = embs[i]; });
+  t.bodyEmbed = now() - t0;
+
+  // link each face to the smallest body whose upper part contains the face centre
+  const used = new Set();
+  const sortedFaces = [...faces].sort((a, b) => b.box[2] - a.box[2]);
+  for (const f of sortedFaces) {
+    const fx = f.box[0] + f.box[2] / 2, fy = f.box[1] + f.box[3] / 2;
+    let best = -1, bestArea = Infinity;
+    people.forEach((p, i) => {
+      if (used.has(i)) return;
+      const [x, y, bw, bh] = p.box;
+      if (fx < x || fx > x + bw || fy < y || fy > y + bh * 0.45) return;
+      if (f.box[2] > bw * 0.9) return;
+      const area = bw * bh;
+      if (area < bestArea) { bestArea = area; best = i; }
+    });
+    if (best >= 0) { used.add(best); f.body = best; }
+  }
+
+  t0 = now();
+  const instances = [];
+  for (const f of faces) {
+    const p = f.body != null ? people[f.body] : null;
+    instances.push({
+      face: { desc: f.desc, box: f.box, score: f.score },
+      body: p ? { emb: p.emb, box: p.box } : null,
+      avatar: await squareCrop(work, w, h, f.box[0] + f.box[2] / 2, f.box[1] + f.box[3] / 2, f.box[2] * 1.7),
+    });
+  }
+  for (let i = 0; i < people.length; i++) {
+    if (used.has(i)) continue;
+    const p = people[i];
+    instances.push({
+      face: null,
+      body: { emb: p.emb, box: p.box },
+      avatar: await squareCrop(work, w, h, p.box[0] + p.box[2] / 2, p.box[1] + Math.min(p.box[2], p.box[3]) * 0.55, Math.min(p.box[2], p.box[3]) * 1.05),
+    });
+  }
+  const tc = canvas(Math.round(w * Math.min(1, THUMB_MAX / Math.max(w, h))), Math.round(h * Math.min(1, THUMB_MAX / Math.max(w, h))));
+  tc.getContext('2d').drawImage(work, 0, 0, tc.width, tc.height);
+  const thumb = await tc.convertToBlob({ type: 'image/jpeg', quality: 0.78 });
+  t.crops = now() - t0;
+  return { w, h, thumb, instances, timing: t };
+}
+
+async function scan(jobId, files) {
+  cancelled = false;
+  let next = files.length ? decode(files[0]).catch((e) => ({ error: e })) : null;
+  for (let i = 0; i < files.length; i++) {
+    if (cancelled) break;
+    const dec = await next;
+    // start decoding the next photo while this one is analysed
+    next = i + 1 < files.length ? decode(files[i + 1]).catch((e) => ({ error: e })) : null;
+    if (dec.error) { postMessage({ type: 'photo', jobId, index: i, error: String(dec.error && dec.error.message || dec.error) }); continue; }
+    try {
+      const t0 = now();
+      const res = await analyse(dec);
+      res.timing.total = now() - t0 + dec.ms;
+      const transfer = [];
+      for (const inst of res.instances) {
+        if (inst.face) transfer.push(inst.face.desc.buffer);
+        if (inst.body) transfer.push(inst.body.emb.buffer);
+      }
+      postMessage({ type: 'photo', jobId, index: i, result: res }, transfer);
+    } catch (e) {
+      postMessage({ type: 'photo', jobId, index: i, error: String(e && e.message || e) });
+    }
+  }
+  postMessage({ type: 'done', jobId });
+}
+
+self.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === 'init') init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) }));
+  else if (m.type === 'scan') scan(m.jobId, m.files).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) }));
+  else if (m.type === 'cancel') cancelled = true;
+};

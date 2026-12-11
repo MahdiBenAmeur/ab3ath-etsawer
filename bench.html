@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ab3ath bench</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; background: #fff; color: #111; }
+  button, select, input { font: inherit; font-size: 16px; margin: 4px 4px 4px 0; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  td, th { border: 1px solid #ddd; padding: 3px 8px; text-align: right; }
+  .g { display: flex; align-items: center; gap: 4px; margin: 4px 0; flex-wrap: wrap; }
+  .g b { width: 64px; font-size: 12px; }
+  .g img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
+  .g img.body { outline: 2px solid #e8590c; }
+  pre { background: #f4f4f4; padding: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Engine bench</h1>
+<div>
+  <select id="set"><option>party</option><option>meetup</option><option>samples</option></select>
+  <button id="run">Run test set</button>
+  <input type="file" id="pick" accept="image/*" multiple>
+  <label><input type="checkbox" id="fp32"> SFace int8</label>
+</div>
+<pre id="log">loading engine...</pre>
+<div id="timing"></div>
+<div id="groups"></div>
+<script type="module">
+import { groupPeople } from './engine/group.js';
+const log = (m) => { document.getElementById('log').textContent += '\n' + m; };
+let worker, ready;
+window.startEngine = (opts) => { if (worker) worker.terminate(); document.getElementById('log').textContent = 'engine ' + JSON.stringify(opts); start(false, opts); return 'started'; };
+function start(fp32, extra) {
+  worker = new Worker('engine/worker.js');
+  ready = new Promise((res, rej) => {
+    worker.onmessage = (e) => {
+      if (e.data.type === 'ready') { log('ready ' + JSON.stringify(e.data.stats)); res(); }
+      if (e.data.type === 'error') { log('ERROR ' + e.data.where + ': ' + e.data.message); rej(); }
+    };
+  });
+  worker.postMessage({ type: 'init', base: location.href, opts: { ...(fp32 ? { sfaceFile: 'models/sface_int8.onnx' } : {}), ...(extra || {}) } });
+}
+start(false);
+document.getElementById('fp32').onchange = (e) => { worker.terminate(); document.getElementById('log').textContent = 'reloading'; start(e.target.checked); };
+
+async function run(files) {
+  await ready;
+  const t0 = performance.now();
+  const results = [];
+  await new Promise((res) => {
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'photo') { results[m.index] = m; if (m.error) log('photo ' + m.index + ' error ' + m.error); }
+      if (m.type === 'done') res();
+      if (m.type === 'error') { log('ERROR ' + m.message); res(); }
+    };
+    worker.postMessage({ type: 'scan', jobId: 1, files });
+  });
+  const wall = performance.now() - t0;
+  const ok = results.filter((r) => r && r.result);
+  const keys = ['decode', 'faceDetect', 'faceEmbed', 'personDetect', 'bodyEmbed', 'crops', 'total'];
+  const avg = {};
+  for (const k of keys) avg[k] = ok.reduce((s, r) => s + (r.result.timing[k] || 0), 0) / ok.length;
+  const nFaces = ok.reduce((s, r) => s + r.result.instances.filter((i) => i.face).length, 0);
+  const nBodies = ok.reduce((s, r) => s + r.result.instances.filter((i) => i.body).length, 0);
+  document.getElementById('timing').innerHTML =
+    `<table><tr>${keys.map((k) => `<th>${k}</th>`).join('')}<th>wall/photo</th></tr>` +
+    `<tr>${keys.map((k) => `<td>${avg[k].toFixed(1)}</td>`).join('')}<td>${(wall / files.length).toFixed(1)}</td></tr></table>` +
+    `<div>${files.length} photos, wall ${(wall / 1000).toFixed(2)} s, ${nFaces} faces, ${nBodies} bodies</div>`;
+  window.lastResults = results;
+  regroup();
+}
+
+window.regroup = function (opt) {
+  const results = window.lastResults || [];
+  const inst = [];
+  let id = 0;
+  results.forEach((r, p) => r && r.result && r.result.instances.forEach((i) => inst.push({ ...i, id: id++, photoId: p, url: URL.createObjectURL(i.avatar) })));
+  const groups = groupPeople(inst, [], opt);
+  groups.sort((a, b) => b.photos.size - a.photos.size);
+  const box = document.getElementById('groups');
+  box.innerHTML = `<h3>${groups.length} groups (${groups.filter((g) => g.photos.size > 1).length} in 2+ photos)</h3>`;
+  for (const g of groups.filter((g) => g.photos.size > 1)) {
+    const row = document.createElement('div'); row.className = 'g';
+    row.innerHTML = `<b>${g.photos.size} photos</b>` + g.members.slice(0, 20).map((m) => `<img src="${m.url}" class="${m.face ? '' : 'body'}">`).join('');
+    box.append(row);
+  }
+  window.lastGroups = groups;
+  return groups.map((g) => g.photos.size);
+};
+
+async function loadSet(name) {
+  const list = await (await fetch('testphotos/list.json')).json();
+  return Promise.all(list[name].map(async (f) => new File([await (await fetch(`testphotos/${name}/${f}`)).blob()], f, { type: 'image/jpeg' })));
+}
+document.getElementById('run').onclick = async () => run(await loadSet(document.getElementById('set').value));
+document.getElementById('pick').onchange = (e) => run([...e.target.files]);
+window.runSet = async (name) => run(await loadSet(name));
+</script>
+</body>
+</html>

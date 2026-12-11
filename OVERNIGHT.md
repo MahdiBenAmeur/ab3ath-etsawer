@@ -1,0 +1,51 @@
+# Overnight work log (ab3ath etsawer)
+
+User is asleep. Goal: keep improving until they come back.
+Live: https://mahdibenameur.github.io/ab3ath-etsawer/  Repo: MahdiBenAmeur/ab3ath-etsawer
+Commits: user's name only, NEVER a Co-Authored-By line or Claude attribution (user's global rule).
+Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
+
+## What the user asked for
+1. Design: current UI looks bad. Must NOT look AI-made. Lots of animation, truly fluid, no jank.
+   Use the installed design skills (design-doctrine, emil-design-eng, apple-design, mobile-native, animate, choreograph...).
+2. Test every button for real in a phone-size window (browser pane, mobile preset 375x812).
+3. AI: recognise people even without a visible face: body, outfit, person turned sideways.
+   Must stay very cheap and very fast ("100x faster"). Everything on the phone, no server.
+4. Scan speed: much faster.
+5. Download lots of example photos to test with (approved by user).
+
+## Plan / status
+- [ ] Test photo set with the same people across shots (faces, backs, side views)
+- [ ] Body + outfit matching (person detector + clothing colour/texture fingerprint, linked to faces)
+- [ ] Speed: measure, then cut (decode cost, models, pipelining, worker)
+- [ ] UI redesign + motion
+- [ ] Button-by-button test pass in phone window
+- [ ] Push to Pages after each solid step
+
+## Log
+- 02:00 Scheduler set (cron b6d3a5c4). Loaded skills: design-doctrine, emil-design-eng, mobile-native.
+- 02:05 Test data (scratchpad/testdata, NOT in repo): Market-1501 re-ID set (same person, several cameras,
+  front/back/side), Wikimedia Commons event series (meetup 7, closing party 49 photos).
+  Unsplash internal API was blocked by permissions, so not used.
+- 02:15 Body/outfit model: OSNet x0.25 trained on MSMT17 (torchreid author's mirror, MIT weights),
+  converted to ONNX with my own re-written architecture (strict weight load + torch/ONNX diff 1e-6).
+  Market-1501 subset (565 queries vs 7492 gallery, cross-domain):
+    colour histogram baseline  rank-1 26.7%  mAP 10.7%
+    OSNet x0.25 msmt17 (0.9MB) rank-1 66.5%  mAP 40.4%  4.5 ms/crop CPU
+    OSNet x0.5  msmt17 (2.6MB) rank-1 70.3%  mAP 44.3%  7.4 ms/crop CPU
+    LibreYOLO osnet_ain weights: rank-1 11% (bad weights, dropped)
+  Decision: OSNet x0.25 msmt17.
+- 02:25 Faces: YuNet (MIT, 232KB) + SFace (Apache-2.0). Party set: 92 faces -> 8 clean groups.
+  SFace int8 is 5x SLOWER than fp32 in onnxruntime-web, so ship fp32 (38MB, cached after first load).
+- 02:40 New engine (engine/worker.js) in a Web Worker on onnxruntime-web 1.31.1:
+  YuNet faces -> SFace, YOLOX-nano people -> OSNet bodies, faces linked to bodies.
+  engine/group.js: faces first, then body-only people matched by outfit with a margin rule.
+  Party set (49 photos) per photo, desktop Chrome:
+    face-api (old)   ~200-300 ms steady, 2 s first photos
+    new, CPU 1 thr   650 ms  (int8 SFace 1780 ms)
+    new, WebGPU      270 ms  (faceDetect 97, faceEmbed 59, personDetect 33, bodyEmbed 68)
+  Body-only matcher, faces hidden, scored against face identity: top-1 81/87 (93%);
+  with margin 0.06: 74 right / 1 wrong. Set bodyT 0.60, margin 0.05.
+  Speed ideas next: dynamic input sizes (YuNet 640 -> 320/480), batch SFace, decode at reduced size,
+  cross-origin isolation for multi-thread CPU fallback.
+- NEXT: UI redesign (priority: user said current UI is horrendous), wire new engine, push.
