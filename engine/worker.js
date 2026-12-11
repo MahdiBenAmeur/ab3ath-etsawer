@@ -42,21 +42,30 @@ let cancelled = false;
 
 function now() { return performance.now(); }
 
+// Known uncompressed sizes, for a progress bar that is right even when the server compresses
+// (content-length is then the compressed size, smaller than what the stream delivers).
+const MODEL_BYTES = { 'yunet.onnx': 232589, 'sface.onnx': 38696353, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+
 async function fetchModel(url, onBytes) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  if (!res.body || !total) { const b = await res.arrayBuffer(); onBytes(b.byteLength, b.byteLength); return b; }
+  if (!res.ok) throw new Error(`${url.split('/').pop()}: HTTP ${res.status}`);
+  const name = url.split('/').pop();
+  const expected = MODEL_BYTES[name] || Number(res.headers.get('content-length')) || 1;
+  if (!res.body) { const b = await res.arrayBuffer(); onBytes(b.byteLength, b.byteLength); return b; }
   const reader = res.body.getReader();
-  const buf = new Uint8Array(total);
+  const chunks = [];
   let got = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    buf.set(value, got); got += value.byteLength;
-    onBytes(got, total);
+    chunks.push(value); got += value.byteLength;
+    onBytes(Math.min(got, expected), Math.max(expected, got));
   }
-  return buf.buffer;
+  const out = new Uint8Array(got);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  onBytes(got, got);
+  return out.buffer;
 }
 
 async function init(base, opts) {
