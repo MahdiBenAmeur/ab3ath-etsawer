@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>ab3ath</title>
+  <title>ab3ath etsawer</title>
   <meta name="description" content="Pick your photos. ab3ath finds who is in each one and you send every friend their photos on WhatsApp. Runs on your phone.">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F2EC">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#F6F8FC">
+  <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ab3ath">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=22">
+  <link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -39,7 +39,10 @@
 
 <div class="app" id="app" data-screen="home">
   <header class="topbar">
-    <div class="wordmark" aria-label="ab3ath">ab<span>3</span>ath</div>
+    <div class="brand" aria-label="ab3ath etsawer">
+      <img class="brand-mark" src="assets/brand/mark.svg" alt="" width="45" height="42">
+      <div class="wordmark">ab3ath <span>etsawer</span></div>
+    </div>
     <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">
       <svg class="i"><use href="#i-sliders"/></svg>
     </button>
@@ -48,11 +51,12 @@
   <main class="screens">
     <!-- HOME -->
     <section class="screen" id="screen-home" aria-labelledby="home-title">
-      <p class="ar" lang="ar" dir="rtl">ابعث التصاور</p>
       <h1 class="display" id="home-title">Send everyone<br>their photos.</h1>
       <p class="lede">Pick the photos from tonight. ab3ath works out who is in each one, even turned away from the camera, and you send every friend their own.</p>
 
-      <div class="demo" id="demo" aria-hidden="true">
+      <div class="envelope" aria-hidden="true"><div class="envelope-in">
+      <span class="etiquette"><span>PAR AVION</span><i></i><span lang="ar" dir="rtl">ابعث التصاور</span></span>
+      <div class="demo" id="demo">
         <div class="demo-stack" id="demo-stack"></div>
         <svg class="demo-path" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M2 20 C 35 20, 55 20, 98 20"/></svg>
         <div class="demo-people" id="demo-people">
@@ -61,6 +65,7 @@
           <div class="demo-p" data-c="2"><span class="demo-av"></span><b>0</b></div>
         </div>
       </div>
+      </div></div>
 
       <div class="people-strip" id="home-people" hidden>
         <div class="eyebrow">Your people</div>
@@ -170,7 +175,14 @@
         <div class="sa-peek" id="sa-peek" aria-hidden="true"></div>
       </div>
       <div class="sa-done" id="sa-done" hidden>
-        <svg class="done-mark" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+        <svg class="done-mark" viewBox="0 0 112 112" aria-hidden="true">
+          <circle class="ring" cx="56" cy="56" r="48"/>
+          <circle class="ring2" cx="56" cy="56" r="40"/>
+          <text x="56" y="61" text-anchor="middle">SENT</text>
+          <path class="wave" d="M96 36c6-4 12-4 18 0s12 4 18 0"/>
+          <path class="wave" d="M100 56c6-4 12-4 18 0s12 4 18 0"/>
+          <path class="wave" d="M96 76c6-4 12-4 18 0s12 4 18 0"/>
+        </svg>
         <div class="sa-name">Everyone has their photos</div>
         <div class="meta" id="sa-done-meta"></div>
       </div>
@@ -211,8 +223,7 @@
       <div class="group-label">Saved people</div>
       <div class="list" id="st-people"></div>
 
-      <div class="group-label">This batch</div>
-      <div class="list">
+      <div class="list danger-zone">
         <button class="list-row btnrow danger" id="st-reset" type="button"><span>Clear photos and start over</span><svg class="i"><use href="#i-rotate"/></svg></button>
       </div>
 
@@ -233,6 +244,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=22"></script>
+<script type="module" src="app.js?v=23"></script>
 </body>
 </html>

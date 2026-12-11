@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '22';
+const BUILD = '23';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -287,7 +287,7 @@ function renderScanStart(fresh) {
 function updateScanCount() {
   $('scan-done').textContent = String(S.scan.done);
   $('scan-total').textContent = String(S.scan.total);
-  $('scan-bar').style.transform = `scaleX(${S.scan.total ? S.scan.done / S.scan.total : 0})`;
+  $('scan-bar').style.clipPath = `inset(0 ${100 - (S.scan.total ? (S.scan.done / S.scan.total) * 100 : 0)}% 0 0)`;
   // time left from the real pace since the first photo came back (not counting the warm-up wait)
   const done = S.scan.done - S.scan.startIndex, left = S.scan.total - S.scan.done;
   let eta = '';
