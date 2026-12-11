@@ -150,3 +150,8 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   Escape closes. A hold never toggles the photo; a short tap still does. Tested with real pointer events.
 - 07:35 Screen wake lock while scanning (Safari 16.4+), released when the scan ends. The embedded test
   browser refuses wake locks (NotAllowedError), so only "refusal is handled, scan unaffected" is verified.
+- 07:45 Burst shots: if a photo is nearly identical to the previous one (32x24 grey thumbnail, mean diff
+  < 3.5), reuse the previous photo's people instead of running the 4 models (fresh crops + thumbnail).
+  Party set: 0 bursts triggered (no true near-duplicates), groups unchanged, 133 ms/photo, no errors.
+  Benefit unproven until tested on a real phone camera roll with burst shots.
+- STOPPED HERE: usage limit reached. Next ideas: verify burst reuse on real bursts; real iPhone test.

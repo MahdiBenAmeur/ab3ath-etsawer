@@ -354,10 +354,40 @@ async function decode(file) {
   return { work, w, h, ms: now() - t };
 }
 
+/* ---------- burst shots ----------
+ * People take 3-5 shots of the same pose. A tiny greyscale thumbnail tells us when a photo is
+ * nearly identical to the previous one; then the previous photo's people are reused (fresh crops
+ * and thumbnail from this photo) instead of running all four models again. */
+const SIG_W = 32, SIG_H = 24;
+let BURST_MAX_DIFF = 3.5; // mean absolute grey difference (0-255) below which two photos count as the same shot
+const sigCanvas = canvas(SIG_W, SIG_H);
+const sigCtx = sigCanvas.getContext('2d', { willReadFrequently: true });
+function signature(work, w, h) {
+  sigCtx.drawImage(work, 0, 0, w, h, 0, 0, SIG_W, SIG_H);
+  const px = sigCtx.getImageData(0, 0, SIG_W, SIG_H).data;
+  const g = new Uint8Array(SIG_W * SIG_H);
+  for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = (px[p] * 77 + px[p + 1] * 150 + px[p + 2] * 29) >> 8;
+  return g;
+}
+function sigDiff(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+  return s / a.length;
+}
+let prevShot = null; // { sig, w, h, faces, people } with copies of the fingerprints
+
 async function analyse(dec) {
   const { work, w, h } = dec;
   const t = { decode: dec.ms };
   let t0 = now();
+  const sig = signature(work, w, h);
+  if (prevShot && prevShot.w === w && prevShot.h === h && sigDiff(sig, prevShot.sig) < BURST_MAX_DIFF) {
+    const faces = prevShot.faces.map((f) => ({ ...f, desc: Float32Array.from(f.desc) }));
+    const people = prevShot.people.map((p) => ({ ...p, emb: Float32Array.from(p.emb) }));
+    prevShot.sig = sig;
+    t.burst = 1;
+    return build(work, w, h, faces, people, t);
+  }
   // One model at a time: onnxruntime's WebGPU backend breaks when sessions run concurrently.
   const faces = await detectFaces(work, w, h);
   t.faceDetect = now() - t0;
@@ -372,7 +402,17 @@ async function analyse(dec) {
   const embs = await bodyFingerprints(work, people);
   people.forEach((p, i) => { p.emb = embs[i]; });
   t.bodyEmbed = now() - t0;
+  // keep copies: the originals are handed (transferred) to the page and become unusable here
+  prevShot = {
+    sig, w, h,
+    faces: faces.map((f) => ({ score: f.score, box: f.box, pts: f.pts, desc: Float32Array.from(f.desc) })),
+    people: people.map((p) => ({ score: p.score, box: p.box, emb: Float32Array.from(p.emb) })),
+  };
+  return build(work, w, h, faces, people, t);
+}
 
+async function build(work, w, h, faces, people, t) {
+  let t0;
   // link each face to the smallest body whose upper part contains the face centre
   const used = new Set();
   const sortedFaces = [...faces].sort((a, b) => b.box[2] - a.box[2]);
@@ -416,8 +456,10 @@ async function analyse(dec) {
   return { w, h, thumb, instances, timing: t };
 }
 
-async function scan(jobId, files) {
+async function scan(jobId, files, opts = {}) {
   cancelled = false;
+  prevShot = null;
+  BURST_MAX_DIFF = opts.burst === false ? -1 : 3.5;
   let next = files.length ? decode(files[0]).catch((e) => ({ error: e })) : null;
   for (let i = 0; i < files.length; i++) {
     if (cancelled) break;
@@ -446,6 +488,6 @@ self.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'prof') { postMessage({ type: 'prof', prof }); return; }
   if (m.type === 'init') init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) }));
-  else if (m.type === 'scan') scan(m.jobId, m.files).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) }));
+  else if (m.type === 'scan') scan(m.jobId, m.files, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) }));
   else if (m.type === 'cancel') cancelled = true;
 };
