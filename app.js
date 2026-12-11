@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '7';
+const BUILD = '8';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -303,7 +303,12 @@ function renderLive(g) {
     g.el = h('div', { class: 'lp' }, h('img', { class: 'avatar', src: g.url, alt: '' }), h('b'));
     box.append(g.el);
   }
-  g.el.querySelector('b').textContent = String(g.photos.size);
+  const b = g.el.querySelector('b');
+  const next = String(g.photos.size);
+  if (b.textContent && b.textContent !== next && !reduceMotion()) {
+    b.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' });
+  }
+  b.textContent = next;
 }
 
 function finishScan() {
@@ -409,7 +414,10 @@ function renderResults(animate) {
   $('results-sub').textContent = `in ${plural(S.photos.length, 'photo', 'photos')}` + (noPeople ? `, ${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}` : '')
     + (main.length ? '. Tap someone to name them or fix a mix-up.' : '');
   const list = $('people-list');
+  // FLIP: rows that stay glide to their new place, new rows fade in, instead of jumping
+  const before = animate ? null : flipCapture(list);
   list.replaceChildren(...main.map((g, i) => personRow(g, animate ? i : -1)));
+  if (before) flipPlay(list, before);
   if (!main.length) list.append(h('li', { class: 'sub', style: 'padding:16px 0' }, once.length ? 'Nobody shows up in more than one photo. Look in "More people" below.' : 'No people found in these photos.'));
   $('others').hidden = !once.length;
   $('others-label').textContent = `More people (${once.length})`;
@@ -417,6 +425,24 @@ function renderResults(animate) {
   $('send-all').disabled = !main.length;
 }
 
+function flipCapture(container) {
+  const m = new Map();
+  if (S.screen !== 'results' || reduceMotion()) return m;
+  for (const li of container.children) if (li.dataset.anchor) m.set(li.dataset.anchor, li.getBoundingClientRect().top);
+  return m;
+}
+function flipPlay(container, before) {
+  if (!before.size) return;
+  for (const li of container.children) {
+    if (!li.dataset.anchor) continue;
+    const old = before.get(li.dataset.anchor);
+    const now = li.getBoundingClientRect().top;
+    if (old == null) li.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    else if (Math.abs(old - now) > 1) li.animate([{ transform: `translateY(${old - now}px)` }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+  }
+}
+
+const justSent = new Set();
 function personRow(g, staggerIndex) {
   const st = sendState(g);
   const n = st.total;
@@ -427,7 +453,9 @@ function personRow(g, staggerIndex) {
   const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor) },
     h('img', { class: 'avatar', src: g.avatar, alt: '' }),
     h('span', { class: 'row-text' }, h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta));
-  const pill = h('button', { class: 'pill' + (done ? ' done' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` },
+  const pop = done && justSent.has(g.anchor);
+  if (pop) justSent.delete(g.anchor);
+  const pill = h('button', { class: 'pill' + (done ? ' done' : '') + (pop ? ' pop' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` },
     icon(done ? 'check' : 'send'), done ? 'Sent' : 'Send');
   pill.addEventListener('click', () => shareGroup(g, pill));
   const li = h('li', { class: 'row', 'data-anchor': g.anchor }, main, pill);
@@ -467,6 +495,7 @@ function shareGroup(g, btn) {
     const remaining = pool.length - slice.length;
     logEvent(`Shared ${who}: ${slice.length} photos, ${remaining} left (${Math.round(performance.now() - t0)} ms)`);
     if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${Math.min(size, remaining)}.`);
+    else justSent.add(g.anchor);
     return remaining === 0;
   }).catch((e) => {
     if (e && e.name === 'AbortError') logEvent(`Share cancelled: ${who}`);

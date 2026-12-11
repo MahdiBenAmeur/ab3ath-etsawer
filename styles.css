@@ -325,6 +325,9 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .pill .i { width: 17px; height: 17px; }
 .pill:active { transform: scale(0.95); }
 .pill.done { background: transparent; color: var(--ok); box-shadow: inset 0 0 0 1.5px currentColor; }
+.pill.pop { animation: pill-pop 460ms var(--ease-pop) both; }
+.pill.pop .i path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw 360ms var(--ease-out) 120ms forwards; }
+@keyframes pill-pop { from { transform: scale(0.82); opacity: 0.4; } to { transform: none; opacity: 1; } }
 .pill.busy { opacity: 0.6; }
 
 .others { margin-top: var(--s6); border-top: 1px solid var(--line); }
