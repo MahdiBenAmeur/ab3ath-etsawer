@@ -122,3 +122,6 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   mid-scan (layout shift). Now one fixed-height row that scrolls sideways with an edge fade; people seen
   in 2+ photos move to the front (likely friends, not passers-by). Measured grid position stays fixed.
   Decoder now asks for EXIF orientation explicitly (portrait iPhone photos).
+- 06:50 12 MP test (16 party photos upscaled to 4032x3024, like iPhone): decode ~117 ms but overlapped
+  with the previous photo's analysis (prefetch), wall stays 133 ms/photo. No reduced-size decode needed.
+  Dark mode pass on results / person sheet / send sheet: fine.
