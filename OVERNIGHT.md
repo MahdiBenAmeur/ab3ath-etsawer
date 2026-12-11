@@ -118,3 +118,7 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
 - 06:25 GPU safety net: if 3 photos fail on WebGPU with none succeeding (decode failures don't count),
   restart on CPU, rescan the batch, remember it for this phone (localStorage forceWasm).
   Settings shows "Try the faster GPU mode again" when switched. Both tested with simulated failures.
+- 06:40 Scanning screen: live faces row was wrapping onto new lines and pushing the photo grid down
+  mid-scan (layout shift). Now one fixed-height row that scrolls sideways with an edge fade; people seen
+  in 2+ photos move to the front (likely friends, not passers-by). Measured grid position stays fixed.
+  Decoder now asks for EXIF orientation explicitly (portrait iPhone photos).

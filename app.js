@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '15';
+const BUILD = '16';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -359,9 +359,20 @@ function addLive(inst) {
 function renderLive(g) {
   const box = $('live-people');
   if (!g.el) {
-    if (box.children.length >= 14) return;
+    if (box.children.length >= 40) return;
     g.el = h('div', { class: 'lp' }, h('img', { class: 'avatar', src: g.url, alt: '' }), h('b'));
     box.append(g.el);
+  } else if (g.photos.size === 2 && !g.promoted) {
+    // seen twice: probably a friend, not a passer-by. Move them up front.
+    g.promoted = true;
+    let i = 0;
+    for (const el of box.children) { if (el === g.el || !el.dataset.promoted) break; i++; }
+    if (box.children[i] !== g.el) {
+      g.el.remove();
+      box.insertBefore(g.el, box.children[i] || null);
+      if (!reduceMotion()) g.el.animate([{ opacity: 0, transform: 'scale(0.7)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' });
+    }
+    g.el.dataset.promoted = '1';
   }
   const b = g.el.querySelector('b');
   const next = String(g.photos.size);

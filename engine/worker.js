@@ -340,7 +340,10 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 // ---------- one photo ----------
 async function decode(file) {
   const t = now();
-  const bmp = await createImageBitmap(file);
+  // respect the photo's EXIF rotation, or portrait shots are analysed sideways (faces lying down)
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (_) { bmp = await createImageBitmap(file); }
   const w0 = bmp.width, h0 = bmp.height;
   const s = Math.min(1, WORK_MAX / Math.max(w0, h0));
   const w = Math.round(w0 * s), h = Math.round(h0 * s);

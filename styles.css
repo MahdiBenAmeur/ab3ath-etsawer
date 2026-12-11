@@ -275,7 +275,16 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .bar { height: 4px; border-radius: 4px; background: var(--paper-sunk); overflow: hidden; margin: var(--s3) 0 var(--s5); }
 .bar span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 300ms var(--ease-out); }
 .eta { margin: calc(var(--s3) * -1) 0 var(--s4); min-height: 18px; font-size: var(--t-tiny); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.live-people { display: flex; flex-wrap: wrap; gap: 10px; min-height: 52px; margin-bottom: var(--s5); }
+/* one fixed-height row, so new faces never push the grid down mid-scan */
+.live-people {
+  display: flex; flex-wrap: nowrap; gap: 10px; height: 60px; padding: 2px 0 6px; margin: 0 calc(var(--gutter) * -1) var(--s4);
+  padding-left: var(--gutter); padding-right: var(--gutter);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.live-people::-webkit-scrollbar { display: none; }
+.live-people .lp { flex: none; }
 .live-people .lp { position: relative; animation: pop 420ms var(--ease-pop) both; }
 .live-people .lp b {
   position: absolute; right: -4px; bottom: -2px;
