@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -47,8 +47,19 @@
   <main class="screens">
     <!-- HOME -->
     <section class="screen" id="screen-home" aria-labelledby="home-title">
+      <p class="ar" lang="ar" dir="rtl">ابعث التصاور</p>
       <h1 class="display" id="home-title">Send everyone<br>their photos.</h1>
       <p class="lede">Pick the photos from tonight. ab3ath works out who is in each one, even turned away from the camera, and you send every friend their own.</p>
+
+      <div class="demo" id="demo" aria-hidden="true">
+        <div class="demo-stack" id="demo-stack"></div>
+        <svg class="demo-path" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M2 20 C 35 20, 55 20, 98 20"/></svg>
+        <div class="demo-people" id="demo-people">
+          <div class="demo-p" data-c="0"><span class="demo-av"></span><b>0</b></div>
+          <div class="demo-p" data-c="1"><span class="demo-av"></span><b>0</b></div>
+          <div class="demo-p" data-c="2"><span class="demo-av"></span><b>0</b></div>
+        </div>
+      </div>
 
       <div class="people-strip" id="home-people" hidden>
         <div class="eyebrow">Your people</div>
@@ -207,6 +218,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '5';
+const BUILD = '6';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -165,6 +165,7 @@ function go(screen) {
     from.classList.remove('leaving');
     to.hidden = false;
     S.screen = screen;
+    if (screen === 'home') demo.start(); else demo.stop();
     $('app').dataset.screen = screen;
     for (const d of document.querySelectorAll('.dock-inner')) {
       const on = d.dataset.for === screen;
@@ -850,7 +851,7 @@ function toast(msg, actionLabel, onAction) {
   t.replaceChildren(msg);
   t.style.pointerEvents = 'none';
   if (actionLabel) {
-    const b = h('button', { type: 'button', style: 'margin-left:14px;border:0;background:none;color:var(--accent);font-weight:700;padding:0' }, actionLabel);
+    const b = h('button', { type: 'button', style: 'margin-left:14px;border:0;background:none;color:var(--toast-action);font-weight:700;padding:6px 0' }, actionLabel);
     b.addEventListener('click', () => { t.classList.remove('show'); onAction(); });
     t.append(b);
     t.style.pointerEvents = 'auto';
@@ -863,6 +864,65 @@ function toast(msg, actionLabel, onAction) {
 /* ---------------- wiring ---------------- */
 $('pick').addEventListener('click', pickPhotos);
 $('add-more').addEventListener('click', pickPhotos);
+
+/* ---------------- home demo: photos fly to the friend they belong to ---------------- */
+const demo = (() => {
+  const stack = $('demo-stack');
+  const people = [...document.querySelectorAll('.demo-p')];
+  const seq = [0, 1, 0, 2, 1, 0, 2, 1, 0, 2, 2, 1];
+  const tilt = [-7, 4, -3, 6];
+  const counts = [0, 0, 0];
+  let k = 0, timer = 0, running = false;
+
+  function card(i) {
+    const c = seq[i % seq.length], r = tilt[i % tilt.length];
+    const el = h('div', { class: 'demo-card', style: `--c:var(--who-${c});--r:${r}deg` }, h('div', { class: 'ph' }), h('div', { class: 'cap' }));
+    el.dataset.c = c; el.dataset.r = r;
+    return el;
+  }
+  function fill() {
+    stack.replaceChildren();
+    for (let i = 3; i >= 0; i--) stack.append(card(k + i)); // last child sits on top
+    stack.lastElementChild && (stack.lastElementChild.dataset.i = k);
+  }
+  function step() {
+    if (!running) return;
+    const top = stack.lastElementChild;
+    if (!top) return;
+    const c = +top.dataset.c, r = +top.dataset.r;
+    const av = people[c].querySelector('.demo-av');
+    const a = top.getBoundingClientRect(), b = av.getBoundingClientRect();
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const fly = top.animate([
+      { transform: `translate(0, 0) rotate(${r}deg) scale(1)`, opacity: 1 },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 22}px) rotate(${r / 3}deg) scale(0.72)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(0.28)`, opacity: 0 },
+    ], { duration: 760, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' });
+    const done = () => {
+      if (!running) return;
+      counts[c]++;
+      people[c].querySelector('b').textContent = String(counts[c]);
+      av.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(0.34, 1.4, 0.64, 1)' });
+      top.remove();
+      k++;
+      const fresh = card(k + 3);
+      stack.prepend(fresh);
+      fresh.animate([{ opacity: 0, transform: `translateY(8px) rotate(${fresh.dataset.r}deg)` }, { opacity: 1, transform: `rotate(${fresh.dataset.r}deg)` }], { duration: 320, easing: 'ease-out' });
+      if (counts[0] + counts[1] + counts[2] >= 15) {
+        counts.fill(0);
+        setTimeout(() => people.forEach((p) => { p.querySelector('b').textContent = '0'; }), 700);
+      }
+      timer = setTimeout(step, 560);
+    };
+    fly.onfinish = done;
+  }
+  fill();
+  return {
+    start() { if (running || reduceMotion()) return; running = true; timer = setTimeout(step, 700); },
+    stop() { running = false; clearTimeout(timer); },
+  };
+})();
+document.addEventListener('visibilitychange', () => { if (document.hidden) demo.stop(); else if (S.screen === 'home') demo.start(); });
 
 /** Service worker first, so the model downloads go through it and get cached for next time. */
 async function registerServiceWorker() {
@@ -884,6 +944,7 @@ async function registerServiceWorker() {
   renderHomePeople();
   $('screen-home').classList.add('entering');
   setTimeout(() => $('screen-home').classList.remove('entering'), 700);
+  demo.start();
 })();
 
 // exposed for testing in the browser console
