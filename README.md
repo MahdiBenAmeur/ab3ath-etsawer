@@ -22,14 +22,20 @@ otherwise the CPU (WebAssembly).
 
 Each face is linked to the body it sits on. Grouping (`engine/group.js`):
 
-1. Faces first. Faces this similar are the same person. Borderline faces are accepted
-   only if the outfit agrees too.
+1. Faces first, by average-linkage clustering: two groups join only when their faces agree
+   on average, so one look-alike cannot drag two people together. Saved people are fixed
+   anchors and never merge with each other.
 2. Then people seen without a usable face (from behind, from the side) are matched by
-   outfit, only when the best match clearly beats the runner-up.
+   outfit, only when the match is strong (0.78) and clearly beats the runner-up. On the test
+   set a stranger's best wrong match scores around 0.64, the same person around 0.90.
 3. One person never appears twice in the same photo.
 
-Faces are what the app remembers between nights (named people are saved on the phone).
-Outfits only count within one batch, because people change clothes.
+Faces are what the app remembers between nights (named people are saved on the phone, and
+only faces that agree with the rest of their group are saved). Outfits only count within
+one batch, because people change clothes.
+
+Speed on a desktop GPU: about 130 ms per photo. The CPU fallback uses 4 threads
+(cross-origin isolation set by the service worker): about 260 ms per photo.
 
 ## Files
 
