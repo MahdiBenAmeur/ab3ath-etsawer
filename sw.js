@@ -4,8 +4,8 @@
  * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
-const SHELL_CACHE = 'ab3ath-shell-v2';
-const MODEL_CACHE = 'ab3ath-models-v3'; // v3: YuNet single output, SFace batch + clean inputs
+const SHELL_CACHE = 'ab3ath-shell-v3'; // v3: one entry per file
+const MODEL_CACHE = 'ab3ath-models-v4'; // v4: SFace weights packed as int8 (sface.q8)
 const RUNTIME_CACHE = 'ab3ath-runtime-v1';
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];
 
@@ -23,7 +23,7 @@ async function cacheFirst(request, cacheName) {
   const hit = await cache.match(request, { ignoreSearch: true });
   if (hit) return hit;
   const res = await fetch(request);
-  if (res.ok || res.type === 'opaque') cache.put(request, res.clone()).catch(() => {});
+  if (res.ok || res.type === 'opaque') cache.put(plainKey(request), res.clone()).catch(() => {});
   return res;
 }
 
@@ -39,11 +39,17 @@ function isolate(res) {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
+/** One cache entry per file: app.js?v=7 and app.js?v=8 share the key app.js, so the cache never grows. */
+function plainKey(request) {
+  const u = new URL(request.url);
+  return u.origin + u.pathname;
+}
+
 async function networkFirst(request) {
   const cache = await caches.open(SHELL_CACHE);
   try {
     const res = await fetch(request, { cache: 'no-cache' });
-    if (res.ok) cache.put(request, res.clone()).catch(() => {});
+    if (res.ok) cache.put(plainKey(request), res.clone()).catch(() => {});
     return isolate(res);
   } catch (err) {
     const hit = await cache.match(request, { ignoreSearch: true });
@@ -62,7 +68,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (url.pathname.includes('/testphotos/')) return;
-    if (url.pathname.endsWith('.onnx')) { event.respondWith(cacheFirst(req, MODEL_CACHE).then(isolate)); return; }
+    if (url.pathname.endsWith('.onnx') || url.pathname.endsWith('.q8')) { event.respondWith(cacheFirst(req, MODEL_CACHE).then(isolate)); return; }
     event.respondWith(networkFirst(req));
     return;
   }

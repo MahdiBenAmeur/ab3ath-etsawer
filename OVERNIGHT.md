@@ -103,3 +103,10 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
 - 05:15 Stress test: 196 photos (party x4), 368 faces, 120 bodies. Main thread long tasks during the whole
   scan: one 88 ms (grid build) + the final grouping. Grouping 248 -> ~70 ms: cached best partner per row
   in the clustering, body matching samples big groups down to 24 bodies, unrolled dot product.
+- 05:45 Photo-walk sets from Commons (walk 11, walk2 45 photos: street photography, smaller faces, backs).
+  walk2: clean 10/8/5/4 groups, a photographer seen from behind joined to his face group by outfit.
+- 05:55 First-visit download 43 MB -> 15 MB: SFace weights packed as int8 per output channel
+  (scripts/pack_weights.py), rebuilt to fp32 in the worker, passed to ORT as externalData.
+  29 real faces: original vs packed fingerprints cosine >= 0.9993, pair score change mean 0.002,
+  1 of 406 same/different decisions flipped (borderline). Compute stays fp32.
+  sw.js: one cache entry per file (versioned URLs were piling up), .q8 cached as a model.

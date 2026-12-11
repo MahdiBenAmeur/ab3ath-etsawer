@@ -19,7 +19,7 @@
 <body>
 <h1>Engine bench</h1>
 <div>
-  <select id="set"><option>party</option><option>meetup</option><option>samples</option></select>
+  <select id="set"><option>party</option><option>meetup</option><option>samples</option><option>walk</option><option>walk2</option></select>
   <button id="run">Run test set</button>
   <input type="file" id="pick" accept="image/*" multiple>
 </div>
@@ -91,7 +91,7 @@ window.regroup = function (opt) {
 };
 
 async function loadSet(name) {
-  const list = await (await fetch('testphotos/list.json')).json();
+  const list = await (await fetch('testphotos/list.json', { cache: 'no-store' })).json();
   return Promise.all(list[name].map(async (f) => new File([await (await fetch(`testphotos/${name}/${f}`)).blob()], f, { type: 'image/jpeg' })));
 }
 document.getElementById('run').onclick = async () => run(await loadSet(document.getElementById('set').value));

@@ -15,8 +15,8 @@ otherwise the CPU (WebAssembly).
 
 | Step | Model | Size | Licence |
 |---|---|---|---|
-| Find faces + 5 landmarks | YuNet (OpenCV Zoo) | 0.2 MB | MIT |
-| Face fingerprint (128 numbers) | SFace (OpenCV Zoo) | 37 MB | Apache-2.0 |
+| Find faces + 5 landmarks | YuNet (OpenCV Zoo), outputs merged into one | 0.2 MB | MIT |
+| Face fingerprint (128 numbers) | SFace (OpenCV Zoo), weights shipped as int8 per channel, rebuilt to fp32 on the phone | 10 MB | Apache-2.0 |
 | Find people | YOLOX-nano (Megvii) | 3.5 MB | Apache-2.0 |
 | Body and outfit fingerprint (512 numbers) | OSNet x0.25, MSMT17 weights (torchreid) | 0.9 MB | MIT |
 
