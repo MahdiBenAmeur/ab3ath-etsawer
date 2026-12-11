@@ -5,7 +5,7 @@
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
 const SHELL_CACHE = 'ab3ath-shell-v2';
-const MODEL_CACHE = 'ab3ath-models-v2'; // v2: size-flexible YuNet
+const MODEL_CACHE = 'ab3ath-models-v3'; // v3: YuNet single output, SFace batch + clean inputs
 const RUNTIME_CACHE = 'ab3ath-runtime-v1';
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];
 

@@ -45,7 +45,7 @@ function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'yunet.onnx': 229598, 'sface.onnx': 38696355, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+const MODEL_BYTES = { 'yunet.onnx': 229598, 'sface.onnx': 38688789, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
 
 async function fetchModel(url, onBytes) {
   const res = await fetch(url);
