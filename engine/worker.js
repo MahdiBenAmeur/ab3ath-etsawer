@@ -26,7 +26,8 @@ async function loadRuntime(want) {
 }
 
 const WORK_MAX = 1280;          // working copy of each photo (crops come from here)
-const FACE_IN = 640;            // YuNet input
+let FACE_IN = 480;              // YuNet input (any multiple of 32; 480 finds 92 of the 93 faces 640 finds, much faster)
+let readFast = true;            // keep the working copy in CPU memory, so pixel reads are cheap
 const PERSON_IN = 416;          // YOLOX input
 const FACE_MIN_PX = 22;         // faces narrower than this (on the working copy) are ignored
 const FACE_MIN_SCORE = 0.72;
@@ -44,7 +45,7 @@ function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'yunet.onnx': 232589, 'sface.onnx': 38696353, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+const MODEL_BYTES = { 'yunet.onnx': 229598, 'sface.onnx': 38696355, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
 
 async function fetchModel(url, onBytes) {
   const res = await fetch(url);
@@ -70,6 +71,8 @@ async function fetchModel(url, onBytes) {
 
 async function init(base, opts) {
   const t0 = now();
+  if (opts.faceIn) FACE_IN = opts.faceIn;
+  if (opts.readFast === false) readFast = false;
   await loadRuntime(opts.ep);
   const files = {
     yunet: 'models/yunet.onnx',
@@ -99,6 +102,9 @@ async function init(base, opts) {
   // warm-up so the first real photo is not slow
   const t1 = now();
   await sessions.yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) });
+  // warm the body model at the batch sizes a photo usually has
+  for (const n of [2, 3]) await sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) });
+  for (const n of [2, 3]) await sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) });
   await sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) });
   await sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(3 * 112 * 112), [1, 3, 112, 112]) });
   await sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(3 * 256 * 128), [1, 3, 256, 128]) });
@@ -147,23 +153,36 @@ function nms(dets, thr) {
   return keep;
 }
 
+const prof = {};
+function tick(k, t0) { prof[k] = (prof[k] || 0) + (now() - t0); return now(); }
+
 async function detectFaces(work, w, h) {
+  let p0 = now();
   const { data, r } = letterbox(work, w, h, FACE_IN, '#000');
-  const out = await sessions.yunet.run({ input: new ort.Tensor('float32', toCHW(data, FACE_IN, true), [1, 3, FACE_IN, FACE_IN]) });
+  p0 = tick('yunetLetterbox', p0);
+  const tensor = new ort.Tensor('float32', toCHW(data, FACE_IN, true), [1, 3, FACE_IN, FACE_IN]);
+  p0 = tick('yunetCHW', p0);
+  // The model is rewired to return one [1, cells, 16] tensor (one GPU read instead of twelve).
+  // Each row: cls, obj, box(4), landmarks(10); rows go stride 8 cells, then 16, then 32.
+  const out = await sessions.yunet.run({ input: tensor });
+  p0 = tick('yunetRun', p0);
+  const o = out.dets.data;
   const dets = [];
+  let row0 = 0;
   for (const s of [8, 16, 32]) {
     const n = FACE_IN / s;
-    const cls = out[`cls_${s}`].data, obj = out[`obj_${s}`].data, bb = out[`bbox_${s}`].data, kp = out[`kps_${s}`].data;
     for (let i = 0; i < n * n; i++) {
-      const score = Math.sqrt(Math.min(1, Math.max(0, cls[i])) * Math.min(1, Math.max(0, obj[i])));
+      const q = (row0 + i) * 16;
+      const score = Math.sqrt(Math.min(1, Math.max(0, o[q])) * Math.min(1, Math.max(0, o[q + 1])));
       if (score < FACE_MIN_SCORE) continue;
       const row = Math.floor(i / n), col = i % n;
-      const cx = (col + bb[4 * i]) * s, cy = (row + bb[4 * i + 1]) * s;
-      const bw = Math.exp(bb[4 * i + 2]) * s, bh = Math.exp(bb[4 * i + 3]) * s;
+      const cx = (col + o[q + 2]) * s, cy = (row + o[q + 3]) * s;
+      const bw = Math.exp(o[q + 4]) * s, bh = Math.exp(o[q + 5]) * s;
       const pts = [];
-      for (let k = 0; k < 5; k++) pts.push([(kp[10 * i + 2 * k] + col) * s / r, (kp[10 * i + 2 * k + 1] + row) * s / r]);
+      for (let k = 0; k < 5; k++) pts.push([(o[q + 6 + 2 * k] + col) * s / r, (o[q + 7 + 2 * k] + row) * s / r]);
       dets.push({ score, box: [(cx - bw / 2) / r, (cy - bh / 2) / r, bw / r, bh / r], pts });
     }
+    row0 += n * n;
   }
   return nms(dets, 0.3).filter((d) => d.box[2] >= FACE_MIN_PX);
 }
@@ -186,15 +205,26 @@ function similarity(src, dst) {
 const alignCanvas = canvas(112, 112);
 const alignCtx = alignCanvas.getContext('2d', { willReadFrequently: true });
 
-async function faceFingerprint(work, pts) {
-  const m = similarity(pts, REF);
-  alignCtx.setTransform(1, 0, 0, 1, 0, 0);
-  alignCtx.fillStyle = '#000'; alignCtx.fillRect(0, 0, 112, 112);
-  alignCtx.setTransform(m.a, m.b, -m.b, m.a, m.tx, m.ty);
-  alignCtx.drawImage(work, 0, 0);
-  const px = alignCtx.getImageData(0, 0, 112, 112).data;
-  const out = await sessions.sface.run({ data: new ort.Tensor('float32', toCHW(px, 112, false), [1, 3, 112, 112]) });
-  return normalize(out[Object.keys(out)[0]].data);
+/** All faces of a photo in one batch: align each to 112x112, one model run, one GPU read. */
+async function faceFingerprints(work, faces) {
+  if (!faces.length) return [];
+  const plane = 112 * 112, n = faces.length;
+  const input = new Float32Array(n * 3 * plane);
+  faces.forEach((f, k) => {
+    const m = similarity(f.pts, REF);
+    alignCtx.setTransform(1, 0, 0, 1, 0, 0);
+    alignCtx.fillStyle = '#000'; alignCtx.fillRect(0, 0, 112, 112);
+    alignCtx.setTransform(m.a, m.b, -m.b, m.a, m.tx, m.ty);
+    alignCtx.drawImage(work, 0, 0);
+    input.set(toCHW(alignCtx.getImageData(0, 0, 112, 112).data, 112, false), k * 3 * plane);
+  });
+  const p0 = now();
+  const out = await sessions.sface.run({ data: new ort.Tensor('float32', input, [n, 3, 112, 112]) });
+  tick('sfaceRun', p0);
+  const e = out[Object.keys(out)[0]].data;
+  const res = [];
+  for (let k = 0; k < n; k++) res.push(normalize(e.subarray(k * 128, (k + 1) * 128)));
+  return res;
 }
 
 function normalize(v) {
@@ -219,8 +249,12 @@ function grid() {
 }
 
 async function detectPeople(work, w, h) {
+  let p0 = now();
   const { data, r } = letterbox(work, w, h, PERSON_IN, '#727272');
-  const out = await sessions.yolox.run({ images: new ort.Tensor('float32', toCHW(data, PERSON_IN, true), [1, 3, PERSON_IN, PERSON_IN]) });
+  p0 = tick('yoloxLetterbox', p0);
+  const tensor = new ort.Tensor('float32', toCHW(data, PERSON_IN, true), [1, 3, PERSON_IN, PERSON_IN]);
+  const out = await sessions.yolox.run({ images: tensor });
+  p0 = tick('yoloxRun', p0);
   const o = out[Object.keys(out)[0]].data;
   const g = grid();
   const dets = [];
@@ -254,7 +288,9 @@ async function bodyFingerprints(work, people) {
       input[off + 2 * plane + i] = (px[p + 2] / 255 - MEAN[2]) / STD[2];
     }
   });
+  const p0 = now();
   const out = await sessions.osnet.run({ input: new ort.Tensor('float32', input, [n, 3, 256, 128]) });
+  tick('osnetRun', p0);
   const e = out[Object.keys(out)[0]].data;
   const res = [];
   for (let k = 0; k < n; k++) res.push(normalize(e.subarray(k * 512, (k + 1) * 512)));
@@ -278,7 +314,7 @@ async function decode(file) {
   const s = Math.min(1, WORK_MAX / Math.max(w0, h0));
   const w = Math.round(w0 * s), h = Math.round(h0 * s);
   const work = canvas(w, h);
-  work.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  work.getContext('2d', { willReadFrequently: readFast }).drawImage(bmp, 0, 0, w, h);
   bmp.close();
   return { work, w, h, ms: now() - t };
 }
@@ -287,17 +323,16 @@ async function analyse(dec) {
   const { work, w, h } = dec;
   const t = { decode: dec.ms };
   let t0 = now();
+  // One model at a time: onnxruntime's WebGPU backend breaks when sessions run concurrently.
   const faces = await detectFaces(work, w, h);
   t.faceDetect = now() - t0;
-
   t0 = now();
-  for (const f of faces) f.desc = await faceFingerprint(work, f.pts);
+  const descs = await faceFingerprints(work, faces);
+  faces.forEach((f, i) => { f.desc = descs[i]; });
   t.faceEmbed = now() - t0;
-
   t0 = now();
   const people = await detectPeople(work, w, h);
   t.personDetect = now() - t0;
-
   t0 = now();
   const embs = await bodyFingerprints(work, people);
   people.forEach((p, i) => { p.emb = embs[i]; });
@@ -374,6 +409,7 @@ async function scan(jobId, files) {
 
 self.onmessage = (e) => {
   const m = e.data;
+  if (m.type === 'prof') { postMessage({ type: 'prof', prof }); return; }
   if (m.type === 'init') init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) }));
   else if (m.type === 'scan') scan(m.jobId, m.files).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) }));
   else if (m.type === 'cancel') cancelled = true;

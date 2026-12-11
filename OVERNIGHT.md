@@ -60,3 +60,15 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   strictness slider regroups, copy report (fallback added), stop mid-scan, add more photos.
   Bugs fixed: sent-tracking by count -> by photo id ("7 new" after merge), screen swap waited on
   WAAPI onfinish (timer fallback).
+- 03:20 Live site bug: GitHub Pages gzips .onnx so content-length < body -> "offset out of bounds".
+  Fixed (collect chunks). Added sw.js: app files network-first (no-cache), models + ORT cache-first.
+  Bump MODEL_CACHE in sw.js whenever a model file changes! Versioned app/worker URLs (BUILD).
+  Note: the embedded test browser refuses service workers on github.io (works on localhost).
+- 03:45 Speed, party set, desktop WebGPU, per photo:
+    start 270 ms. Concurrent session.run on WebGPU crashes ORT -> sequential only.
+    CPU-side work canvas (willReadFrequently): letterbox 23 -> 8 ms.
+    YuNet made size-flexible (ONNX dims) + 480 input: 92 vs 93 faces found.
+    YuNet 12 outputs merged into 1 (each GPU readback ~4 ms): yunet 57 -> 15 ms.
+    SFace batch dim freed, all faces in one run: 43 -> 27 ms.
+    osnet warm-up at batch 2,3: 46 -> 29 ms.
+    NOW 133 ms/photo (2x). Python CPU reference: YuNet 9 ms -> browser overhead is the cost.

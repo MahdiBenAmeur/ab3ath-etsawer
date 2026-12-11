@@ -33,7 +33,8 @@ const log = (m) => { document.getElementById('log').textContent += '\n' + m; };
 let worker, ready;
 window.startEngine = (opts) => { if (worker) worker.terminate(); document.getElementById('log').textContent = 'engine ' + JSON.stringify(opts); start(false, opts); return 'started'; };
 function start(fp32, extra) {
-  worker = new Worker('engine/worker.js');
+  worker = new Worker('engine/worker.js?t=' + Date.now());
+  window.__worker = worker;
   ready = new Promise((res, rej) => {
     worker.onmessage = (e) => {
       if (e.data.type === 'ready') { log('ready ' + JSON.stringify(e.data.stats)); res(); }
