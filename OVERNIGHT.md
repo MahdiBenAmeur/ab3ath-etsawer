@@ -115,3 +115,6 @@ Scheduler: cron job b6d3a5c4 fires every 10 min with "keep working".
   First visit transfer now ~18.5 MB (ORT runtime 6.0, SFace 8.2, YOLOX 3.4, OSNet 0.8, YuNet 0.2).
   Crash safety: if the scanner dies mid-scan (simulated GPU loss), keep scanned photos, show results,
   explain how many were not checked, restart the scanner. Tested: 15 kept -> added the other 34 -> 49.
+- 06:25 GPU safety net: if 3 photos fail on WebGPU with none succeeding (decode failures don't count),
+  restart on CPU, rescan the batch, remember it for this phone (localStorage forceWasm).
+  Settings shows "Try the faster GPU mode again" when switched. Both tested with simulated failures.

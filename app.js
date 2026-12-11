@@ -5,7 +5,7 @@ import { groupPeople, DEFAULTS } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '14';
+const BUILD = '15';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -111,7 +111,8 @@ function startEngine() {
   S.engine.ready.catch(() => {});
   w.onmessage = (e) => onEngine(e.data);
   w.onerror = (e) => { failEngine(e.message || 'The scanner stopped unexpectedly.'); };
-  w.postMessage({ type: 'init', base: location.href, opts: {} });
+  // a phone where GPU scanning failed before goes straight to the CPU
+  w.postMessage({ type: 'init', base: location.href, opts: local.get('forceWasm', false) ? { ep: 'wasm' } : {} });
   renderEngine();
 }
 
@@ -248,6 +249,31 @@ async function scanFiles(files) {
   S.engine.worker.postMessage({ type: 'scan', jobId: S.scan.job, files: added.map((p) => p.file) });
 }
 
+/**
+ * The GPU path started but every photo fails (a browser whose WebGPU the runtime cannot drive):
+ * remember it for this phone, restart on the CPU and scan the same photos again.
+ */
+function gpuFallback() {
+  logEvent('GPU scanning failed on this phone; switching to the CPU');
+  local.set('forceWasm', true);
+  const startIndex = S.scan.startIndex;
+  const batch = S.photos.slice(startIndex);
+  try { S.engine.worker.terminate(); } catch (_) { /* already gone */ }
+  startEngine();
+  for (const p of batch) {
+    p.error = null;
+    const t = $('scan-grid').querySelector(`[data-photo="${p.id}"]`);
+    if (t) { t.replaceChildren(); t.classList.add('pending'); }
+  }
+  S.scan = { job: S.scan.job + 1, running: true, total: S.photos.length, done: startIndex, t0: performance.now(), stage: {}, startIndex, errors: 0, ok: 0 };
+  updateScanCount();
+  $('scan-title').textContent = 'Getting ready';
+  toast('Switching to a slower, safer mode on this phone.');
+  S.engine.ready.then(() => {
+    if (S.scan.running) S.engine.worker.postMessage({ type: 'scan', jobId: S.scan.job, files: batch.map((p) => p.file) });
+  }).catch(() => scanBroke());
+}
+
 function renderScanStart(fresh) {
   $('scan-title').textContent = S.engine.state === 'ready' ? 'Finding people' : 'Getting ready';
   if (fresh) { $('scan-grid').replaceChildren(); $('live-people').replaceChildren(); S.live = []; }
@@ -281,7 +307,10 @@ function onPhoto(m) {
     photo.error = m.error;
     logEvent(`Photo ${photo.id} could not be read: ${m.error}`);
     if (tile) tile.classList.remove('pending');
+    if (!m.decodeError) S.scan.errors = (S.scan.errors || 0) + 1; // a bad file is not the GPU's fault
+    if (S.engine.stats && S.engine.stats.backend === 'webgpu' && S.scan.errors >= 3 && !S.scan.ok) { gpuFallback(); return; }
   } else {
+    S.scan.ok = (S.scan.ok || 0) + 1;
     const r = m.result;
     photo.thumbUrl = URL.createObjectURL(r.thumb);
     photo.count = r.instances.length;
@@ -899,7 +928,18 @@ function fillSettings() {
     return h('div', { class: 'list-row' }, h('span', { class: 'person-line' }, h('img', { class: 'avatar sm', src: p.url, alt: '' }), h('span', {}, p.name)), forget);
   }) : [h('div', { class: 'list-row muted' }, 'Name someone and they are recognised next time.')]));
   $('st-report').textContent = reportText();
+  $('st-gpu').hidden = !local.get('forceWasm', false);
 }
+
+$('st-gpu').addEventListener('click', () => {
+  if (S.scan.running) { toast('Wait for the scan to finish first.'); return; }
+  local.set('forceWasm', false);
+  try { S.engine.worker && S.engine.worker.terminate(); } catch (_) { /* gone */ }
+  startEngine();
+  logEvent('Trying GPU mode again');
+  $('st-gpu').hidden = true;
+  toast('Trying the GPU again. If it fails, the app switches back by itself.');
+});
 
 $('st-noface').addEventListener('change', (e) => { S.settings.noFace = e.target.checked; saveSettings(); refreshRows(); });
 $('st-batch').addEventListener('change', (e) => { S.settings.batch = parseInt(e.target.value, 10) || 0; saveSettings(); });

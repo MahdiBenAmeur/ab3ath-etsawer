@@ -420,7 +420,7 @@ async function scan(jobId, files) {
     const dec = await next;
     // start decoding the next photo while this one is analysed
     next = i + 1 < files.length ? decode(files[i + 1]).catch((e) => ({ error: e })) : null;
-    if (dec.error) { postMessage({ type: 'photo', jobId, index: i, error: String(dec.error && dec.error.message || dec.error) }); continue; }
+    if (dec.error) { postMessage({ type: 'photo', jobId, index: i, decodeError: true, error: String(dec.error && dec.error.message || dec.error) }); continue; }
     try {
       const t0 = now();
       const res = await analyse(dec);
