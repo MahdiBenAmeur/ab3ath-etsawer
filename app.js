@@ -972,8 +972,7 @@ function toast(msg, actionLabel, onAction) {
 (function installTip() {
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (standalone || !iOS || local.get('tipDismissed', false)) return;
-  $('install-tip').hidden = false;
+  $('install-tip').hidden = standalone || !iOS || local.get('tipDismissed', false);
   $('install-tip-x').addEventListener('click', () => {
     local.set('tipDismissed', true);
     const tip = $('install-tip');
