@@ -299,3 +299,12 @@ Also from before: no choices/settings for the user ("the less friction the bette
   bday_hi/close25 123 -> 95-118, Dhaka/Hebrew/NL 42 -> 21-29; only close23 (coloured lights) better 11 -> 18.
   50/50 blend with plain: mixed (+27 / -30 / ...), about a wash. Too few sightings per person to learn a space.
   Not used. Outfit fingerprint quality on partial/crowded crops is the bottleneck, not the comparison.
+- 13:30 Idea 1 re-tested on people with many sightings (user: real nights have ~30 photos per friend; the test
+  sets average far fewer). Per-person classifier on tonight's face-identified outfits, people with 12+ sightings:
+  right wedding 80 -> 95, bday/party 135 -> 141, bday_hi/close25 81 -> 86, Dhaka/Hebrew/NL 31 -> 39. Alone it
+  grabs strangers (42/63 vs 8/63), so built as a guarded second chance: ridge regression (one step, lam .3,
+  temp 10) on people with 8+ face-confirmed outfit sightings; accepted only if it agrees with the plain best
+  match, is sure (>= .9), scores the person highly (raw >= .6) and the plain outfit similarity is >= .62.
+  Full grouping, outfit-only test over 6 sets (~1600 hidden): right 786 -> 866, wrong 26 -> 41. Labelled
+  strangers placed with a friend 1 -> 4; face results and all holdouts unchanged; big batch 1.5 -> 1.7 s.
+  Background removal: worse, dropped. User approved; shipped (build 47). flow/remember/e2e pass.

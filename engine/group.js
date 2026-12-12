@@ -43,6 +43,15 @@ export const DEFAULTS = {
   bodyStrong: 0.82, // outfit agreement needed to rescue a borderline face (greedy path)
   bodyT: 0.76,      // body-only match threshold (OSNet-AIN + outfit profiles; 0.78 -> 0.76: outfit-only right +34, wrong +4 of ~1600)
   margin: 0.06,     // body-only match must beat the runner-up by this much
+  // tonight's learned outfits (second chance for people seen without a face; user's idea). Outfit-only test,
+  // ~1600 hidden sightings: right 786 -> 866, wrong 26 -> 41; face results unchanged.
+  nlMin: 8,         // a person needs this many face-confirmed outfit sightings tonight to be learned
+  nlLam: 0.3,       // ridge smoothing
+  nlTemp: 10,       // softmax temperature over the ridge scores
+  nlP: 0.9,         // the classifier must be this sure ...
+  nlRaw: 0.6,       // ... the sighting must score this high for that person (outsiders score low) ...
+  nlFloor: 0.62,    // ... the plain outfit similarity must still reach this ...
+  nlAgree: true,    // ... and it must agree with the plain best match
   ofPair: 0.72,     // outfit re-join also needs one sighting pair this alike (Dhaka party: 5 wrong -> 0, suite same)
   castT: 0.5,       // body crops whose colour cast (party lights) is above this ...
   castAdd: 0.06,    // ... need this much more outfit agreement
@@ -311,6 +320,52 @@ function outfitEject(groups, o) {
   return out.length;
 }
 
+
+/* Tonight's outfits, learned (the user's idea, tested): everyone the faces identified in nlMin+ photos with an
+ * outfit is a known person tonight. A ridge-regression classifier (one maths step, no training rounds) learns
+ * which outfit differences tell these people apart tonight. It gives a faceless sighting a second chance when
+ * today's rule says no: the classifier must be sure (>= nlP) and the plain outfit similarity to that person
+ * must still pass nlFloor, so strangers stay out. Never saved; rebuilt for every scan. */
+function nightOutfits(groups, o) {
+  const cls = groups.filter((g) => g.members.filter((m) => m.face && m.body).length >= o.nlMin);
+  if (cls.length < 2) return null;
+  const X = [], Yi = [];
+  cls.forEach((g, ci) => { for (const m of g.members) if (m.face && m.body) { X.push(m.body.emb); Yi.push(ci); } });
+  const n = X.length, d = X[0].length, C = cls.length;
+  const mu = new Float64Array(d); for (const x of X) for (let i = 0; i < d; i++) mu[i] += x[i] / n;
+  const ybar = new Float64Array(C); for (const c of Yi) ybar[c] += 1 / n;
+  const A = new Float64Array(d * d), B = new Float64Array(d * C), xc = new Float64Array(d);
+  for (let k = 0; k < n; k++) {
+    const x = X[k];
+    for (let i = 0; i < d; i++) xc[i] = x[i] - mu[i];
+    for (let i = 0; i < d; i++) {
+      const xi = xc[i], row = i * d, rb = i * C;
+      for (let j = i; j < d; j++) A[row + j] += xi * xc[j];
+      for (let c = 0; c < C; c++) B[rb + c] += xi * ((Yi[k] === c ? 1 : 0) - ybar[c]);
+    }
+  }
+  for (let i = 0; i < d; i++) { for (let j = 0; j < i; j++) A[i * d + j] = A[j * d + i]; A[i * d + i] += o.nlLam; }
+  for (let j = 0; j < d; j++) { // Cholesky, lower triangle in place
+    let s = A[j * d + j];
+    for (let k = 0; k < j; k++) s -= A[j * d + k] * A[j * d + k];
+    const l = Math.sqrt(Math.max(s, 1e-12)); A[j * d + j] = l;
+    for (let i = j + 1; i < d; i++) { let t = A[i * d + j]; for (let k = 0; k < j; k++) t -= A[i * d + k] * A[j * d + k]; A[i * d + j] = t / l; }
+  }
+  const W = new Float64Array(d * C), z = new Float64Array(d);
+  for (let c = 0; c < C; c++) {
+    for (let i = 0; i < d; i++) { let s = B[i * C + c]; for (let k = 0; k < i; k++) s -= A[i * d + k] * z[k]; z[i] = s / A[i * d + i]; }
+    for (let i = d - 1; i >= 0; i--) { let s = z[i]; for (let k = i + 1; k < d; k++) s -= A[k * d + i] * W[k * C + c]; W[i * C + c] = s / A[i * d + i]; }
+  }
+  return (x) => {
+    const zc = Float64Array.from(ybar);
+    for (let i = 0; i < d; i++) { const v = x[i] - mu[i], r = i * C; for (let c = 0; c < C; c++) zc[c] += v * W[r + c]; }
+    let raw = -Infinity, rb = 0; for (let c = 0; c < C; c++) if (zc[c] > raw) { raw = zc[c]; rb = c; }
+    let mx = -Infinity; for (let c = 0; c < C; c++) { zc[c] *= o.nlTemp; if (zc[c] > mx) mx = zc[c]; }
+    let sum = 0, bi = 0; for (let c = 0; c < C; c++) { zc[c] = Math.exp(zc[c] - mx); sum += zc[c]; if (zc[c] > zc[bi]) bi = c; }
+    return { g: cls[bi], p: zc[bi] / sum, raw };
+  };
+}
+
 /** best and runner-up group for one face: mean of its 2 best matches in each group (no shared photo) */
 function rankGroups(groups, inst, minPhotos = 1) {
   let best = null, bs = -9, second = -9;
@@ -409,19 +464,27 @@ export function groupPeople(instances, people, opt = {}) {
   // (one-evening test sets, faces hidden: right 505 -> 535 of 1386, wrong 12 -> 13)
   const protos = new Map();
   for (const g of groups) { const x = outfitOf(g); if (x) protos.set(g, x); }
+  const night = o.nlP != null ? nightOutfits(groups, o) : null;
   for (const inst of bodyOnly) {
     let best = null, bestS = -1, second = -1;
+    const sOf = new Map();
     for (const g of groups) {
       if (!g.bodies.length || g.photos.has(inst.photoId)) continue;
       const pr = protos.get(g);
       const s = pr ? Math.max(top2Sim(g.bodies, inst.body.emb), dot(pr.p, inst.body.emb)) : top2Sim(g.bodies, inst.body.emb);
+      sOf.set(g, s);
       if (s > bestS) { second = bestS; bestS = s; best = g; } else if (s > second) second = s;
     }
     // under strong coloured party light different outfits look alike: a cast crop needs a clearer match
     // (coloured-light party never used for tuning: outfit-only wrong 5 -> 3 of 94, right unchanged)
     const bar = o.bodyT + (o.castT != null && inst.body.cast != null && inst.body.cast > o.castT ? o.castAdd : 0);
-    if (best && bestS >= bar && bestS - second >= o.margin) join(best, inst);
-    else { const g = newGroup('b' + inst.id, null); join(g, inst); groups.push(g); }
+    if (best && bestS >= bar && bestS - second >= o.margin) { join(best, inst); continue; }
+    if (night) { // second chance: tonight's learned outfits
+      const r = night(inst.body.emb);
+      const agree = !o.nlAgree || r.g === best;
+      if (agree && (o.nlRaw == null || r.raw >= o.nlRaw) && r.p >= o.nlP && !r.g.photos.has(inst.photoId) && (sOf.get(r.g) ?? -1) >= o.nlFloor) { join(r.g, inst); continue; }
+    }
+    { const g = newGroup('b' + inst.id, null); join(g, inst); groups.push(g); }
   }
   // duplicates ride along with their owner (same photo, so nobody gets a photo they would not get anyway)
   for (const [i, owner] of dupes) {
