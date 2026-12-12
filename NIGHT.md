@@ -201,3 +201,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   median .25 vs daylight .09): +.02-.06 on bodyT above cast .3-.5 only lowers right (696 -> 673-694), wrong
   unchanged (15 -> 14-15). The purple-light error seen was stranger+stranger (doesn't affect friends' photos).
   Not shipped. Remaining ideas need more labelled real photos (ideally the user's own nights, scanned locally).
+- 09:35 close12 (35 photos, very dark) as holdout: only 5 trustworthy people / 12 sightings; new and old engine
+  equal (0/0/0 clean, 0/3/0 night-out). Too small to tell. Noted: SCRFD detected an ear as a face twice
+  (consistent burst pair), harmless here.
