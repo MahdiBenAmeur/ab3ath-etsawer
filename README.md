@@ -21,34 +21,39 @@ otherwise the CPU (WebAssembly).
 | Find people | YOLOX-nano (Megvii) | 3.5 MB | Apache-2.0 |
 | Body and outfit fingerprint (512 numbers) | OSNet-AIN x1.0, MSMT17 weights (torchreid, ONNX export by mprib), int8 per channel | 2.3 MB | MIT |
 
-Each face is linked to the body it sits on. Grouping (`engine/group.js`):
+Each face is paired with the body it sits on: every face-body pair is scored on how well the face
+fits the box's head position, and the best pairs win first (crowds). Grouping (`engine/group.js`):
 
 The phone picks the face model by itself (nobody chooses): the accurate ResNet-50 when it can
 scan on the GPU, MobileFaceNet when it scans on the CPU. Saved names keep a fingerprint set per
 model; when a phone has none for its model yet, the face in the saved avatar is read again.
 
-On a hand-checked test (216 faces, 28 people seen twice or more, plus the same photos made dim,
-blurry, colour-cast and small), the old SFace engine missed 25 photos of known people and showed 6
-people twice; ResNet-50 misses 6 and shows 2 twice, with no mistakes at all on the normal photos.
-SCRFD (instead of YuNet) finds more faces and lines them up better: nobody is shown twice on
-the night-out copy any more.
+1. Faces first, by average-linkage clustering: two groups join only when their faces agree on
+   average, so one look-alike cannot drag two people together. Saved people are fixed anchors and
+   never merge with each other. Faces the model can barely see (short fingerprint: dark, blurry,
+   tiny) or that the face finder was unsure about never start or link groups, and the bar rises as
+   faces get blurrier; such a face still joins someone already seen in 2+ photos when one person
+   clearly wins.
+2. Each person gets an outfit: the average outfit fingerprint of the sightings where their face was
+   seen. Two groups with no photo in common whose outfits match and whose faces agree enough are the
+   same person split by light or angle, and are joined. A member in clearly different clothes whose
+   face also only weakly agrees leaves the group.
+3. People seen without a usable face (from behind, from the side) are matched to the best person by
+   outfit (their whole outfit and their two closest sightings) when the match is strong and clearly
+   beats the runner-up. A second box drawn around someone whose face is already in the photo rides
+   along with that person instead of becoming an extra one.
+4. One person never appears twice in the same photo.
 
-1. Faces first, by average-linkage clustering: two groups join only when their faces agree
-   on average, so one look-alike cannot drag two people together. Saved people are fixed
-   anchors and never merge with each other. Each fingerprint's length (before normalising) says
-   how much the model could see: faces too dark or blurry to trust (MobileFaceNet only) never
-   start or link groups; they join one only when a single person clearly wins.
-2. Then people seen without a usable face (from behind, from the side) are matched by
-   outfit, only when the match is strong (0.78) and clearly beats the runner-up. On the test
-   set a stranger's best wrong match scores around 0.64, the same person around 0.90.
-3. One person never appears twice in the same photo.
+Faces are what the app remembers between nights (named people are saved on the phone, and only faces
+that agree with the rest of their group are saved). Outfits only count within one batch, because
+people change clothes; a group whose own outfits disagree (several days) switches the outfit checks off.
 
-Faces are what the app remembers between nights (named people are saved on the phone, and
-only faces that agree with the rest of their group are saved). Outfits only count within
-one batch, because people change clothes.
+Tested on Wikimedia Commons event photos (parties under coloured lights, a wedding, a birthday full of
+look-alikes, photo walks), hand-checked, plus copies made dark, blurry and small, and on sets never used
+for tuning. Numbers and the full log: `NIGHT.md`.
 
-Speed on a desktop GPU: about 130 ms per photo. The CPU fallback uses 4 threads
-(cross-origin isolation set by the service worker): about 260 ms per photo.
+Speed on a desktop GPU: roughly 250-550 ms per photo depending on how many faces it holds; grouping a
+whole night runs once at the end and is cached afterwards.
 
 ## Files
 
@@ -56,7 +61,7 @@ Speed on a desktop GPU: about 130 ms per photo. The CPU fallback uses 4 threads
 - `engine/worker.js`: decoding and models, off the main thread
 - `engine/group.js`: who is who
 - `bench.html`: developer bench (timings per stage, grouping contact sheet)
-- `OVERNIGHT.md`: work log
+- `OVERNIGHT.md`, `NIGHT.md`: work logs (night 1: engine and design; night 2: matching accuracy)
 
 ## Credits
 
