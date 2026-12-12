@@ -128,3 +128,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
   sightings): hideeval right hi0 161 -> 167, data_b 239 -> 251, hard_b 105 -> 117; wrong 12 -> 13 total.
   One labelled "stranger" that joined (walk2 #148) is most likely walk2:11 from behind: relabelled unknown.
   Shipped (build 36).
+- 06:00 Outfit check (outfitEject): in a group of 3+ face+outfit sightings whose outfits agree (>= .70), a member
+  with different clothes (< .70 to the rest) and a weak face match (< .40 to the rest) leaves the group.
+  Suite r50 481 -> 449 (wrong 53 -> 44, dup 30 -> 26, missed +7), mbf 524 -> 515 (wrong 21 -> 16).
+  Multi-day sets are safe: outfits disagree within a group there, so the check stays off. Shipped (build 37).

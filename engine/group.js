@@ -24,12 +24,15 @@
  *                with no photo in common merge when outfits agree >= ofOutfit and faces (centroids)
  *                >= ofFace. Test suite r50 529 -> 480, mbf 594 -> 529, no extra wrong matches; it also
  *                caught two people the hand-checked labels had split. Idea from the user.
+ *   ejMin, ejCons, ejBody, ejFace  outfit check: in a group of ejMin+ sightings whose outfits agree (>= ejCons),
+ *                a member whose clothes differ (< ejBody) and whose face also agrees weakly (< ejFace)
+ *                leaves the group. Suite: r50 481 -> 449 (wrong 53 -> 44), mbf 524 -> 515 (wrong 21 -> 16).
  *   suggestT     "Is this Amira?" chip (mean of the 3 best matches)
  *   coreMin      lowest agreement for a face to be saved as a sample of a named person
  * r50 on the test suite: cost 796 -> 537 (wrong 131 -> 49) vs no quality rules; mbf 940 -> 655 (wrong 101 -> 20). */
 export const PROFILES = {
-  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, suggestT: 0.42, coreMin: 0.22 },
-  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, suggestT: 0.42, coreMin: 0.22 },
+  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, ejMin: 3, ejCons: 0.70, ejBody: 0.70, ejFace: 0.40, suggestT: 0.42, coreMin: 0.22 },
+  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, ejMin: 3, ejCons: 0.70, ejBody: 0.70, ejFace: 0.40, suggestT: 0.42, coreMin: 0.22 },
 };
 
 export const DEFAULTS = {
@@ -260,6 +263,33 @@ function outfitMerge(groups, o) {
   }
 }
 
+/* Outfit check on each person: a member wearing clearly different clothes from the rest of the group
+ * whose face also only weakly agrees is probably someone else: it leaves the group. */
+function outfitEject(groups, o) {
+  const out = [];
+  for (const g of groups) {
+    const mem = g.members.filter((m) => m.face && m.body);
+    if (mem.length < o.ejMin || g.personId != null) continue;
+    for (const m of mem) {
+      const others = mem.filter((x) => x !== m);
+      const p = new Float32Array(m.body.emb.length), c = new Float32Array(m.face.desc.length);
+      for (const x of others) { for (let i = 0; i < p.length; i++) p[i] += x.body.emb[i]; for (let i = 0; i < c.length; i++) c[i] += x.face.desc[i]; }
+      unit(p); unit(c);
+      let cons = 0; for (const x of others) cons += dot(x.body.emb, p); cons /= others.length;
+      if (cons < o.ejCons) continue;
+      if (dot(m.body.emb, p) < o.ejBody && dot(m.face.desc, c) < o.ejFace) out.push([g, m]);
+    }
+  }
+  for (const [g, m] of out) {
+    g.members = g.members.filter((x) => x !== m);
+    g.photos = new Set(g.members.map((x) => x.photoId));
+    g.faces = g.members.filter((x) => x.face).map((x) => x.face.desc);
+    g.bodies = g.members.filter((x) => x.body).map((x) => x.body.emb);
+    const n = newGroup('f' + m.id, null); join(n, m); groups.push(n);
+  }
+  return out.length;
+}
+
 /** best and runner-up group for one face: mean of its 2 best matches in each group (no shared photo) */
 function rankGroups(groups, inst, minPhotos = 1) {
   let best = null, bs = -9, second = -9;
@@ -349,6 +379,7 @@ export function groupPeople(instances, people, opt = {}) {
     else { const g = newGroup('f' + inst.id, null); join(g, inst); groups.push(g); }
   }
 
+  if (o.ejBody != null) outfitEject(groups, o);
   if (o.ofOutfit != null) outfitMerge(groups, o);
 
   // seen without a face: compare with each person's outfit as a whole as well as their 2 closest sightings
