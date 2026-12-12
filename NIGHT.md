@@ -227,3 +227,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
   r50 and mbf): 0 groups wrongly recognised, 0 wrong "Is this ...?" suggestions in all 10 runs.
   Recall: party (Wikimania 2023) saved -> close23 (its closing party): the 4 people seen at both by eye are
   all recognised by r50 (mbf 3/4); r50 also found party:7 in 2 dark close23 faces (looks like the same man).
+- 11:00 Weak face + outfit combined attach (borderline face .20-.28 with margin, and outfit vs the person's
+  profile >= .78-.85): suite 397 -> 398-402 (missed -2..-5, wrong +2..+3). Not shipped. README rewritten to
+  describe the current grouping. The test sets are now near their ceiling for the face side; the honest next
+  step is real photos from the user's own nights (scanned locally, nothing uploaded).
