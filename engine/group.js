@@ -20,12 +20,16 @@
  *   attachT, attachMargin, attachMinPhotos  a weak face still joins a person already seen in
  *                attachMinPhotos+ photos when it matches them (mean of 2 best) by attachT and beats the
  *                runner-up by attachMargin: test suite r50 537 -> 519, normal photos missed 42 -> 26
+ *   ofOutfit, ofFace  each person's outfit (mean outfit fingerprint of their face sightings): two groups
+ *                with no photo in common merge when outfits agree >= ofOutfit and faces (centroids)
+ *                >= ofFace. Test suite r50 529 -> 480, mbf 594 -> 529, no extra wrong matches; it also
+ *                caught two people the hand-checked labels had split. Idea from the user.
  *   suggestT     "Is this Amira?" chip (mean of the 3 best matches)
  *   coreMin      lowest agreement for a face to be saved as a sample of a named person
  * r50 on the test suite: cost 796 -> 537 (wrong 131 -> 49) vs no quality rules; mbf 940 -> 655 (wrong 101 -> 20). */
 export const PROFILES = {
-  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, suggestT: 0.42, coreMin: 0.22 },
-  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, suggestT: 0.42, coreMin: 0.22 },
+  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, suggestT: 0.42, coreMin: 0.22 },
+  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, suggestT: 0.42, coreMin: 0.22 },
 };
 
 export const DEFAULTS = {
@@ -206,6 +210,56 @@ function mergeSplits(groups, o) {
   }
 }
 
+/* Each person gets an outfit: the average of the outfit fingerprints of the sightings where their face
+ * was seen, and how consistent those are (same clothes all evening -> high). Two groups whose faces are
+ * only somewhat alike but whose outfits clearly match are the same person, split by bad light or angle. */
+function unit(v) { let n = 0; for (let i = 0; i < v.length; i++) n += v[i] * v[i]; n = Math.sqrt(n) || 1; for (let i = 0; i < v.length; i++) v[i] /= n; return v; }
+function outfitOf(g) {
+  const bs = g.members.filter((m) => m.face && m.body).map((m) => m.body.emb);
+  if (!bs.length) return null;
+  const p = new Float32Array(bs[0].length);
+  for (const b of bs) for (let i = 0; i < p.length; i++) p[i] += b[i];
+  unit(p);
+  let c = 0; for (const b of bs) c += dot(b, p);
+  return { p, n: bs.length, cons: c / bs.length };
+}
+function faceCentroid(g, qMin) {
+  const fs = g.members.filter((m) => m.face && (m.face.q == null || m.face.q >= qMin)).map((m) => m.face.desc);
+  if (!fs.length) return null;
+  const c = new Float32Array(fs[0].length);
+  for (const f of fs) for (let i = 0; i < c.length; i++) c[i] += f[i];
+  return unit(c);
+}
+function outfitMerge(groups, o) {
+  // rounds: score every pair once, merge the best non-overlapping pairs, repeat while anything merged
+  for (let round = 0; round < 6; round++) {
+    const info = groups.filter((g) => g.members.length).map((g) => ({ g, out: outfitOf(g), fc: faceCentroid(g, o.qCore || 0) }))
+      .filter((x) => x.out && x.fc);
+    const pairs = [];
+    for (let i = 0; i < info.length; i++) for (let j = i + 1; j < info.length; j++) {
+      const A = info[i], B = info[j];
+      if (A.g.personId != null && B.g.personId != null && A.g.personId !== B.g.personId) continue;
+      const fs = dot(A.fc, B.fc);
+      if (fs < o.ofFace) continue;
+      const os = dot(A.out.p, B.out.p);
+      if (os < o.ofOutfit) continue;
+      let overlap = false; for (const p of B.g.photos) if (A.g.photos.has(p)) { overlap = true; break; }
+      if (!overlap) pairs.push([fs + os, A.g, B.g]);
+    }
+    if (!pairs.length) return;
+    pairs.sort((x, y) => y[0] - x[0]);
+    const touched = new Set();
+    for (const [, a, b] of pairs) {
+      if (touched.has(a) || touched.has(b)) continue;
+      touched.add(a); touched.add(b);
+      for (const m of b.members) { a.members.push(m); a.photos.add(m.photoId); }
+      a.faces.push(...b.faces); a.bodies.push(...b.bodies); a.faceRefs = a.faceRefs.concat(b.faceRefs);
+      if (a.personId == null) { a.personId = b.personId; a.key = b.key; }
+      b.members = []; b.photos = new Set();
+    }
+  }
+}
+
 /** best and runner-up group for one face: mean of its 2 best matches in each group (no shared photo) */
 function rankGroups(groups, inst, minPhotos = 1) {
   let best = null, bs = -9, second = -9;
@@ -294,6 +348,8 @@ export function groupPeople(instances, people, opt = {}) {
     if (best && bs >= o.attachT && bs - second >= o.attachMargin) join(best, inst);
     else { const g = newGroup('f' + inst.id, null); join(g, inst); groups.push(g); }
   }
+
+  if (o.ofOutfit != null) outfitMerge(groups, o);
 
   for (const inst of bodyOnly) {
     let best = null, bestS = -1, second = -1;

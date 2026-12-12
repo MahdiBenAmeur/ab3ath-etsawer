@@ -113,3 +113,14 @@ Also from before: no choices/settings for the user ("the less friction the bette
   wrong (7): x0.25 right 130, AIN 159 (bodyT .78 m .06), PersonViT 132. data_b 232 -> 238, hard_b 77 -> 106.
   Strangers unchanged on data_s/hard_s. AIN packed int8 2.3 MB (cos >= .998). Shipped (models/osnet_ain.*).
   Speed: GPU party 13.0 -> 14.3 s / 49 photos (bodies 43 -> 66 ms); CPU bodies 26 -> 162 ms per photo.
+- 05:00 Round 6 live (b8f586f, build 34). eval/hideeval now default to the 'ain' body key when present.
+  AIN + x0.25 concatenation: no better than AIN alone. Downloading 4 more single-event sets (wedding23,
+  close19, close12, hack17) for the next labelling round.
+- 05:30 User's idea (message while asleep): give each person an outfit. outfitMerge in group.js: per group, the
+  mean outfit fingerprint (AIN) of its face sightings; two groups with no shared photo merge when outfits
+  >= .80 and face centroids >= .28 (pairs scored once per round, best non-overlapping merged, <= 6 rounds,
+  18 ms on a 2016-face batch). The first "wrong" merges it made were label errors (bday:57 = bday:16, blue
+  jacket + red trousers; bday:80 = bday:24, floral dress): labels fixed. Suite r50 529 -> 480 (dup 38 -> 30,
+  missed 259 -> 234, wrong 52 -> 52), mbf 594 -> 529 (wrong 20 -> 20). Clean data_b: dup 0, missed 10, wrong 2.
+  Note: grouping a 200-photo crowd (2016 faces) takes ~2 s on desktop, mostly the old cluster/merge passes:
+  next, move grouping into a worker or speed those up.
