@@ -15,6 +15,15 @@ look-alike older men with glasses, photo walks; plus copies made dark, blurry an
 - Saved names: people saved at one party were recognised at another event they attended (4 of 4), and
   nobody at unrelated events was ever taken for a saved person (0 in 10 tests).
 
+**All 8 photo sets never used for tuning, together** (parties, birthdays, a conference; 344 sightings of
+people seen 2+ times):
+| | shown twice | photos missed | wrong person |
+|---|---|---|---|
+| yesterday, normal photos | 11 | 37 | 38 |
+| today, normal photos | 0 | 21 | 2 |
+| yesterday, dark/blurry copy | 17 | 70 | 47 |
+| today, dark/blurry copy | 1 | 56 | 2 |
+
 **What changed**
 1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
 2. Face finder: SCRFD instead of YuNet (finds more faces, lines turned faces up better).
@@ -246,3 +255,5 @@ Also from before: no choices/settings for the user ("the less friction the bette
   the gains are on dark, coloured-light and crowded nights.
 - 12:30 HOLDOUT wp25 (Wikipedia 25 in Brussels, 50 photos, many side-on faces): 13 people / 45 sightings.
   Today 0/3/0 clean, 0/5/0 night-out; yesterday 3/4/3 and 3/7/6.
+- 12:40 All 8 holdout sets summed (c23, ukbday, wp25, open26, close17, close12, hack17, vol14+post08):
+  clean today 0/21/2 vs yesterday 11/37/38 (of 344); night-out 1/56/2 vs 17/70/47 (of 283). Added to summary.
