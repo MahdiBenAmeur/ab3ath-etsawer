@@ -278,3 +278,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   unreliable for the identical costumes and the dark crowd: only 11 clear people / 48 sightings labelled.
   Today 0/4/0 clean, 2/9/1 night-out; yesterday 3/4/3, 4/6/1. Misses are the face-painted dancers' odd
   frames (heavy paint changes the face).
+- 15:40 HOLDOUT wmcon15 + wmcon18 (Wikimedia Conference 2015 / 2018 parties, crowded bars, side views):
+  judge clusters noisy, only 8 tight people / 27 sightings kept. Today 0/0/0 clean, 0/2/0 night-out;
+  yesterday 0/1/0, 2/5/0.
