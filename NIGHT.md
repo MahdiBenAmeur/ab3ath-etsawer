@@ -1,7 +1,7 @@
 # Night 2 work log: people matching accuracy (ab3ath)
 
 ## Morning summary (for the user)
-Everything below is live on the site (build 44). Nothing to choose or set up: the phone picks for itself.
+Everything below is live on the site (build 45). Nothing to choose or set up: the phone picks for itself.
 
 **Before → after**, same test photos (night photos, a wedding under coloured lights, a birthday full of
 look-alike older men with glasses, photo walks; plus copies made dark, blurry and small):
@@ -31,7 +31,8 @@ people seen 2+ times):
    two people together; they join someone only when it's clear.
 4. Outfits (your idea): every person gets an outfit. It re-joins halves of the same person, finds people
    seen from behind, and kicks out someone in different clothes with a weak face match. Better outfit
-   model too (OSNet-AIN), and faces are paired with the right body in crowds.
+   model too (OSNet-AIN), and faces are paired with the right body in crowds. Under strong coloured party lights an
+   outfit has to match more clearly (purple light makes different clothes look alike).
 5. Duplicate boxes around the same person no longer show up as extra people.
 6. Fixed: naming a person had stopped saving (my bug from earlier tonight). Grouping is also faster.
 
