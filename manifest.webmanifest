@@ -1,14 +1,28 @@
 {
-  "name": "ab3ath",
+  "name": "ab3ath: send every friend their photos",
   "short_name": "ab3ath",
-  "description": "Pick your photos, the app finds who is in them, send each friend their photos on WhatsApp.",
+  "description": "Pick tonight's photos, ab3ath finds who is in each one, and you send every friend their own photos. Everything stays on your phone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#FFFFFF",
+  "background_color": "#1F4FA3",
+  "theme_color": "#1F4FA3",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "lang": "en",
+  "categories": [
+    "photo",
+    "social",
+    "utilities"
   ]
 }

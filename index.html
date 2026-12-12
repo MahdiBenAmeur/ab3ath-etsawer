@@ -3,8 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>ab3ath</title>
-  <meta name="description" content="Pick your photos. ab3ath finds who is in each one and you send every friend their photos on WhatsApp. Runs on your phone.">
+  <title>ab3ath: send every friend their photos (ابعث التصاور)</title>
+  <meta name="description" content="Pick tonight's photos. ab3ath finds who is in each one, by face and by outfit, and you send every friend their own photos on WhatsApp. Free, no sign-up, and your photos never leave your phone.">
+  <link rel="canonical" href="https://mahdibenameur.github.io/ab3ath-etsawer/">
+  <meta name="robots" content="index, follow">
+  <meta name="application-name" content="ab3ath">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ab3ath">
+  <meta property="og:title" content="ab3ath: send every friend their photos">
+  <meta property="og:description" content="Pick tonight's photos. ab3ath finds who is in each one and you send every friend their own photos on WhatsApp. Your photos never leave your phone.">
+  <meta property="og:url" content="https://mahdibenameur.github.io/ab3ath-etsawer/">
+  <meta property="og:image" content="https://mahdibenameur.github.io/ab3ath-etsawer/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Send everyone their photos: ab3ath groups your photos by person.">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ab3ath: send every friend their photos">
+  <meta name="twitter:description" content="Pick tonight's photos. ab3ath finds who is in each one and you send every friend their own photos. Your photos never leave your phone.">
+  <meta name="twitter:image" content="https://mahdibenameur.github.io/ab3ath-etsawer/assets/og.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "ab3ath",
+    "alternateName": "ابعث التصاور",
+    "url": "https://mahdibenameur.github.io/ab3ath-etsawer/",
+    "description": "Pick your photos from a night out. ab3ath finds who is in each one, by face and by outfit, and you send every friend their own photos on WhatsApp. Everything runs on your phone.",
+    "applicationCategory": "PhotographyApplication",
+    "operatingSystem": "iOS, Android, Windows, macOS",
+    "browserRequirements": "A modern browser (Safari, Chrome, Edge, Firefox, Samsung Internet)",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "image": "https://mahdibenameur.github.io/ab3ath-etsawer/assets/og.png",
+    "inLanguage": "en"
+  }
+  </script>
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#1F4FA3">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +49,7 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-800-solid.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=50">
+  <link rel="stylesheet" href="styles.css?v=51">
 </head>
 <body class="on-blue">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -157,7 +191,10 @@
         <button class="list-row btnrow" id="st-copy" type="button"><span>Copy test report</span></button>
         <button class="list-row btnrow" id="st-gpu" type="button" hidden><span>Try the faster GPU mode again</span></button>
       </div>
-      <p class="small fine">Photos and faces stay on this phone. Nothing is uploaded.</p>
+      <div class="list gap">
+        <a class="list-row btnrow" href="privacy.html"><span>Privacy, terms and credits</span></a>
+      </div>
+      <p class="small fine">Photos and faces stay on this phone. Nothing is uploaded. <a href="privacy.html">Privacy</a></p>
     </div>
   </div>
 </div>
@@ -168,6 +205,14 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script type="module" src="app.js?v=50"></script>
+<noscript>
+  <div style="padding:24px;font:16px/1.5 sans-serif;color:#fff">
+    <h1>ab3ath: send every friend their photos</h1>
+    <p>Pick tonight's photos. ab3ath finds who is in each one, by face and by outfit, and you send every friend
+      their own photos on WhatsApp. Everything runs on your phone: no sign-up, no uploads.</p>
+    <p>ab3ath needs JavaScript. <a style="color:#fff" href="privacy.html">Privacy, terms and credits</a></p>
+  </div>
+</noscript>
+<script type="module" src="app.js?v=51"></script>
 </body>
 </html>

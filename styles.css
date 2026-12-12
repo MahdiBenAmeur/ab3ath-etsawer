@@ -397,3 +397,5 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; }
   .sheet, .scrim, .toast, .bar span { transition-duration: 1ms !important; }
 }
+a.list-row { color: inherit; text-decoration: none; }
+.fine a { color: inherit; }

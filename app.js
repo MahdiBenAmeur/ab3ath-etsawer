@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '50';
+const BUILD = '51';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -644,7 +644,7 @@ function shareGroup(g, btn) {
   const files = slice.map((p) => p.shareFile);
   const who = g.name || 'this person';
   if (!navigator.share || !navigator.canShare) {
-    toast('Sharing photos needs Safari on iPhone or Chrome on Android.');
+    toast('This browser cannot share photos to other apps. Open ab3ath on your phone to send them.');
     logEvent('Share not supported here');
     return Promise.resolve(false);
   }

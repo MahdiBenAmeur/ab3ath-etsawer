@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy, terms and credits · ab3ath</title>
+  <meta name="description" content="ab3ath keeps your photos and faces on your phone. No accounts, no uploads, no tracking. Privacy policy, terms of use and credits.">
+  <link rel="canonical" href="https://mahdibenameur.github.io/ab3ath-etsawer/privacy.html">
+  <meta name="theme-color" content="#1F4FA3">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="ab3ath">
+  <meta property="og:title" content="Privacy, terms and credits · ab3ath">
+  <meta property="og:description" content="Your photos and faces never leave your phone. No accounts, no uploads, no tracking.">
+  <meta property="og:url" content="https://mahdibenameur.github.io/ab3ath-etsawer/privacy.html">
+  <meta property="og:image" content="https://mahdibenameur.github.io/ab3ath-etsawer/assets/og.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <style>
+    @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(assets/fonts/inter-latin.woff2) format('woff2'); }
+    :root { --ink: #1B2238; --ink-2: #6B7590; --blue: #1F4FA3; --soft: #F3F5F9; --sep: #ECEFF5; }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; font: 16px/1.55 'Inter', -apple-system, system-ui, sans-serif; color: var(--ink); background: #fff; }
+    header { background: var(--blue); color: #fff; padding: calc(env(safe-area-inset-top) + 18px) 24px 28px; }
+    header a { color: #fff; text-decoration: none; font-weight: 700; letter-spacing: -0.02em; }
+    header h1 { margin: 22px 0 6px; font-size: 32px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 800; }
+    header p { margin: 0; opacity: .85; }
+    main { max-width: 680px; margin: 0 auto; padding: 8px 24px calc(env(safe-area-inset-bottom) + 48px); }
+    h2 { font-size: 20px; letter-spacing: -0.02em; margin: 34px 0 8px; }
+    h3 { font-size: 16px; margin: 20px 0 4px; }
+    p, li { color: var(--ink); }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin: 4px 0; }
+    .short { background: var(--soft); border-radius: 18px; padding: 16px 18px; margin-top: 22px; }
+    .short ul { margin: 0; }
+    .muted { color: var(--ink-2); font-size: 14px; }
+    a { color: var(--blue); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--sep); vertical-align: top; }
+    th { color: var(--ink-2); font-weight: 600; }
+    .back { display: inline-block; margin-top: 30px; font-weight: 600; }
+  </style>
+</head>
+<body>
+<header>
+  <a href="./">ab3ath</a>
+  <h1>Privacy, terms and credits</h1>
+  <p>Last updated 12 December 2026</p>
+</header>
+<main>
+  <div class="short">
+    <strong>The short version</strong>
+    <ul>
+      <li>Your photos and the faces in them never leave your phone. All the work happens inside your browser.</li>
+      <li>There are no accounts, no ads, no analytics, no tracking and no cookies.</li>
+      <li>Photos only leave your phone when <em>you</em> tap Send and choose an app, such as WhatsApp.</li>
+    </ul>
+  </div>
+
+  <h2>Privacy policy</h2>
+
+  <h3>What ab3ath does with your photos</h3>
+  <p>When you pick photos, ab3ath reads them inside your browser on your phone. It finds the faces and people in
+    each photo, turns each face and outfit into a list of numbers (a "fingerprint") and compares those numbers to
+    work out who is who. None of this is sent anywhere: there is no ab3ath server that could receive it.</p>
+
+  <h3>What is stored on your phone</h3>
+  <ul>
+    <li><strong>Names you save.</strong> When you name someone, ab3ath keeps their name, a few face fingerprints
+      (numbers, not photos) and one small face picture, so it can recognise them next time. These stay in your
+      browser's storage on this phone.</li>
+    <li><strong>Settings</strong>, such as how many photos to send at once.</li>
+    <li><strong>The app and its models</strong> (the parts that find and compare faces), kept in your browser's
+      cache so the app opens fast and works offline.</li>
+  </ul>
+  <p>Your photos themselves are not stored by ab3ath. When you close the app or tap "Clear photos and start over",
+    they are gone from the app.</p>
+
+  <h3>Deleting your data</h3>
+  <p>In Settings you can remove any saved person, or clear everything. You can also delete all of ab3ath's data
+    from your browser's settings (on iPhone: Settings → Apps → Safari → Advanced → Website Data).</p>
+
+  <h3>What goes over the internet</h3>
+  <ul>
+    <li><strong>Loading the app.</strong> The app and its model files are served by GitHub Pages. Like any website,
+      GitHub sees your IP address and basic request details when you load them
+      (<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub's privacy statement</a>).</li>
+    <li><strong>One code library</strong> (ONNX Runtime, which runs the models) is loaded from the jsDelivr network,
+      which also sees your IP address (<a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net" rel="noopener">jsDelivr's privacy policy</a>).</li>
+    <li>That's all. No photo, face, fingerprint, name or setting is ever sent by ab3ath.</li>
+  </ul>
+
+  <h3>Sending photos</h3>
+  <p>When you tap Send, your phone's own share menu opens and you choose where the photos go. From there, the app
+    you pick (for example WhatsApp) handles them under its own privacy policy.</p>
+
+  <h3>Other people's faces</h3>
+  <p>The people in your photos haven't chosen to use ab3ath. Their faces are only processed on your phone, to send
+    them their own photos. Please use it that way: to share photos with people who were there, not to identify
+    strangers.</p>
+
+  <h3>Children</h3>
+  <p>ab3ath is not made for children under 13.</p>
+
+  <h3>Changes</h3>
+  <p>If this policy changes, the date at the top changes too. Because ab3ath has no accounts, it can't notify you
+    any other way.</p>
+
+  <h2>Terms of use</h2>
+  <ul>
+    <li>ab3ath is free and provided as it is, without any warranty. It can make mistakes: check who a photo is
+      going to before you send it.</li>
+    <li>You are responsible for the photos you share and for having the right to share them.</li>
+    <li>Don't use ab3ath to track, identify or watch people, or for anything unlawful.</li>
+    <li>Some of the face models are licensed for non-commercial use only (see below), so ab3ath may not be used
+      commercially in its current form.</li>
+  </ul>
+
+  <h2>Credits and licences</h2>
+  <table>
+    <tr><th>Part</th><th>What it does</th><th>Licence</th></tr>
+    <tr><td>SCRFD (InsightFace)</td><td>Finds faces</td><td>InsightFace models: non-commercial research use</td></tr>
+    <tr><td>ArcFace ResNet-50 and MobileFaceNet (InsightFace)</td><td>Face fingerprints</td><td>InsightFace models: non-commercial research use</td></tr>
+    <tr><td>YOLOX-nano (Megvii)</td><td>Finds people</td><td>Apache-2.0</td></tr>
+    <tr><td>OSNet-AIN (Kaiyang Zhou et al., Torchreid)</td><td>Outfit fingerprints</td><td>MIT</td></tr>
+    <tr><td>ONNX Runtime Web (Microsoft)</td><td>Runs the models in your browser</td><td>MIT</td></tr>
+    <tr><td>Inter (Rasmus Andersson)</td><td>Typeface</td><td>SIL Open Font License 1.1</td></tr>
+    <tr><td>Notionists by Zoish, via DiceBear</td><td>Avatars on the home screen</td><td>CC0 1.0</td></tr>
+  </table>
+
+  <h2>Contact</h2>
+  <p>Questions, problems or requests: open an issue on
+    <a href="https://github.com/MahdiBenAmeur/ab3ath-etsawer/issues" rel="noopener">GitHub</a>.</p>
+
+  <a class="back" href="./">← Back to ab3ath</a>
+</main>
+</body>
+</html>
