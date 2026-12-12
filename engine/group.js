@@ -8,18 +8,19 @@
  * Rule that never bends: one person cannot appear twice in the same photo.
  */
 
-/* Thresholds per face model, tuned on 216 hand-checked faces (4 photo sets) and a copy of the same
- * photos made dim, blurry, colour-cast and small ("night out"). Score = shown twice x3 + photos missed
- * + wrong person x3. Today's SFace engine scored 61; r50 scores 17, mbf 33.
+/* Thresholds per face model (faces found and aligned by SCRFD), tuned on hand-checked test photos: 4 sets,
+ * 236 faces and 91 people seen without a face, plus a copy made dim, blurry, colour-cast and small
+ * ("night out"). Score = shown twice x3 + photos missed + wrong person x3.
  *   faceT        faces this similar are the same person (clustering links at faceT - 0.04)
  *   qCore        fingerprint strength (length before normalising) below which a face is too dark or
  *                blurry to start or link groups; it may only join a group where one person clearly
- *                wins: best >= attachT and best - runner-up >= attachMargin
+ *                wins: best >= attachT and best - runner-up >= attachMargin (null = off; with SCRFD
+ *                alignment it no longer helped)
  *   suggestT     "Is this Amira?" chip (mean of the 3 best matches)
  *   coreMin      lowest agreement for a face to be saved as a sample of a named person */
 export const PROFILES = {
-  r50: { faceT: 0.28, qCore: null, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
-  mbf: { faceT: 0.26, qCore: 17, attachT: 0.24, attachMargin: 0.12, suggestT: 0.42, coreMin: 0.22 },
+  r50: { faceT: 0.32, qCore: null, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
+  mbf: { faceT: 0.34, qCore: null, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
 };
 
 export const DEFAULTS = {

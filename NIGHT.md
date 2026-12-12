@@ -64,3 +64,11 @@ Also from before: no choices/settings for the user ("the less friction the bette
   concatenations no better. Keep OSNet x0.25. Note: the party set spans several days (outfits change), so
   body numbers are pessimistic; need single-evening test sets.
 - 02:40 bodyT sweep 0.70-0.78: at most +1 sighting, strangers start joining friends below 0.76. Keep 0.78.
+- 02:45 SCRFD-500m (buffalo_s det_500m) vs YuNet: r50 fingerprints from SCRFD landmarks, same faces:
+  TAR@1e-3 clean .970 -> .999, hard .868 -> .926 (det_10g no better). Also finds ~30 faces YuNet misses.
+  Relabelled #65 (profile of party:0, was split off as party:9). Labelled the 30 new SCRFD faces (data_s/).
+  Full pipeline with SCRFD (data_s / hard_s), r50 faceT .32: clean 0/4/1, hard 0/16/2 (dup/missed/wrong)
+  vs YuNet 0/8/0, 2/17/1. mbf faceT .34 (weak-face attach no longer helps): 0/5/1, 1/23/2.
+  Worker: models/scrfd.onnx (9 outputs merged into one [rows,15] tensor, verified exact), 640 input,
+  score .5, min 20 px. yunet.onnx removed. Browser GPU: party 8 people (true count 8), 13 s / 49 photos;
+  CPU e2e: 8 people, 225 ms/photo.

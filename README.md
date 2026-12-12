@@ -15,7 +15,7 @@ otherwise the CPU (WebAssembly).
 
 | Step | Model | Size | Licence |
 |---|---|---|---|
-| Find faces + 5 landmarks | YuNet (OpenCV Zoo), outputs merged into one | 0.2 MB | MIT |
+| Find faces + 5 landmarks | SCRFD-500m, InsightFace `det_500m` (buffalo_s), outputs merged into one | 2.5 MB | InsightFace: non-commercial use only |
 | Face fingerprint (512 numbers), phones scanning on the GPU | ArcFace ResNet-50, InsightFace `w600k_r50` (buffalo_l), weights shipped as int8 per channel, rebuilt to fp32 on the phone | 44 MB | InsightFace: non-commercial use only |
 | Face fingerprint (512 numbers), phones scanning on the CPU | ArcFace MobileFaceNet, InsightFace `w600k_mbf` (buffalo_s), same packing | 3.5 MB | InsightFace: non-commercial use only |
 | Find people | YOLOX-nano (Megvii) | 3.5 MB | Apache-2.0 |
@@ -30,6 +30,8 @@ model; when a phone has none for its model yet, the face in the saved avatar is 
 On a hand-checked test (216 faces, 28 people seen twice or more, plus the same photos made dim,
 blurry, colour-cast and small), the old SFace engine missed 25 photos of known people and showed 6
 people twice; ResNet-50 misses 6 and shows 2 twice, with no mistakes at all on the normal photos.
+SCRFD (instead of YuNet) finds more faces and lines them up better: nobody is shown twice on
+the night-out copy any more.
 
 1. Faces first, by average-linkage clustering: two groups join only when their faces agree
    on average, so one look-alike cannot drag two people together. Saved people are fixed

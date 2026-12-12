@@ -1,7 +1,7 @@
 /* ab3ath scanning engine. Runs in a Web Worker so the interface never waits on it.
  *
  * Per photo:
- *   decode (off-thread)  ->  YuNet finds faces + 5 landmarks  ->  ArcFace: 512-d face fingerprint
+ *   decode (off-thread)  ->  SCRFD finds faces + 5 landmarks  ->  ArcFace: 512-d face fingerprint
  *                        ->  YOLOX-nano finds people          ->  OSNet: 512-d body/outfit fingerprint
  * Faces are linked to the body they sit on, so a person seen from behind in one photo can be
  * matched by outfit to the same person whose face was seen in another photo.
@@ -26,11 +26,11 @@ async function loadRuntime(want) {
 }
 
 const WORK_MAX = 1280;          // working copy of each photo (crops come from here)
-let FACE_IN = 480;              // YuNet input (any multiple of 32; 480 finds 92 of the 93 faces 640 finds, much faster)
+let FACE_IN = 640;              // SCRFD input (any multiple of 32)
 let readFast = true;            // keep the working copy in CPU memory, so pixel reads are cheap
 const PERSON_IN = 416;          // YOLOX input
-const FACE_MIN_PX = 22;         // faces narrower than this (on the working copy) are ignored
-const FACE_MIN_SCORE = 0.72;
+const FACE_MIN_PX = 20;         // faces narrower than this (on the working copy) are ignored
+const FACE_MIN_SCORE = 0.5;
 const PERSON_MIN_SCORE = 0.4;
 const PERSON_MIN_HEIGHT = 0.14; // fraction of photo height
 const THUMB_MAX = 420;
@@ -45,7 +45,7 @@ function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'yunet.onnx': 229598, 'r50.onnx': 52387, 'r50.q8': 43765708, 'mbf.onnx': 35904, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52387, 'r50.q8': 43765708, 'mbf.onnx': 35904, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
 
 /* Face fingerprint model, picked by the phone, never by the user:
  *   r50  ArcFace ResNet-50 (InsightFace w600k_r50): the accurate one, needs the GPU (~50 ms a face)
@@ -109,7 +109,7 @@ async function init(base, opts) {
   await loadRuntime(opts.ep);
   FACE_MODEL = opts.faceModel || (backend === 'webgpu' ? 'r50' : 'mbf');
   const files = {
-    yunet: 'models/yunet.onnx',
+    det: 'models/scrfd.onnx',     // SCRFD-500m (InsightFace): faces + 5 landmarks, outputs merged into one
     face: `models/${FACE_MODEL}.onnx`,     // graph only; its weights come from the .q8 pack
     faceW: `models/${FACE_MODEL}.q8`,      // int8 per-channel weights, a quarter of the size
     yolox: 'models/yolox_nano.onnx',
@@ -129,7 +129,7 @@ async function init(base, opts) {
   const tLoad = now() - t0;
   sessions = {};
   const perModel = opts.perModel || {};
-  for (const k of ['yunet', 'face', 'yolox', 'osnet']) {
+  for (const k of ['det', 'face', 'yolox', 'osnet']) {
     const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
     if (k === 'face') { so.externalData = [{ path: FACE_MODEL + '.weights', data: unpackWeights(buffers.faceW) }]; delete buffers.faceW; }
@@ -142,7 +142,7 @@ async function init(base, opts) {
   const t1 = now();
   const warm = {};
   const step = async (k, fn) => { const t = now(); await fn(); warm[k] = Math.round(now() - t); };
-  await step('yunet', () => sessions.yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) }));
+  await step('det', () => sessions.det.run({ 'input.1': new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) }));
   await step('yolox', () => sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) }));
   // the face and body models are also warmed at the batch sizes a photo usually has
   for (const n of [1, 2, 3]) await step('face' + n, () => sessions.face.run({ 'input.1': new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) }));
@@ -178,7 +178,7 @@ function toCHW(rgba, size, bgr) {
   return out;
 }
 
-// ---------- faces: YuNet ----------
+// ---------- faces: SCRFD ----------
 function iou(a, b) { // boxes as [x, y, w, h]
   const iw = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
   const ih = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
@@ -196,35 +196,42 @@ function nms(dets, thr) {
 const prof = {};
 function tick(k, t0) { prof[k] = (prof[k] || 0) + (now() - t0); return now(); }
 
+/* SCRFD replaced YuNet (12 Dec): its landmarks align turned and small faces much better, which is
+ * what the fingerprint model needs. Same ResNet-50 fingerprints, hand-checked test photos:
+ * same-person pairs accepted at 1 false match in 1000: 97% -> 99.9% (normal), 87% -> 93% (night out);
+ * people shown twice on the night-out set 2 -> 0; and it finds faces YuNet missed. */
 async function detectFaces(work, w, h) {
   let p0 = now();
   const { data, r } = letterbox(work, w, h, FACE_IN, '#000');
-  p0 = tick('yunetLetterbox', p0);
-  const tensor = new ort.Tensor('float32', toCHW(data, FACE_IN, true), [1, 3, FACE_IN, FACE_IN]);
-  p0 = tick('yunetCHW', p0);
-  // The model is rewired to return one [1, cells, 16] tensor (one GPU read instead of twelve).
-  // Each row: cls, obj, box(4), landmarks(10); rows go stride 8 cells, then 16, then 32.
-  const out = await sessions.yunet.run({ input: tensor });
-  p0 = tick('yunetRun', p0);
+  p0 = tick('detLetterbox', p0);
+  const n = FACE_IN * FACE_IN, input = new Float32Array(3 * n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    input[i] = (data[p] - 127.5) / 128; input[n + i] = (data[p + 1] - 127.5) / 128; input[2 * n + i] = (data[p + 2] - 127.5) / 128;
+  }
+  p0 = tick('detCHW', p0);
+  // The model is rewired to return one [rows, 15] tensor (one GPU read instead of nine).
+  // Each row: score, box distances l t r b (in strides), 5 landmarks (x, y in strides); two anchors per cell;
+  // rows go stride 8 cells, then 16, then 32.
+  const out = await sessions.det.run({ 'input.1': new ort.Tensor('float32', input, [1, 3, FACE_IN, FACE_IN]) });
+  p0 = tick('detRun', p0);
   const o = out.dets.data;
   const dets = [];
   let row0 = 0;
   for (const s of [8, 16, 32]) {
-    const n = FACE_IN / s;
-    for (let i = 0; i < n * n; i++) {
-      const q = (row0 + i) * 16;
-      const score = Math.sqrt(Math.min(1, Math.max(0, o[q])) * Math.min(1, Math.max(0, o[q + 1])));
+    const g = FACE_IN / s, rows = g * g * 2;
+    for (let i = 0; i < rows; i++) {
+      const q = (row0 + i) * 15;
+      const score = o[q];
       if (score < FACE_MIN_SCORE) continue;
-      const row = Math.floor(i / n), col = i % n;
-      const cx = (col + o[q + 2]) * s, cy = (row + o[q + 3]) * s;
-      const bw = Math.exp(o[q + 4]) * s, bh = Math.exp(o[q + 5]) * s;
+      const cell = i >> 1, cx = (cell % g) * s, cy = Math.floor(cell / g) * s;
+      const x1 = cx - o[q + 1] * s, y1 = cy - o[q + 2] * s, x2 = cx + o[q + 3] * s, y2 = cy + o[q + 4] * s;
       const pts = [];
-      for (let k = 0; k < 5; k++) pts.push([(o[q + 6 + 2 * k] + col) * s / r, (o[q + 7 + 2 * k] + row) * s / r]);
-      dets.push({ score, box: [(cx - bw / 2) / r, (cy - bh / 2) / r, bw / r, bh / r], pts });
+      for (let k = 0; k < 5; k++) pts.push([(cx + o[q + 5 + 2 * k] * s) / r, (cy + o[q + 6 + 2 * k] * s) / r]);
+      dets.push({ score, box: [x1 / r, y1 / r, (x2 - x1) / r, (y2 - y1) / r], pts });
     }
-    row0 += n * n;
+    row0 += rows;
   }
-  return nms(dets, 0.3).filter((d) => d.box[2] >= FACE_MIN_PX);
+  return nms(dets, 0.4).filter((d) => d.box[2] >= FACE_MIN_PX);
 }
 
 /** Least-squares similarity transform mapping src points onto dst points. */
