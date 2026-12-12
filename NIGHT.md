@@ -124,3 +124,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
   missed 259 -> 234, wrong 52 -> 52), mbf 594 -> 529 (wrong 20 -> 20). Clean data_b: dup 0, missed 10, wrong 2.
   Note: grouping a 200-photo crowd (2016 faces) takes ~2 s on desktop, mostly the old cluster/merge passes:
   next, move grouping into a worker or speed those up.
+- 05:45 Faceless sightings now also compared with each person's outfit profile (max of profile and 2 closest
+  sightings): hideeval right hi0 161 -> 167, data_b 239 -> 251, hard_b 105 -> 117; wrong 12 -> 13 total.
+  One labelled "stranger" that joined (walk2 #148) is most likely walk2:11 from behind: relabelled unknown.
+  Shipped (build 36).

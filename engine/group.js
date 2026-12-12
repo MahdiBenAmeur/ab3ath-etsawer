@@ -351,11 +351,16 @@ export function groupPeople(instances, people, opt = {}) {
 
   if (o.ofOutfit != null) outfitMerge(groups, o);
 
+  // seen without a face: compare with each person's outfit as a whole as well as their 2 closest sightings
+  // (one-evening test sets, faces hidden: right 505 -> 535 of 1386, wrong 12 -> 13)
+  const protos = new Map();
+  for (const g of groups) { const x = outfitOf(g); if (x) protos.set(g, x); }
   for (const inst of bodyOnly) {
     let best = null, bestS = -1, second = -1;
     for (const g of groups) {
       if (!g.bodies.length || g.photos.has(inst.photoId)) continue;
-      const s = top2Sim(g.bodies, inst.body.emb);
+      const pr = protos.get(g);
+      const s = pr ? Math.max(top2Sim(g.bodies, inst.body.emb), dot(pr.p, inst.body.emb)) : top2Sim(g.bodies, inst.body.emb);
       if (s > bestS) { second = bestS; bestS = s; best = g; } else if (s > second) second = s;
     }
     if (best && bestS >= o.bodyT && bestS - second >= o.margin) join(best, inst);
