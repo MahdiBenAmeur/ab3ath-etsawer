@@ -197,3 +197,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
   face is sometimes paired with a neighbour's body. Tried grey-world white balance on body crops (full / soft):
   outfit-only right 562 -> 541 / 550, not better. Robust outfit profile (drop sightings far from the mean):
   no change (mean already robust). Neither shipped.
+- 09:20 Colour-cast-aware outfit bar (addcast.py: cast = max channel deviation of the crop's mean colour; wedding
+  median .25 vs daylight .09): +.02-.06 on bodyT above cast .3-.5 only lowers right (696 -> 673-694), wrong
+  unchanged (15 -> 14-15). The purple-light error seen was stranger+stranger (doesn't affect friends' photos).
+  Not shipped. Remaining ideas need more labelled real photos (ideally the user's own nights, scanned locally).
