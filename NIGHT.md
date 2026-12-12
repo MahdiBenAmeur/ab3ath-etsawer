@@ -149,3 +149,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 07:05 Grouping speed (runs on the main thread, again after every rename/merge/hide): outfit check now uses
   leave-one-out sums (O(n) per group), split-merge skips pairs whose average faces are < .05 apart.
   Identical suite results; bday 50 photos 319 -> 201 ms (desktop). flow.py all pass. Shipped (build 40).
+- 07:15 regroup() caches groupPeople (key: sightings first/last id + count, strictness, face model, saved
+  people + sample counts) and works on a copy, so hide / merge / undo no longer re-run grouping.
+  flow.py + remember.py pass. Shipped (build 41).

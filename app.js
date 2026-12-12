@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '40';
+const BUILD = '41';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -464,8 +464,15 @@ $('stop-scan').addEventListener('click', () => {
 });
 
 /* ---------------- grouping ---------------- */
+/* Grouping only depends on the sightings, the saved people and the strictness. Hiding, merging and undo
+ * re-run regroup() but change none of those, so the result is cached and copied (the steps below edit it). */
+let groupCache = null;
 function regroup() {
-  let groups = groupPeople(S.instances, S.people, groupOpts());
+  const inst = S.instances;
+  const key = [inst.length, inst.length && inst[0].id, inst.length && inst[inst.length - 1].id, S.settings.strict, S.faceModel,
+    S.people.map((p) => `${p.id}:${(p.descs || []).length}`).join(',')].join('|');
+  if (!groupCache || groupCache.key !== key) groupCache = { key, groups: groupPeople(inst, S.people, groupOpts()) };
+  let groups = groupCache.groups.map((g) => ({ ...g, members: [...g.members], photos: new Set(g.photos), faces: [...g.faces], bodies: [...g.bodies], faceRefs: [...g.faceRefs] }));
   const owner = new Map();
   groups.forEach((g) => g.members.forEach((m) => owner.set(m.id, g)));
   for (const [a, b] of S.merges) {
