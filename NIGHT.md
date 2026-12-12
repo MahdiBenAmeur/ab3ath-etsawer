@@ -192,3 +192,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 08:55 close17 (Wikimania 2017 closing party, 50 photos, mostly dance floor from behind: 58 faces, 135
   faceless people) as a holdout: 7 trustworthy people / 19 sightings. New engine 0/0/0 clean, 0/3/0 night-out;
   old 0/2/0 and 1/3/0. Its 135 faceless people would make a good outfit test once labelled by eye.
+- 09:10 Eye check of outfit-only groups (fgsheet.py): close17 dance-floor pairs look right; wedding shows two
+  error types: purple party light makes different outfits look alike (faceless group 7), and in tight crowds a
+  face is sometimes paired with a neighbour's body. Tried grey-world white balance on body crops (full / soft):
+  outfit-only right 562 -> 541 / 550, not better. Robust outfit profile (drop sightings far from the mean):
+  no change (mean already robust). Neither shipped.
