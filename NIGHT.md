@@ -213,3 +213,10 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 10:10 HOLDOUT ukbday (Wikimedia UK birthday party, 50 photos, some black-and-white): 12 trustworthy people /
   51 sightings (judge cluster ukbday:1 mixed several men: dropped). Today r50 0/0/0 clean, 0/9/0 night-out;
   mbf 0/3/0, 0/12/0; yesterday 1/5/0, 1/9/0.
+- 10:30 Big-night test in the real app (GPU): 195 photos (party + bday + wedding + close23) in 102.5 s
+  (526 ms/photo, ~5 faces a photo), 976 faces, 119 people, no errors, cached regroup 2 ms.
+  976 faces was over AGGLO_MAX 700 (greedy fallback). Combined batch big_all (1634 sightings, 1149 faces):
+  greedy wrong 52 vs agglomerative 50; time equal (~1.4 s desktop). Most "wrong" were label artefacts: the
+  sets share real people (Wikimania 2023: party, walk2, wedding23, close23; close19 = 2019) and the engine
+  recognised them across sets (eye check, cross.jpg); ~2-3 real errors. AGGLO_MAX 700 -> 1500 (1490 faces:
+  2.1 s desktop, once per scan). Shipped (build 44).

@@ -90,7 +90,7 @@ function join(g, inst) {
   if (inst.body) g.bodies.push(inst.body.emb);
 }
 
-const AGGLO_MAX = 700; // above this many faces fall back to the greedy pass (speed)
+const AGGLO_MAX = 1500; // above this many faces fall back to the greedy pass (memory: N^2 floats; 1149 faces: same speed, slightly better)
 
 /**
  * Average-linkage clustering of faces, with one hard rule: two faces from the same photo are
