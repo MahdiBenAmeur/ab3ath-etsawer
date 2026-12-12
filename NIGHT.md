@@ -210,3 +210,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   107 labelled faces, 20 people seen 2+ times. Today r50: clean 0/5/0, night-out 0/8/2. Yesterday's engine:
   3/7/11 and 7/14/17. mbf: 0/8/0, 0/10/2. The 5 clean misses are 4 low-score faces (sMin) + 1; with sMin
   off 0/1/0 and 0/9/3. Holdouts overall for sMin: missed +8, wrong -3: neutral, kept.
+- 10:10 HOLDOUT ukbday (Wikimedia UK birthday party, 50 photos, some black-and-white): 12 trustworthy people /
+  51 sightings (judge cluster ukbday:1 mixed several men: dropped). Today r50 0/0/0 clean, 0/9/0 night-out;
+  mbf 0/3/0, 0/12/0; yesterday 1/5/0, 1/9/0.
