@@ -239,3 +239,5 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 11:25 Degradation holdout: same sets with a different random night-out copy (HARD=2, never tuned on):
   wedding23+close19 / bday+party / close23: today 1/19/1, 9/98/9, 2/10/0 vs yesterday 15/64/22, 73/140/76,
   5/11/13. Total shown twice 93 -> 12, missed 215 -> 127, wrong person 111 -> 10.
+- 11:35 r50 + mbf fingerprint ensemble (weights .8/.2 and .65/.35): TAR@1e-3 mixed (data_w .997 -> .999,
+  hard_w .759 -> .748/.721, h2_w .681 -> .664/.629, h2_b .587 -> .602/.607). No clear gain, extra compute. No.
