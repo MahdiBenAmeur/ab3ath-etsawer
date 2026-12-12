@@ -284,3 +284,5 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 16:10 HOLDOUT vol16 + wmcon17 (Wikimania 2016 volunteer party, Wikimedia Conference 2017 party): labels =
   only tight judge groups (3+ photos, mean agreement >= .45; not eye-checked, so friendly to r50):
   15 people / 59 sightings. Today 0/0/0 clean, 0/3/0 night-out; yesterday 1/2/0, 3/4/0.
+- 16:30 HOLDOUT summit19 (Wikimedia Summit 2019 party, 38 photos): 4 tight people / 15 sightings (auto labels).
+  Today 0/0/0 both; yesterday 0/0/0, 0/1/0. Too small to separate.
