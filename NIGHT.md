@@ -241,3 +241,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   5/11/13. Total shown twice 93 -> 12, missed 215 -> 127, wrong person 111 -> 10.
 - 11:35 r50 + mbf fingerprint ensemble (weights .8/.2 and .65/.35): TAR@1e-3 mixed (data_w .997 -> .999,
   hard_w .759 -> .748/.721, h2_w .681 -> .664/.629, h2_b .587 -> .602/.607). No clear gain, extra compute. No.
+- 12:05 HOLDOUT open26 (Wikimania 2026 opening party, 42 photos, daylight, clear faces): 11 people / 30
+  sightings; both engines perfect (0/0/0 clean and night-out). Easy daylight photos were never the problem;
+  the gains are on dark, coloured-light and crowded nights.
