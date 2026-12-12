@@ -189,3 +189,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   too small to separate versions (all ~equal). close12 download failed (rate limit, 14 photos only).
 - 08:40 Outfit bar retuned with AIN + profiles (outfit-only test over 4 sets, ~1600 hidden): bodyT .78 -> .76:
   right 662 -> 696, wrong 11 -> 15; strangers unchanged; suite 398 -> 397. Shipped (build 43).
+- 08:55 close17 (Wikimania 2017 closing party, 50 photos, mostly dance floor from behind: 58 faces, 135
+  faceless people) as a holdout: 7 trustworthy people / 19 sightings. New engine 0/0/0 clean, 0/3/0 night-out;
+  old 0/2/0 and 1/3/0. Its 135 faceless people would make a good outfit test once labelled by eye.
