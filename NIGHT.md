@@ -315,3 +315,9 @@ Also from before: no choices/settings for the user ("the less friction the bette
   photos who is < .35 both times. Test sets: More people wedding 236 -> 34, bday_hi 340 -> 50, bday/party
   238 -> 43; friend fragments there 33 -> 4 (bday_hi), 22 -> 3; main list friends lost: 1 per set at most.
   Real app scans: party More people 2, wedding 27, bday 31. flow.py passes. Shipped (build 48).
+- 15:00 Photo picking is slow on iPhone (Safari "prepares" the photos; 100 photos failed). picktest.html on the
+  user's iPhone (iOS 18.7, 50 photos, 153 MB, 24 MP): accept="image/*" 34.7 s tap->ready (23.6 s after closing
+  the picker), "image/heic,..." 19.0 s, "image/*,.heic,.heif" 18.4 s, no accept 47.1 s (lets videos in). Every
+  variant delivered JPEG/PNG. Switched the app to "image/*,.heic,.heif" (build 49). Reduced-size decode
+  (createImageBitmap resizeWidth 1280) inconclusive on desktop Chrome: added test E to picktest.html to
+  measure it on the iPhone before changing the worker.

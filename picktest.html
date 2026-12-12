@@ -65,6 +65,30 @@ for (const v of variants) {
   document.body.appendChild(input);
   document.getElementById('buttons').appendChild(b);
 }
+// Decode test: how long does this phone take to read a photo at full size vs straight at 1280 px?
+{
+  const input = document.createElement('input');
+  input.type = 'file'; input.multiple = true; input.accept = 'image/*,.heic,.heif';
+  const b = document.createElement('button');
+  b.innerHTML = 'E. Decode test<small>pick about 20 photos; measures reading them at full size vs at 1280 px</small>';
+  b.onclick = () => { input.value = ''; input.click(); };
+  input.onchange = async () => {
+    const files = [...input.files].filter((f) => f.type.startsWith('image/')).slice(0, 20);
+    lines.push(`E: decoding ${files.length} photos...`); show();
+    let full = 0, small = 0, nf = 0, ns = 0, fails = 0, dims = '';
+    for (const f of files) {
+      let t = performance.now();
+      try { const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); if (!dims) dims = bmp.width + 'x' + bmp.height; bmp.close(); full += performance.now() - t; nf++; } catch (_) { fails++; }
+      t = performance.now();
+      try { const bmp = await createImageBitmap(f, { imageOrientation: 'from-image', resizeWidth: 1280, resizeQuality: 'high' }); bmp.close(); small += performance.now() - t; ns++; } catch (_) { fails++; }
+    }
+    lines[lines.length - 1] = `E: ${files.length} photos (${dims}): full-size decode ${Math.round(full / Math.max(1, nf))} ms each, ` +
+      `1280 px decode ${Math.round(small / Math.max(1, ns))} ms each, failures ${fails}`;
+    show();
+  };
+  document.body.appendChild(input);
+  document.getElementById('buttons').appendChild(b);
+}
 document.getElementById('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(out.textContent); document.getElementById('copy').textContent = 'Copied'; }
   catch (_) { document.getElementById('copy').textContent = 'Select the text below and copy it'; }
