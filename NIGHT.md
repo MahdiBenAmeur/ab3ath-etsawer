@@ -1,7 +1,7 @@
 # Night 2 work log: people matching accuracy (ab3ath)
 
 ## Morning summary (for the user)
-Everything below is live on the site (build 45). Nothing to choose or set up: the phone picks for itself.
+Everything below is live on the site (build 46). Nothing to choose or set up: the phone picks for itself.
 
 **Before → after**, same test photos (night photos, a wedding under coloured lights, a birthday full of
 look-alike older men with glasses, photo walks; plus copies made dark, blurry and small):
@@ -15,14 +15,14 @@ look-alike older men with glasses, photo walks; plus copies made dark, blurry an
 - Saved names: people saved at one party were recognised at another event they attended (4 of 4), and
   nobody at unrelated events was ever taken for a saved person (0 in 10 tests).
 
-**All 8 photo sets never used for tuning, together** (parties, birthdays, a conference; 344 sightings of
-people seen 2+ times):
+**All 12 photo sets never used for tuning, together** (parties, birthdays, conferences, masks + caps;
+622 sightings of people seen 2+ times):
 | | shown twice | photos missed | wrong person |
 |---|---|---|---|
-| yesterday, normal photos | 11 | 37 | 38 |
-| today, normal photos | 0 | 21 | 2 |
-| yesterday, dark/blurry copy | 17 | 70 | 47 |
-| today, dark/blurry copy | 1 | 56 | 2 |
+| yesterday, normal photos | 14 | 49 | 65 |
+| today, normal photos | 0 | 27 | 2 |
+| yesterday, dark/blurry copy | 41 | 119 | 91 |
+| today, dark/blurry copy | 1 | 95 | 5 |
 
 **What changed**
 1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
