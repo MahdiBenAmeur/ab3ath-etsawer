@@ -263,3 +263,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
   validation of the earlier idea: close23 wrong 5 -> 3, right 29 -> 29; wp25 unchanged; tuning suite
   unchanged (397), outfit-only tuning sets right -2 of 696. Worker now measures each body crop's cast
   (free: pixels already read). flow.py + e2e (CPU wedding) pass. Shipped (build 45).
+- 13:35 wp20 (Wikipedia 20th birthday, 41 photos): most people wear masks AND identical white caps (uniform-
+  like: outfit and face both ambiguous). Judge can't separate the masked people (its cluster mixes several), so
+  only 3 unmasked people labelled, masked ones marked '?' (must never join them). New: 0/0/0 clean, 0/1/0
+  night-out, no masked person merged into anyone; old: 0/0/0 and 1/2/1 (one masked person merged in).
