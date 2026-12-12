@@ -19,7 +19,7 @@ otherwise the CPU (WebAssembly).
 | Face fingerprint (512 numbers), phones scanning on the GPU | ArcFace ResNet-50, InsightFace `w600k_r50` (buffalo_l), weights shipped as int8 per channel, rebuilt to fp32 on the phone | 44 MB | InsightFace: non-commercial use only |
 | Face fingerprint (512 numbers), phones scanning on the CPU | ArcFace MobileFaceNet, InsightFace `w600k_mbf` (buffalo_s), same packing | 3.5 MB | InsightFace: non-commercial use only |
 | Find people | YOLOX-nano (Megvii) | 3.5 MB | Apache-2.0 |
-| Body and outfit fingerprint (512 numbers) | OSNet x0.25, MSMT17 weights (torchreid) | 0.9 MB | MIT |
+| Body and outfit fingerprint (512 numbers) | OSNet-AIN x1.0, MSMT17 weights (torchreid, ONNX export by mprib), int8 per channel | 2.3 MB | MIT |
 
 Each face is linked to the body it sits on. Grouping (`engine/group.js`):
 

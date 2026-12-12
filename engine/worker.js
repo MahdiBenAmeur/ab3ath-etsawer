@@ -45,7 +45,7 @@ function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52387, 'r50.q8': 43765708, 'mbf.onnx': 35904, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52387, 'r50.q8': 43765708, 'mbf.onnx': 35904, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332 };
 
 /* Face fingerprint model, picked by the phone, never by the user:
  *   r50  ArcFace ResNet-50 (InsightFace w600k_r50): the accurate one, needs the GPU (~50 ms a face)
@@ -113,7 +113,8 @@ async function init(base, opts) {
     face: `models/${FACE_MODEL}.onnx`,     // graph only; its weights come from the .q8 pack
     faceW: `models/${FACE_MODEL}.q8`,      // int8 per-channel weights, a quarter of the size
     yolox: 'models/yolox_nano.onnx',
-    osnet: 'models/osnet_x0_25.onnx',
+    osnet: 'models/osnet_ain.onnx',   // OSNet-AIN x1.0 (MSMT17, MIT): outfit fingerprints; graph only
+    osnetW: 'models/osnet_ain.q8',    // its weights, int8 per channel (2.3 MB instead of 8.6)
   };
   const progress = {};
   for (const [k, f] of Object.entries(files)) progress[k] = [0, MODEL_BYTES[f.split('/').pop()] || 1];
@@ -133,6 +134,7 @@ async function init(base, opts) {
     const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
     if (k === 'face') { so.externalData = [{ path: FACE_MODEL + '.weights', data: unpackWeights(buffers.faceW) }]; delete buffers.faceW; }
+    if (k === 'osnet') { so.externalData = [{ path: 'osnet_ain.weights', data: unpackWeights(buffers.osnetW) }]; delete buffers.osnetW; }
     sessions[k] = await ort.InferenceSession.create(buffers[k], so);
     delete buffers[k];
   }
@@ -146,7 +148,7 @@ async function init(base, opts) {
   await step('yolox', () => sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) }));
   // the face and body models are also warmed at the batch sizes a photo usually has
   for (const n of [1, 2, 3]) await step('face' + n, () => sessions.face.run({ 'input.1': new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) }));
-  for (const n of [1, 2, 3]) await step('osnet' + n, () => sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) }));
+  for (const n of [1, 2, 3]) await step('osnet' + n, () => sessions.osnet.run({ crops: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) }));
   const tWarm = now() - t1;
   prof.warm = warm;
   postMessage({
@@ -349,7 +351,9 @@ async function bodyFingerprints(work, people) {
     }
   });
   const p0 = now();
-  const out = await sessions.osnet.run({ input: new ort.Tensor('float32', input, [n, 3, 256, 128]) });
+  // OSNet-AIN x1.0 replaced OSNet x0.25 (12 Dec): one-evening test sets with faces hidden, the outfit
+  // finds the right person 159 vs 130 times (of 454) at the same 7 wrong; night-out copies 106 vs 77.
+  const out = await sessions.osnet.run({ crops: new ort.Tensor('float32', input, [n, 3, 256, 128]) });
   tick('osnetRun', p0);
   const e = out[Object.keys(out)[0]].data;
   const res = [];

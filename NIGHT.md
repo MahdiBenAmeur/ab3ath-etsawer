@@ -104,3 +104,12 @@ Also from before: no choices/settings for the user ("the less friction the bette
   Clean misses were mostly weak faces kept apart (12/17, 20/25). Weak faces now join a person already in 2+
   photos when best (mean of 2) >= .35 and beats runner-up by .12: r50 cost 537 -> 519 (clean dup 0,
   missed 42 -> 26, wrong same); mbf 655 -> 600. Shipped.
+- 04:40 Outfit test at scale (hideeval.mjs): hide the face of every 4th labelled sighting with a body (4 rounds),
+  see where the outfit puts it. Real wrong outfit matches are rare (~1%); many "wrong" were the duplicate-box
+  fold catching a crowd neighbour's face (harmless for sends, counted separately). Tightening the fold (face's
+  own body IoU): no suite gain, not shipped. Lowering bodyT: ~2-3 right per extra wrong, not shipped.
+- 04:55 Body models on one-evening sets (hi0: bday + close25, 454 crops): TAR@1e-2 / rank-1:
+  OSNet x0.25 .42/.75, OSNet-AIN x1.0 .52/.81, PersonViT .61/.80 (87 MB, too big). hideeval hi0 at equal
+  wrong (7): x0.25 right 130, AIN 159 (bodyT .78 m .06), PersonViT 132. data_b 232 -> 238, hard_b 77 -> 106.
+  Strangers unchanged on data_s/hard_s. AIN packed int8 2.3 MB (cos >= .998). Shipped (models/osnet_ain.*).
+  Speed: GPU party 13.0 -> 14.3 s / 49 photos (bodies 43 -> 66 ms); CPU bodies 26 -> 162 ms per photo.
