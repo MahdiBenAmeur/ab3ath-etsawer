@@ -244,3 +244,5 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 12:05 HOLDOUT open26 (Wikimania 2026 opening party, 42 photos, daylight, clear faces): 11 people / 30
   sightings; both engines perfect (0/0/0 clean and night-out). Easy daylight photos were never the problem;
   the gains are on dark, coloured-light and crowded nights.
+- 12:30 HOLDOUT wp25 (Wikipedia 25 in Brussels, 50 photos, many side-on faces): 13 people / 45 sightings.
+  Today 0/3/0 clean, 0/5/0 night-out; yesterday 3/4/3 and 3/7/6.
