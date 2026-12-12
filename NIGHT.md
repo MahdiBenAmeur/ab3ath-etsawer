@@ -1,7 +1,7 @@
 # Night 2 work log: people matching accuracy (ab3ath)
 
 ## Morning summary (for the user)
-Everything below is live on the site (build 42). Nothing to choose or set up: the phone picks for itself.
+Everything below is live on the site (build 44). Nothing to choose or set up: the phone picks for itself.
 
 **Before → after**, same test photos (night photos, a wedding under coloured lights, a birthday full of
 look-alike older men with glasses, photo walks; plus copies made dark, blurry and small):
@@ -10,6 +10,8 @@ look-alike older men with glasses, photo walks; plus copies made dark, blurry an
 - On normal photos nobody is split into two people any more on any test set.
 - A party set never used for tuning (coloured lights): wrong person 11 → 0 (normal), 17 → 2 (dark copy);
   shown twice 3 → 0 and 7 → 0.
+- Saved names: people saved at one party were recognised at another event they attended (4 of 4), and
+  nobody at unrelated events was ever taken for a saved person (0 in 10 tests).
 
 **What changed**
 1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
@@ -220,3 +222,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
   sets share real people (Wikimania 2023: party, walk2, wedding23, close23; close19 = 2019) and the engine
   recognised them across sets (eye check, cross.jpg); ~2-3 real errors. AGGLO_MAX 700 -> 1500 (1490 faces:
   2.1 s desktop, once per scan). Shipped (build 44).
+- 10:45 Saved names across nights (anchortest.mjs / anchorrecall.mjs). False recognition: save everyone seen
+  2+ times at one event, scan an unrelated one (party/bday/wedding23/close23 pairs, up to 58 saved people,
+  r50 and mbf): 0 groups wrongly recognised, 0 wrong "Is this ...?" suggestions in all 10 runs.
+  Recall: party (Wikimania 2023) saved -> close23 (its closing party): the 4 people seen at both by eye are
+  all recognised by r50 (mbf 3/4); r50 also found party:7 in 2 dark close23 faces (looks like the same man).
