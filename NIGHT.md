@@ -72,3 +72,30 @@ Also from before: no choices/settings for the user ("the less friction the bette
   Worker: models/scrfd.onnx (9 outputs merged into one [rows,15] tensor, verified exact), 640 input,
   score .5, min 20 px. yunet.onnx removed. Browser GPU: party 8 people (true count 8), 13 s / 49 photos;
   CPU e2e: 8 people, 225 ms/photo.
+- 03:00 Round 3 live (3a55107, build 31).
+- 03:05 New test data (Wikimedia Commons, single evenings, git-ignored testphotos/): close25 (Wikimania 2025
+  closing party, dark, 49), bday (79th birthday garden party, 50, many look-alike older men with glasses),
+  vol14 (24), post08 (30); + bday_hi / close25_hi at 3840 px (like phone originals). Labels: judge = r50F
+  with SCRFD alignment, app clustering at 0.36, checked by eye; dropped noisy clusters (dark/back-of-head),
+  removed faces agreeing < .30 with their cluster (data_n/labels.json, 838 labels). Clean-set r50 scores on
+  these are circular (judge = same model); the night-out copies (hard_n) are the honest test.
+- 03:10 hard_n is brutal: bday faces are ~33 px on the 1280 copy, halved by the 'small' degradation.
+  r50 hard_n bday: dup 50 / missed 91 of 326 / wrong 54. Below q 16 a face is useless and dangerous
+  (impostor p99.9 .41-.46 vs genuine median .13). qCore 17 (weak faces never link): total cost over 6 sets
+  578 -> 409 (dup 58 -> 28, wrong 84 -> 49); faceT .34 + qCore 17: 391. Outfit bonus in clustering: no gain.
+- 03:15 Idea in test: cut faces from the full-size photo (phones: 4032 px) instead of the 1280 copy
+  (worker alignFace + FULL_MAX 3072 written, not shipped yet), and REFINE: 2nd SCRFD pass on a zoomed crop
+  for sharper landmarks. Extractions running (hi0 / hiF / hiFR and hard copies).
+- 03:30 Quality-sliding bar (qPen .02 per unit below q 21 on top of faceT .32, qCore 17) in clustering:
+  6-set cost 391 -> 376 (dup 30 -> 22). Kept in group_exp.mjs for now.
+  REFINE (2nd SCRFD pass on a zoomed crop) at 1280 px: no gain (data_b vs data_r: wrong 10 -> 20;
+  hard 25 -> 26). Dropped unless full-res says otherwise.
+- 03:50 Full-res face cutting (bday_hi/close25_hi at 3840 px): clean TAR unchanged (.991), night-out worse
+  (dup 11 -> 14): cutting from full res keeps sensor noise that the 1280 shrink averages out. Not shipped
+  (worker change reverted). REFINE at full res: mixed (TAR +, wrong +). Dropped.
+- 04:00 Test suite now = data_b + hard_b (old 4 sets + bday, SCRFD) + hi0 + hhi0 (bday/close25 from 3840 px).
+  suite.sh sums dup/missed/wrong. Quality rules shipped in group.js PROFILES:
+  r50 faceT .34, qCore 17, qPen .02/unit below q 21: cost 796 -> 537, wrong 131 -> 49, dup 74 -> 35.
+  mbf faceT .34, qCore 15, qPen .02 below 19: cost 940 -> 655, wrong 101 -> 20, dup 107 -> 44.
+  Weak faces matched by outfit instead (weakByBody): worse (more wrong). Not shipped.
+  e2e CPU bday: 64 people, no errors, 23 s / 50 photos.

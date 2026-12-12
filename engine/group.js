@@ -8,19 +8,22 @@
  * Rule that never bends: one person cannot appear twice in the same photo.
  */
 
-/* Thresholds per face model (faces found and aligned by SCRFD), tuned on hand-checked test photos: 4 sets,
- * 236 faces and 91 people seen without a face, plus a copy made dim, blurry, colour-cast and small
- * ("night out"). Score = shown twice x3 + photos missed + wrong person x3.
+/* Thresholds per face model (faces found and aligned by SCRFD), tuned on hand-checked test photos:
+ * 8 Wikimedia Commons sets (two parties, a birthday, photo walks, a meetup), ~740 faces and 91 people
+ * seen without a face, plus copies made dim, blurry, colour-cast and small ("night out").
+ * Score = shown twice x3 + photos missed + wrong person x3 (wrong sends hurt most).
  *   faceT        faces this similar are the same person (clustering links at faceT - 0.04)
- *   qCore        fingerprint strength (length before normalising) below which a face is too dark or
- *                blurry to start or link groups; it may only join a group where one person clearly
- *                wins: best >= attachT and best - runner-up >= attachMargin (null = off; with SCRFD
- *                alignment it no longer helped)
+ *   qCore        fingerprint strength (length before normalising) below which a face is too dark,
+ *                blurry or small to identify anyone: it never links groups (it shows up on its own).
+ *                Below it, same-person pairs scored ~0.13 while strangers reached 0.46.
+ *   qPen, qRef   between qCore and qRef the bar rises by qPen per unit, for the blurrier face of a pair
+ *   attachT, attachMargin  optional: a weak face may join a group where one person clearly wins
  *   suggestT     "Is this Amira?" chip (mean of the 3 best matches)
- *   coreMin      lowest agreement for a face to be saved as a sample of a named person */
+ *   coreMin      lowest agreement for a face to be saved as a sample of a named person
+ * r50 on the test suite: cost 796 -> 537 (wrong 131 -> 49) vs no quality rules; mbf 940 -> 655 (wrong 101 -> 20). */
 export const PROFILES = {
-  r50: { faceT: 0.32, qCore: null, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
-  mbf: { faceT: 0.34, qCore: null, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
+  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
+  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
 };
 
 export const DEFAULTS = {
@@ -101,7 +104,12 @@ function clusterFaces(groups, faces, o) {
       let s;
       if (a.anchor && b.anchor) s = -9;
       else if (a.anchor) s = a.refs.length ? faceToAnchor(a.refs, b.members[0].face.desc) : -9;
-      else s = b.members[0].photoId === a.members[0].photoId ? -9 : dot(a.members[0].face.desc, b.members[0].face.desc);
+      else {
+        const ma = a.members[0], mb = b.members[0];
+        s = mb.photoId === ma.photoId ? -9 : dot(ma.face.desc, mb.face.desc);
+        // the blurrier of the two faces sets the bar: below qRef each unit of strength costs qPen
+        if (s > -9 && o.qPen && ma.face.q != null && mb.face.q != null) s -= o.qPen * Math.max(0, o.qRef - Math.min(ma.face.q, mb.face.q));
+      }
       sim[i * N + j] = s; sim[j * N + i] = s;
     }
   }
