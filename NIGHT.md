@@ -286,3 +286,16 @@ Also from before: no choices/settings for the user ("the less friction the bette
   15 people / 59 sightings. Today 0/0/0 clean, 0/3/0 night-out; yesterday 1/2/0, 3/4/0.
 - 16:30 HOLDOUT summit19 (Wikimedia Summit 2019 party, 38 photos): 4 tight people / 15 sightings (auto labels).
   Today 0/0/0 both; yesterday 0/0/0, 0/1/0. Too small to separate.
+
+## Day 2 (user back): outfit experiments
+- 12:00 User: faces much better, clothes still weak. Asked to test (a) background removal before the outfit
+  fingerprint and (b) idea 1, learning each night's outfits from face-identified sightings.
+  (a) bodyseg.py: u2netp (4.6 MB), MODNet (26 MB), u2net_human_seg (176 MB) cut-outs on grey, then OSNet-AIN.
+  Wedding set outfit-only right: plain 122, u2netp 74, human_seg 70, MODNet 98; MODNet with fallback to the
+  raw crop when < 30% kept (44% fell back): 112. Rank-1 .93 -> .66-.88. Masks often erase dark/crowded people,
+  and OSNet was trained on normal crops with background. Not used.
+  (b) nightlearn.py: per night, PCA + within-person whitening (WCCN) or LDA on the face-identified outfits, then
+  match hidden sightings in that space. At equal wrong (5) right: wedding 155 -> 60-93, bday/party 196 -> 156-190,
+  bday_hi/close25 123 -> 95-118, Dhaka/Hebrew/NL 42 -> 21-29; only close23 (coloured lights) better 11 -> 18.
+  50/50 blend with plain: mixed (+27 / -30 / ...), about a wash. Too few sightings per person to learn a space.
+  Not used. Outfit fingerprint quality on partial/crowded crops is the bottleneck, not the comparison.
