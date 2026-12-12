@@ -445,21 +445,27 @@ async function analyse(dec) {
 
 async function build(work, w, h, faces, people, t) {
   let t0;
-  // link each face to the smallest body whose upper part contains the face centre
-  const used = new Set();
-  const sortedFaces = [...faces].sort((a, b) => b.box[2] - a.box[2]);
-  for (const f of sortedFaces) {
+  // Pair each face with the body it sits on. In a crowd a face can fall inside several boxes, and a wrong
+  // pair gives that person someone else's outfit, so every face-body pair is scored on how well the face
+  // fits the box's head position (centred, near the top, a plausible size) and the best pairs win first.
+  // Test sets, outfit-only matching: right +13, wrong -4; suite score 446 -> 436.
+  const pairs = [];
+  faces.forEach((f, fi) => {
     const fx = f.box[0] + f.box[2] / 2, fy = f.box[1] + f.box[3] / 2;
-    let best = -1, bestArea = Infinity;
-    people.forEach((p, i) => {
-      if (used.has(i)) return;
+    people.forEach((p, bi) => {
       const [x, y, bw, bh] = p.box;
-      if (fx < x || fx > x + bw || fy < y || fy > y + bh * 0.45) return;
-      if (f.box[2] > bw * 0.9) return;
-      const area = bw * bh;
-      if (area < bestArea) { bestArea = area; best = i; }
+      if (fx < x - bw * 0.05 || fx > x + bw * 1.05 || fy < y - f.box[3] * 0.5 || fy > y + bh * 0.5 || f.box[2] > bw * 0.95) return;
+      const dx = Math.abs(fx - (x + bw / 2)) / bw;
+      const dy = Math.max(0, (fy - y) / bh - 0.12);
+      const r = f.box[2] / bw;
+      pairs.push([2.5 * dx + 2.0 * dy + 0.6 * Math.abs(Math.log(Math.max(r, 0.05) / 0.3)), fi, bi]);
     });
-    if (best >= 0) { used.add(best); f.body = best; }
+  });
+  pairs.sort((a, b) => a[0] - b[0]);
+  const used = new Set(), linked = new Set();
+  for (const [, fi, bi] of pairs) {
+    if (linked.has(fi) || used.has(bi)) continue;
+    linked.add(fi); used.add(bi); faces[fi].body = bi;
   }
 
   t0 = now();

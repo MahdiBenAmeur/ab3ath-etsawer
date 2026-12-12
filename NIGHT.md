@@ -132,3 +132,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   with different clothes (< .70 to the rest) and a weak face match (< .40 to the rest) leaves the group.
   Suite r50 481 -> 449 (wrong 53 -> 44, dup 30 -> 26, missed +7), mbf 524 -> 515 (wrong 21 -> 16).
   Multi-day sets are safe: outfits disagree within a group there, so the check stays off. Shipped (build 37).
+- 06:15 Face-body pairing (worker build + extract.py mirror): every face-body pair scored on head fit
+  (2.5*horizontal offset + 2*depth below the top 12% + 0.6*|log(face/body width / 0.3)|), best pairs first.
+  Offline relink.py test: suite 446 -> 436 (wrong 43 -> 40); outfit-only right +13, wrong -4. Shipped (build 38).
