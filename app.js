@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '55';
+const BUILD = '56';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -43,7 +43,9 @@ const S = {
   hidden: new Set(),     // instance ids of people the user hid
   excluded: new Map(),   // anchor instance id -> Set(photo ids) left out
   sent: new Map(),       // anchor instance id -> number of photos shared
-  settings: { noFace: false, batch: 0, strict: 2, ...local.get('settings', {}) },
+  // v2: photos with nobody in them (decor, food, the venue) go to everyone by default, also for phones that
+  // had the old "off" saved without ever choosing it
+  settings: (({ v, ...saved }) => ({ batch: 0, strict: 2, ...saved, noFace: v >= 2 ? saved.noFace !== false : true, v: 2 }))(local.get('settings', {})),
   scan: { job: 0, running: false, total: 0, done: 0, t0: 0, stage: {} },
   live: [],              // quick face-only grouping shown while scanning
   log: [],
@@ -575,8 +577,8 @@ function renderResults(animate) {
   $('results-title').replaceChildren(`${plural(S.photos.length, 'photo', 'photos')}.`, h('br'), h('em', {}, who));
   parkPanel();
   if (!main.length && once.length) $('others').open = true; // nothing up top, so show them straight away
-  $('results-sub').textContent = (noPeople ? `${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}. ` : '')
-    + (main.length ? 'Tap a name to see their photos or fix a mix-up.' : '');
+  $('results-sub').textContent = (noPeople ? `${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}${S.settings.noFace && main.length ? ', sent to everyone' : ''}. ` : '')
+    + (main.length ? 'Tap someone to see their photos or fix a mix-up.' : '');
   const list = $('people-list');
   // FLIP: rows that stay glide to their new place, new rows fade in, instead of jumping
   const before = animate ? null : flipCapture(list);
@@ -1130,7 +1132,7 @@ $('sa-skip').addEventListener('click', () => { SA.i++; saAdvance(); if (SA.activ
 $('sa-stop').addEventListener('click', saStop);
 
 /* ---------------- settings ---------------- */
-function saveSettings() { local.set('settings', { noFace: S.settings.noFace, batch: S.settings.batch, strict: S.settings.strict }); }
+function saveSettings() { local.set('settings', { noFace: S.settings.noFace, batch: S.settings.batch, strict: S.settings.strict, v: 2 }); }
 
 $('open-settings').addEventListener('click', () => { fillSettings(); openSheet('sheet-settings'); });
 
