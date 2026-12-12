@@ -4,7 +4,7 @@
  * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
-const SHELL_CACHE = 'ab3ath-shell-v22'; // v22: grouping cache
+const SHELL_CACHE = 'ab3ath-shell-v23'; // v23: unsure faces are weak
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
 const RUNTIME_CACHE = 'ab3ath-runtime-v1';
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];

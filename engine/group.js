@@ -17,6 +17,8 @@
  *                blurry or small to identify anyone: it never links groups (it shows up on its own).
  *                Below it, same-person pairs scored ~0.13 while strangers reached 0.46.
  *   qPen, qRef   between qCore and qRef the bar rises by qPen per unit, for the blurrier face of a pair
+ *   sMin         faces the finder scored below this are weak too (r50 suite 463 -> 398, wrong 40 -> 18;
+ *                neutral for mbf, so off there)
  *   attachT, attachMargin, attachMinPhotos  a weak face still joins a person already seen in
  *                attachMinPhotos+ photos when it matches them (mean of 2 best) by attachT and beats the
  *                runner-up by attachMargin: test suite r50 537 -> 519, normal photos missed 42 -> 26
@@ -31,7 +33,7 @@
  *   coreMin      lowest agreement for a face to be saved as a sample of a named person
  * r50 on the test suite: cost 796 -> 537 (wrong 131 -> 49) vs no quality rules; mbf 940 -> 655 (wrong 101 -> 20). */
 export const PROFILES = {
-  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, ejMin: 3, ejCons: 0.70, ejBody: 0.70, ejFace: 0.40, suggestT: 0.42, coreMin: 0.22 },
+  r50: { faceT: 0.34, sMin: 0.6, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, ejMin: 3, ejCons: 0.70, ejBody: 0.70, ejFace: 0.40, suggestT: 0.42, coreMin: 0.22 },
   mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, ofOutfit: 0.80, ofFace: 0.28, ejMin: 3, ejCons: 0.70, ejBody: 0.70, ejFace: 0.40, suggestT: 0.42, coreMin: 0.22 },
 };
 
@@ -352,8 +354,10 @@ export function groupPeople(instances, people, opt = {}) {
   const groups = people.map((p) => newGroup('p' + p.id, p.id, p.descs || []));
   const qMin = o.qCore != null ? o.qCore : -1;
   const withFace = instances.filter((i) => i.face).sort((a, b) => b.face.box[2] - a.face.box[2]);
-  const core = withFace.filter((i) => i.face.q == null || i.face.q >= qMin);
-  const weak = withFace.filter((i) => !(i.face.q == null || i.face.q >= qMin));
+  // weak: too blurry/dark (fingerprint strength) or a face the finder itself was unsure about (sMin)
+  const good = (i) => (i.face.q == null || i.face.q >= qMin) && !(o.sMin && i.face.score != null && i.face.score < o.sMin);
+  const core = withFace.filter(good);
+  const weak = withFace.filter((i) => !good(i));
   const byPhoto = new Map();
   for (const i of instances) { if (!byPhoto.has(i.photoId)) byPhoto.set(i.photoId, []); byPhoto.get(i.photoId).push(i); }
   const dupes = [];

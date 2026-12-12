@@ -175,3 +175,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 07:15 regroup() caches groupPeople (key: sightings first/last id + count, strictness, face model, saved
   people + sample counts) and works on a copy, so hide / merge / undo no longer re-run grouping.
   flow.py + remember.py pass. Shipped (build 41).
+- 07:35 r50: faces with SCRFD score < .6 count as weak too (never link groups, may still join clearly):
+  suite 463 -> 398 (dup 28 -> 20, wrong 40 -> 18, missed 259 -> 284). sMin .55 / .65 worse (476 / 432).
+  mbf: neutral (563 -> 567), left off. Strangers / outfit-only unchanged. Real app GPU wedding: 27 people,
+  48 photos in 27 s (5 faces a photo). Shipped (build 42).
