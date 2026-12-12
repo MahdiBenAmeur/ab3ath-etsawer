@@ -1,5 +1,28 @@
 # Night 2 work log: people matching accuracy (ab3ath)
 
+## Morning summary (for the user)
+Everything below is live on the site (build 41). Nothing to choose or set up: the phone picks for itself.
+
+**Before → after**, same test photos (night photos, a wedding under coloured lights, a birthday full of
+look-alike older men with glasses, photo walks; plus copies made dark, blurry and small):
+- Wedding + night party, normal photos: shown twice 2 → 0, photos missed 11 → 0, wrong person 8 → 0.
+- Same photos made dark/blurry: shown twice 9 → 3, missed 40 → 18, wrong person 12 → 0.
+- On normal photos nobody is split into two people any more on any test set.
+
+**What changed**
+1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
+2. Face finder: SCRFD instead of YuNet (finds more faces, lines turned faces up better).
+3. Dark/blurry faces: they can't identify anyone, so they never glue two people together; they join
+   someone only when it's clear.
+4. Outfits (your idea): every person gets an outfit. It re-joins halves of the same person, finds people
+   seen from behind, and kicks out someone in different clothes with a weak face match. Better outfit
+   model too (OSNet-AIN), and faces are paired with the right body in crowds.
+5. Duplicate boxes around the same person no longer show up as extra people.
+6. Fixed: naming a person had stopped saving (my bug from earlier tonight). Grouping is also faster.
+
+**Note**: the InsightFace models (face finder + both face models) are free for non-commercial use only.
+If you ever charge for ab3ath, those need replacing. First open downloads about 58 MB on GPU phones (52 MB of models + the 6 MB runtime), about 18 MB on others; cached after that.
+
 User asleep (from ~02:00, 12 Dec 2026). A cron job (00905633) wakes the agent every 10 minutes with "keep working".
 Live: https://mahdibenameur.github.io/ab3ath-etsawer/ . Push to main is approved for Pages.
 Commits: user's name only. NEVER a Co-Authored-By line or any Claude attribution (user's global rule).
