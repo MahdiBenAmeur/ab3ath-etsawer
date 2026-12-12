@@ -10,6 +10,8 @@ look-alike older men with glasses, photo walks; plus copies made dark, blurry an
 - On normal photos nobody is split into two people any more on any test set.
 - A party set never used for tuning (coloured lights): wrong person 11 → 0 (normal), 17 → 2 (dark copy);
   shown twice 3 → 0 and 7 → 0.
+- A second, different dark/blurry copy (never tuned on), all sets together: shown twice 93 → 12,
+  photos missed 215 → 127, wrong person 111 → 10.
 - Saved names: people saved at one party were recognised at another event they attended (4 of 4), and
   nobody at unrelated events was ever taken for a saved person (0 in 10 tests).
 
@@ -234,3 +236,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 11:10 Live site check (fresh tab, build 44): engine ready on WebGPU with r50, all models downloaded in 11.8 s
   (~52 MB), setup 4.0 s, warm-up 4.5 s. Service worker refused only by the embedded test browser (known since
   night 1; works on real phones).
+- 11:25 Degradation holdout: same sets with a different random night-out copy (HARD=2, never tuned on):
+  wedding23+close19 / bday+party / close23: today 1/19/1, 9/98/9, 2/10/0 vs yesterday 15/64/22, 73/140/76,
+  5/11/13. Total shown twice 93 -> 12, missed 215 -> 127, wrong person 111 -> 10.
