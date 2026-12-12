@@ -1,7 +1,7 @@
 /* ab3ath scanning engine. Runs in a Web Worker so the interface never waits on it.
  *
  * Per photo:
- *   decode (off-thread)  ->  YuNet finds faces + 5 landmarks  ->  SFace: 128-d face fingerprint
+ *   decode (off-thread)  ->  YuNet finds faces + 5 landmarks  ->  ArcFace: 512-d face fingerprint
  *                        ->  YOLOX-nano finds people          ->  OSNet: 512-d body/outfit fingerprint
  * Faces are linked to the body they sit on, so a person seen from behind in one photo can be
  * matched by outfit to the same person whose face was seen in another photo.
@@ -45,13 +45,20 @@ function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'yunet.onnx': 229598, 'sface.onnx': 30756, 'sface.q8': 9906532, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+const MODEL_BYTES = { 'yunet.onnx': 229598, 'r50.onnx': 52387, 'r50.q8': 43765708, 'mbf.onnx': 35904, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_x0_25.onnx': 897248 };
+
+/* Face fingerprint model, picked by the phone, never by the user:
+ *   r50  ArcFace ResNet-50 (InsightFace w600k_r50): the accurate one, needs the GPU (~50 ms a face)
+ *   mbf  ArcFace MobileFaceNet (InsightFace w600k_mbf): for phones scanning on the CPU (~25 ms a face)
+ * Night-out test (dim, blurry, small faces): photos missed 20 (old SFace) -> 6 (r50) / 12 (mbf).
+ * Both take a 112x112 aligned face, RGB scaled to [-1, 1]. Weights ship int8 (.q8), rebuilt here. */
+let FACE_MODEL = 'r50';
 
 /**
  * Rebuild fp32 weights from the int8 pack (scripts: pack_weights.py).
  * Layout: [u32 header length][header JSON][pad to 4][data]. Each tensor is either raw fp32,
  * or per-output-channel int8: C fp32 scales, then the int8 values (weight = q * scale[channel]).
- * Checked against the original on 29 real faces: fingerprints agree at cosine 0.9996.
+ * Checked against the originals on real faces: fingerprints agree at cosine >= 0.996 (mbf), 0.9986 (r50).
  */
 function unpackWeights(buf) {
   const dv = new DataView(buf);
@@ -100,10 +107,11 @@ async function init(base, opts) {
   if (opts.faceIn) FACE_IN = opts.faceIn;
   if (opts.readFast === false) readFast = false;
   await loadRuntime(opts.ep);
+  FACE_MODEL = opts.faceModel || (backend === 'webgpu' ? 'r50' : 'mbf');
   const files = {
     yunet: 'models/yunet.onnx',
-    sface: 'models/sface.onnx',        // graph only; its weights come from sface.q8
-    sfaceW: 'models/sface.q8',         // int8 per-channel weights, 10 MB instead of 38 MB
+    face: `models/${FACE_MODEL}.onnx`,     // graph only; its weights come from the .q8 pack
+    faceW: `models/${FACE_MODEL}.q8`,      // int8 per-channel weights, a quarter of the size
     yolox: 'models/yolox_nano.onnx',
     osnet: 'models/osnet_x0_25.onnx',
   };
@@ -121,13 +129,13 @@ async function init(base, opts) {
   const tLoad = now() - t0;
   sessions = {};
   const perModel = opts.perModel || {};
-  for (const k of ['yunet', 'sface', 'yolox', 'osnet']) {
+  for (const k of ['yunet', 'face', 'yolox', 'osnet']) {
     const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
-    if (k === 'sface') so.externalData = [{ path: 'sface.weights', data: unpackWeights(buffers.sfaceW) }];
+    if (k === 'face') { so.externalData = [{ path: FACE_MODEL + '.weights', data: unpackWeights(buffers.faceW) }]; delete buffers.faceW; }
     sessions[k] = await ort.InferenceSession.create(buffers[k], so);
+    delete buffers[k];
   }
-  delete buffers.sfaceW;
   const tCreate = now() - t0 - tLoad;
 
   // warm-up so the first real photo is not slow
@@ -137,13 +145,13 @@ async function init(base, opts) {
   await step('yunet', () => sessions.yunet.run({ input: new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) }));
   await step('yolox', () => sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) }));
   // the face and body models are also warmed at the batch sizes a photo usually has
-  for (const n of [1, 2, 3]) await step('sface' + n, () => sessions.sface.run({ data: new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) }));
+  for (const n of [1, 2, 3]) await step('face' + n, () => sessions.face.run({ 'input.1': new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) }));
   for (const n of [1, 2, 3]) await step('osnet' + n, () => sessions.osnet.run({ input: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) }));
   const tWarm = now() - t1;
   prof.warm = warm;
   postMessage({
     type: 'ready',
-    stats: { backend, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads },
+    stats: { backend, model: FACE_MODEL, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads },
   });
 }
 
@@ -237,7 +245,9 @@ function similarity(src, dst) {
 const alignCanvas = canvas(112, 112);
 const alignCtx = alignCanvas.getContext('2d', { willReadFrequently: true });
 
-/** All faces of a photo in one batch: align each to 112x112, one model run, one GPU read. */
+/** All faces of a photo in one batch: align each to 112x112, one model run, one GPU read.
+ *  Returns { desc, q }: q is the fingerprint's length before normalising. Dark, blurry or tiny faces
+ *  come out short (test photos: below 17 they rarely match anyone), so grouping trusts them less. */
 async function faceFingerprints(work, faces) {
   if (!faces.length) return [];
   const plane = 112 * 112, n = faces.length;
@@ -248,14 +258,25 @@ async function faceFingerprints(work, faces) {
     alignCtx.fillStyle = '#000'; alignCtx.fillRect(0, 0, 112, 112);
     alignCtx.setTransform(m.a, m.b, -m.b, m.a, m.tx, m.ty);
     alignCtx.drawImage(work, 0, 0);
-    input.set(toCHW(alignCtx.getImageData(0, 0, 112, 112).data, 112, false), k * 3 * plane);
+    const px = alignCtx.getImageData(0, 0, 112, 112).data, off = k * 3 * plane;
+    for (let i = 0, p = 0; i < plane; i++, p += 4) {
+      input[off + i] = (px[p] - 127.5) / 127.5;
+      input[off + plane + i] = (px[p + 1] - 127.5) / 127.5;
+      input[off + 2 * plane + i] = (px[p + 2] - 127.5) / 127.5;
+    }
   });
   const p0 = now();
-  const out = await sessions.sface.run({ data: new ort.Tensor('float32', input, [n, 3, 112, 112]) });
-  tick('sfaceRun', p0);
+  const out = await sessions.face.run({ 'input.1': new ort.Tensor('float32', input, [n, 3, 112, 112]) });
+  tick('faceRun', p0);
   const e = out[Object.keys(out)[0]].data;
+  const d = e.length / n;
   const res = [];
-  for (let k = 0; k < n; k++) res.push(normalize(e.subarray(k * 128, (k + 1) * 128)));
+  for (let k = 0; k < n; k++) {
+    const v = e.subarray(k * d, (k + 1) * d);
+    let s = 0;
+    for (let i = 0; i < d; i++) s += v[i] * v[i];
+    res.push({ desc: normalize(v), q: Math.sqrt(s) });
+  }
   return res;
 }
 
@@ -393,7 +414,7 @@ async function analyse(dec) {
   t.faceDetect = now() - t0;
   t0 = now();
   const descs = await faceFingerprints(work, faces);
-  faces.forEach((f, i) => { f.desc = descs[i]; });
+  faces.forEach((f, i) => { f.desc = descs[i].desc; f.q = descs[i].q; });
   t.faceEmbed = now() - t0;
   t0 = now();
   const people = await detectPeople(work, w, h);
@@ -405,7 +426,7 @@ async function analyse(dec) {
   // keep copies: the originals are handed (transferred) to the page and become unusable here
   prevShot = {
     sig, w, h,
-    faces: faces.map((f) => ({ score: f.score, box: f.box, pts: f.pts, desc: Float32Array.from(f.desc) })),
+    faces: faces.map((f) => ({ score: f.score, box: f.box, pts: f.pts, q: f.q, desc: Float32Array.from(f.desc) })),
     people: people.map((p) => ({ score: p.score, box: p.box, emb: Float32Array.from(p.emb) })),
   };
   return build(work, w, h, faces, people, t);
@@ -435,7 +456,7 @@ async function build(work, w, h, faces, people, t) {
   for (const f of faces) {
     const p = f.body != null ? people[f.body] : null;
     instances.push({
-      face: { desc: f.desc, box: f.box, score: f.score },
+      face: { desc: f.desc, box: f.box, score: f.score, q: f.q },
       body: p ? { emb: p.emb, box: p.box } : null,
       avatar: await squareCrop(work, w, h, f.box[0] + f.box[2] / 2, f.box[1] + f.box[3] / 2, f.box[2] * 1.7),
     });
@@ -484,10 +505,27 @@ async function scan(jobId, files, opts = {}) {
   postMessage({ type: 'done', jobId });
 }
 
+/** Fingerprint of the main face in a saved avatar: lets saved names re-learn a new face model. */
+async function embedAvatar(id, blob) {
+  try {
+    const dec = await decode(blob);
+    const faces = (await detectFaces(dec.work, dec.w, dec.h)).sort((a, b) => b.box[2] - a.box[2]).slice(0, 1);
+    const fp = await faceFingerprints(dec.work, faces);
+    postMessage({ type: 'avatar', id, model: FACE_MODEL, desc: fp.length ? fp[0].desc : null, q: fp.length ? fp[0].q : 0 });
+  } catch (err) {
+    postMessage({ type: 'avatar', id, model: FACE_MODEL, desc: null, error: String(err && err.message || err) });
+  }
+}
+
+// One model run at a time (onnxruntime's WebGPU backend breaks on concurrent runs), so jobs queue up.
+let queue = Promise.resolve();
+const enqueue = (fn) => { queue = queue.then(fn, fn); };
+
 self.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'prof') { postMessage({ type: 'prof', prof }); return; }
-  if (m.type === 'init') init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) }));
-  else if (m.type === 'scan') scan(m.jobId, m.files, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) }));
+  if (m.type === 'init') enqueue(() => init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) })));
+  else if (m.type === 'scan') enqueue(() => scan(m.jobId, m.files, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) })));
+  else if (m.type === 'avatar') enqueue(() => embedAvatar(m.id, m.blob));
   else if (m.type === 'cancel') cancelled = true;
 };

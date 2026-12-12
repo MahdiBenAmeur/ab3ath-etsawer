@@ -1,17 +1,31 @@
 /* Grouping: decides which detected people are the same person.
  *
  * Evidence, strongest first:
- *   1. Face fingerprint (SFace, cosine). Works across days, so it is what we remember.
+ *   1. Face fingerprint (ArcFace ResNet-50 on phones with a usable GPU, MobileFaceNet otherwise; cosine).
+ *      Works across days, so it is what we remember.
  *   2. Body/outfit fingerprint (OSNet, cosine). Only valid within one outing (people change clothes),
  *      so it is never saved, but it is what catches people seen from behind or from the side.
  * Rule that never bends: one person cannot appear twice in the same photo.
  */
 
+/* Thresholds per face model, tuned on 216 hand-checked faces (4 photo sets) and a copy of the same
+ * photos made dim, blurry, colour-cast and small ("night out"). Score = shown twice x3 + photos missed
+ * + wrong person x3. Today's SFace engine scored 61; r50 scores 17, mbf 33.
+ *   faceT        faces this similar are the same person (clustering links at faceT - 0.04)
+ *   qCore        fingerprint strength (length before normalising) below which a face is too dark or
+ *                blurry to start or link groups; it may only join a group where one person clearly
+ *                wins: best >= attachT and best - runner-up >= attachMargin
+ *   suggestT     "Is this Amira?" chip (mean of the 3 best matches)
+ *   coreMin      lowest agreement for a face to be saved as a sample of a named person */
+export const PROFILES = {
+  r50: { faceT: 0.28, qCore: null, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
+  mbf: { faceT: 0.26, qCore: 17, attachT: 0.24, attachMargin: 0.12, suggestT: 0.42, coreMin: 0.22 },
+};
+
 export const DEFAULTS = {
-  faceT: 0.40,      // faces this similar are the same person
-  faceWeak: 0.30,   // borderline faces need the outfit to agree too
+  ...PROFILES.r50,
+  faceWeak: 0.20,   // greedy path only (huge batches): borderline faces need the outfit to agree too
   bodyStrong: 0.82, // outfit agreement needed to rescue a borderline face (greedy path)
-  // second pass merges split groups when their 3 best face matches average faceT - 0.02
   bodyT: 0.78,      // body-only match threshold
   margin: 0.06,     // body-only match must beat the runner-up by this much
   // Party set, body crops of people whose face is known: same person scores median 0.90
@@ -181,20 +195,37 @@ function mergeSplits(groups, o) {
   }
 }
 
+/** best and runner-up group for one face: mean of its 2 best matches in each group (no shared photo) */
+function rankGroups(groups, inst) {
+  let best = null, bs = -9, second = -9;
+  for (const g of groups) {
+    if (!g.members.length || g.photos.has(inst.photoId)) continue;
+    const refs = g.faceRefs.length ? g.faceRefs.concat(g.faces) : g.faces;
+    if (!refs.length) continue;
+    let a = -9, b = -9;
+    for (const r of refs) { const s = dot(r, inst.face.desc); if (s > a) { b = a; a = s; } else if (s > b) b = s; }
+    const s = b > -9 ? (a + b) / 2 : a;
+    if (s > bs) { second = bs; bs = s; best = g; } else if (s > second) second = s;
+  }
+  return { best, bs, second };
+}
+
 /**
- * @param instances [{ id, photoId, face: {desc, box} | null, body: {emb, box} | null }]
+ * @param instances [{ id, photoId, face: {desc, box, q} | null, body: {emb, box} | null }]
  * @param people    saved people [{ id, name, descs: Float32Array[] }]
  */
 export function groupPeople(instances, people, opt = {}) {
   const o = { ...DEFAULTS, ...opt };
   const groups = people.map((p) => newGroup('p' + p.id, p.id, p.descs || []));
-
+  const qMin = o.qCore != null ? o.qCore : -1;
   const withFace = instances.filter((i) => i.face).sort((a, b) => b.face.box[2] - a.face.box[2]);
+  const core = withFace.filter((i) => i.face.q == null || i.face.q >= qMin);
+  const weak = withFace.filter((i) => !(i.face.q == null || i.face.q >= qMin));
   const bodyOnly = instances.filter((i) => !i.face && i.body).sort((a, b) => b.body.box[3] - a.body.box[3]);
 
-  if (withFace.length <= AGGLO_MAX) {
-    clusterFaces(groups, withFace, o);
-  } else for (const inst of withFace) {
+  if (core.length <= AGGLO_MAX) {
+    clusterFaces(groups, core, o);
+  } else for (const inst of core) { // huge batch: greedy, one face at a time (speed)
     let best = null, bestS = -1;
     for (const g of groups) {
       if (g.photos.has(inst.photoId)) continue;
@@ -208,8 +239,14 @@ export function groupPeople(instances, people, opt = {}) {
     if (ok) join(best, inst);
     else { const g = newGroup('f' + inst.id, null); join(g, inst); groups.push(g); }
   }
-
   mergeSplits(groups, o);
+
+  // too dark or blurry to trust: joins a group only where one person clearly wins, else stands alone
+  for (const inst of weak) {
+    const { best, bs, second } = o.attachT != null ? rankGroups(groups, inst) : {};
+    if (best && bs >= o.attachT && bs - second >= o.attachMargin) join(best, inst);
+    else { const g = newGroup('f' + inst.id, null); join(g, inst); groups.push(g); }
+  }
 
   for (const inst of bodyOnly) {
     let best = null, bestS = -1, second = -1;
@@ -221,6 +258,5 @@ export function groupPeople(instances, people, opt = {}) {
     if (best && bestS >= o.bodyT && bestS - second >= o.margin) join(best, inst);
     else { const g = newGroup('b' + inst.id, null); join(g, inst); groups.push(g); }
   }
-
   return groups.filter((g) => g.members.length);
 }

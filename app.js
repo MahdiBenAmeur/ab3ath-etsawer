@@ -1,11 +1,11 @@
-import { groupPeople, DEFAULTS } from './engine/group.js';
+import { groupPeople, PROFILES } from './engine/group.js';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '28';
+const BUILD = '29';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -14,13 +14,20 @@ const local = {
   set(k, v) { try { localStorage.setItem('ab3ath:' + k, JSON.stringify(v)); } catch (_) { /* private mode */ } },
 };
 
+// Strictness moves the face bar of whichever face model this phone uses (engine/group.js PROFILES).
 const STRICT = [
-  { label: 'Groups a lot', faceT: 0.32, faceWeak: 0.24, bodyT: 0.70, margin: 0.03 },
-  { label: 'Groups more', faceT: 0.36, faceWeak: 0.27, bodyT: 0.74, margin: 0.04 },
-  { label: 'Balanced', ...DEFAULTS },
-  { label: 'Careful', faceT: 0.45, faceWeak: 0.34, bodyT: 0.82, margin: 0.07 },
-  { label: 'Very careful', faceT: 0.50, faceWeak: 0.38, bodyT: 0.86, margin: 0.09 },
+  { label: 'Groups a lot', dT: -0.06, bodyT: 0.70, margin: 0.03 },
+  { label: 'Groups more', dT: -0.03, bodyT: 0.74, margin: 0.04 },
+  { label: 'Balanced', dT: 0 },
+  { label: 'Careful', dT: 0.04, bodyT: 0.82, margin: 0.07 },
+  { label: 'Very careful', dT: 0.08, bodyT: 0.86, margin: 0.09 },
 ];
+const prof = () => PROFILES[S.faceModel] || PROFILES.r50;
+function groupOpts() {
+  const { label, dT, ...rest } = STRICT[S.settings.strict] || STRICT[2];
+  const p = prof();
+  return { ...p, ...rest, faceT: p.faceT + dT, faceWeak: p.faceT + dT - 0.08 };
+}
 
 const S = {
   screen: 'home',
@@ -29,7 +36,8 @@ const S = {
   instances: [],         // { id, photoId, face, body, avatarUrl, size }
   groups: [],
   byInstance: new Map(), // instance id -> group
-  people: [],            // saved: { id, name, descs, avatar, url, createdAt }
+  people: [],            // saved: { id, name, faces: { r50: [...], mbf: [...] }, avatar, url, createdAt }; descs = this phone's model
+  faceModel: local.get('faceModel', null), // which face model this phone's scanner uses (set when it is ready)
   names: new Map(),      // instance id -> name for this batch (people with no clear face)
   merges: [],            // [instanceId, instanceId] the user said are one person
   hidden: new Set(),     // instance ids of people the user hid
@@ -96,10 +104,37 @@ async function loadPeople() {
   try { S.people = (await db.all()) || []; } catch (e) { S.people = []; logEvent('Could not read saved people: ' + (e && e.message)); }
   for (const p of S.people) {
     p.url = p.avatar ? URL.createObjectURL(p.avatar) : '';
-    // clean what was saved before samples were checked on save (in memory only)
-    if (p.descs && p.descs.length >= 3) p.descs = coreFaces(p.descs.map((d) => ({ face: { desc: d } }))).map((m) => m.face.desc);
+    // fingerprints only compare within one model; older saves (SFace, 128 numbers) are left out
+    p.descs = (p.faces && p.faces[S.faceModel]) || [];
+    if (p.descs.length >= 3) p.descs = coreFaces(p.descs.map((d) => ({ face: { desc: d } }))).map((m) => m.face.desc);
   }
   try { indexedDB.deleteDatabase('ab3ath'); } catch (_) { /* old test build data */ }
+}
+
+/* Saved names hold fingerprints of one face model. When this phone's model has none yet (first
+ * update from the old engine, or the phone moved from GPU to CPU scanning), the scanner reads the
+ * face in the saved avatar, so the name keeps working with no action from the user. Each new
+ * naming then adds real samples from the photos. */
+const relearning = new Set();
+function relearnPeople() {
+  if (S.engine.state !== 'ready') return;
+  for (const p of S.people) {
+    if (p.descs.length || !p.avatar || relearning.has(p.id)) continue;
+    relearning.add(p.id);
+    S.engine.worker.postMessage({ type: 'avatar', id: p.id, blob: p.avatar });
+  }
+}
+async function onAvatarFace(m) {
+  relearning.delete(m.id);
+  const p = S.people.find((x) => x.id === m.id);
+  if (!p || !m.desc || m.model !== S.faceModel) { if (m.error || (p && !m.desc)) logEvent(`Could not re-learn ${p ? p.name : 'a saved person'}'s face`); return; }
+  const { url, descs, ...rec } = p;
+  rec.faces = { ...(p.faces || {}), [m.model]: [Float32Array.from(m.desc)] };
+  delete rec.descs;
+  try { await db.put(rec); } catch (_) { /* keep it in memory for now */ }
+  p.faces = rec.faces; p.descs = rec.faces[m.model];
+  logEvent(`Re-learned ${p.name}'s face (${m.model})`);
+  if (S.instances.length) { regroup(); if (S.screen === 'results') renderResults(false); }
 }
 
 /* ---------------- engine ---------------- */
@@ -148,12 +183,16 @@ function onEngine(m) {
   } else if (m.type === 'ready') {
     S.engine.state = 'ready';
     S.engine.stats = m.stats;
-    logEvent(`Engine ready on ${m.stats.backend}: download ${m.stats.downloadMs} ms, setup ${m.stats.createMs} ms, warm-up ${m.stats.warmupMs} ms`);
+    logEvent(`Engine ready on ${m.stats.backend} (${m.stats.model}): download ${m.stats.downloadMs} ms, setup ${m.stats.createMs} ms, warm-up ${m.stats.warmupMs} ms`);
+    if (m.stats.model !== S.faceModel) { S.faceModel = m.stats.model; local.set('faceModel', S.faceModel); loadPeople().then(relearnPeople); }
+    else relearnPeople();
     S.engine._res();
     renderEngine();
   } else if (m.type === 'error') {
     if (m.where === 'init') failEngine(m.message);
     else { logEvent('Scan error: ' + m.message); if (S.scan.running) scanBroke(); }
+  } else if (m.type === 'avatar') {
+    onAvatarFace(m);
   } else if (m.type === 'photo') {
     if (m.jobId === S.scan.job) onPhoto(m);
   } else if (m.type === 'done') {
@@ -257,7 +296,10 @@ async function scanFiles(files) {
 function gpuFallback() {
   logEvent('GPU scanning failed on this phone; switching to the CPU');
   local.set('forceWasm', true);
-  const startIndex = S.scan.startIndex;
+  // the CPU uses a different face model, whose fingerprints cannot be compared with the GPU's:
+  // anything scanned earlier is scanned again, so every face speaks the same language
+  const startIndex = S.instances.length ? 0 : S.scan.startIndex;
+  if (startIndex === 0) { S.instances = []; S.live = []; $('live-people').replaceChildren(); }
   const batch = S.photos.slice(startIndex);
   try { S.engine.worker.terminate(); } catch (_) { /* already gone */ }
   startEngine();
@@ -342,13 +384,13 @@ function addLive(inst) {
   }
   for (const p of S.people) for (const d of p.descs || []) {
     const s = dot(d, inst.face.desc);
-    if (s > bs && s >= DEFAULTS.faceT) {
+    if (s > bs && s >= prof().faceT + 0.04) {
       let g = S.live.find((x) => x.person === p.id);
       if (!g) { g = { descs: [], photos: new Set(), person: p.id, url: p.url || inst.avatarUrl, el: null }; S.live.push(g); }
       bs = s; best = g;
     }
   }
-  if (best && bs >= DEFAULTS.faceT) {
+  if (best && bs >= prof().faceT + 0.04) {
     best.descs.push(inst.face.desc); best.photos.add(inst.photoId);
   } else {
     best = { descs: [inst.face.desc], photos: new Set([inst.photoId]), url: inst.avatarUrl, el: null };
@@ -423,8 +465,7 @@ $('stop-scan').addEventListener('click', () => {
 
 /* ---------------- grouping ---------------- */
 function regroup() {
-  const opt = STRICT[S.settings.strict] || STRICT[2];
-  let groups = groupPeople(S.instances, S.people, opt);
+  let groups = groupPeople(S.instances, S.people, groupOpts());
   const owner = new Map();
   groups.forEach((g) => g.members.forEach((m) => owner.set(m.id, g)));
   for (const [a, b] of S.merges) {
@@ -785,7 +826,7 @@ function suggestPeople(g) {
     sims.sort((a, b) => b - a);
     const top = sims.slice(0, 3);
     return { p, s: top.length ? top.reduce((x, y) => x + y, 0) / top.length : -1 };
-  }).filter((x) => x.s >= 0.5).sort((a, b) => b.s - a.s); // party set: strangers top out at 0.43, the real person 0.97
+  }).filter((x) => x.s >= prof().suggestT).sort((a, b) => b.s - a.s); // test sets: strangers stay under ~0.39
   return scored.slice(0, 2).map((x) => x.p);
 }
 
@@ -845,7 +886,7 @@ function coreFaces(members) {
   });
   const sorted = [...score].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)];
-  const bar = Math.max(0.3, median - 0.12);
+  const bar = Math.max(prof().coreMin, median - 0.15);
   const kept = members.filter((_, i) => score[i] >= bar);
   return kept.length ? kept : members;
 }
@@ -869,9 +910,10 @@ async function commitName() {
         const descs = faces.slice(0, 30).map((m) => Float32Array.from(m.face.desc));
         const avatar = await (await fetch(faces[0].avatarUrl)).blob();
         const now = Date.now();
+        const faces = { ...((p && p.faces) || {}), [S.faceModel]: [...descs, ...((p && p.descs) || [])].slice(0, 40) };
         const rec = p
-          ? { id: p.id, name, descs: [...descs, ...(p.descs || [])].slice(0, 40), avatar, createdAt: p.createdAt, updatedAt: now }
-          : { name, descs, avatar, createdAt: now, updatedAt: now };
+          ? { id: p.id, name, faces, avatar, createdAt: p.createdAt, updatedAt: now }
+          : { name, faces, avatar, createdAt: now, updatedAt: now };
         await db.put(rec);
         await loadPeople();
         try { if (navigator.storage && navigator.storage.persist) S.persisted = await navigator.storage.persist(); } catch (_) { /* ignore */ }
@@ -1065,7 +1107,7 @@ function reportText() {
   return [
     `Device: ${navigator.userAgent}`,
     `Home Screen app: ${navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? 'yes' : 'no'}`,
-    `Engine: ${e.backend || S.engine.state}${e.threads ? `, ${e.threads} thread(s)` : ''}`,
+    `Engine: ${e.backend || S.engine.state}${e.model ? `, face model ${e.model}` : ''}${e.threads ? `, ${e.threads} thread(s)` : ''}`,
     `Model download ${e.downloadMs ?? '-'} ms, setup ${e.createMs ?? '-'} ms, warm-up ${e.warmupMs ?? '-'} ms`,
     `Photos scanned: ${scanned}${S.scan.lastN ? `, last batch ${S.scan.lastN} in ${(S.scan.lastMs / 1000).toFixed(1)} s` : ''}`,
     `Per photo: decode ${per('decode')}, faces ${per('faceDetect')} + ${per('faceEmbed')}, people ${per('personDetect')} + ${per('bodyEmbed')}`,
