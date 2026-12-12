@@ -210,6 +210,32 @@ function rankGroups(groups, inst) {
   return { best, bs, second };
 }
 
+/** The person detector sometimes draws a second box around someone whose face was already found
+ *  in the same photo (a person holding a frame, a hug, two overlapping boxes). That box is not a new
+ *  person: it belongs to whoever owns the face in its head area, or the body box it mostly repeats.
+ *  Test photos: 9 of 20 "faceless" sightings of known people were such duplicates. */
+function boxIou(a, b) {
+  const iw = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
+  const ih = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const i = iw * ih;
+  return i / (a[2] * a[3] + b[2] * b[3] - i);
+}
+function duplicateOf(inst, samePhoto) {
+  const [x, y, w, h] = inst.body.box;
+  for (const o of samePhoto) {
+    if (o === inst || !o.face) continue;
+    const f = o.face.box, fx = f[0] + f[2] / 2, fy = f[1] + f[3] / 2;
+    if (fx > x + w * 0.15 && fx < x + w * 0.85 && fy > y - f[3] * 0.3 && fy < y + h * 0.35 && f[2] > w * 0.12) return o;
+  }
+  let best = null, bs = 0.5;
+  for (const o of samePhoto) {
+    if (o === inst || !o.body) continue;
+    const s = boxIou(o.body.box, inst.body.box);
+    if (s >= bs) { bs = s; best = o; }
+  }
+  return best;
+}
+
 /**
  * @param instances [{ id, photoId, face: {desc, box, q} | null, body: {emb, box} | null }]
  * @param people    saved people [{ id, name, descs: Float32Array[] }]
@@ -221,7 +247,16 @@ export function groupPeople(instances, people, opt = {}) {
   const withFace = instances.filter((i) => i.face).sort((a, b) => b.face.box[2] - a.face.box[2]);
   const core = withFace.filter((i) => i.face.q == null || i.face.q >= qMin);
   const weak = withFace.filter((i) => !(i.face.q == null || i.face.q >= qMin));
-  const bodyOnly = instances.filter((i) => !i.face && i.body).sort((a, b) => b.body.box[3] - a.body.box[3]);
+  const byPhoto = new Map();
+  for (const i of instances) { if (!byPhoto.has(i.photoId)) byPhoto.set(i.photoId, []); byPhoto.get(i.photoId).push(i); }
+  const dupes = [];
+  const bodyOnly = [];
+  for (const i of instances) {
+    if (i.face || !i.body) continue;
+    const owner = duplicateOf(i, byPhoto.get(i.photoId));
+    if (owner) dupes.push([i, owner]); else bodyOnly.push(i);
+  }
+  bodyOnly.sort((a, b) => b.body.box[3] - a.body.box[3]);
 
   if (core.length <= AGGLO_MAX) {
     clusterFaces(groups, core, o);
@@ -257,6 +292,11 @@ export function groupPeople(instances, people, opt = {}) {
     }
     if (best && bestS >= o.bodyT && bestS - second >= o.margin) join(best, inst);
     else { const g = newGroup('b' + inst.id, null); join(g, inst); groups.push(g); }
+  }
+  // duplicates ride along with their owner (same photo, so nobody gets a photo they would not get anyway)
+  for (const [i, owner] of dupes) {
+    const g = groups.find((x) => x.members.includes(owner));
+    if (g) { g.members.push(i); if (i.body) g.bodies.push(i.body.emb); }
   }
   return groups.filter((g) => g.members.length);
 }

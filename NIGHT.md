@@ -51,3 +51,16 @@ Also from before: no choices/settings for the user ("the less friction the bette
   WebGPU, mbf on CPU; group.js PROFILES + weak-face attach; app.js per-model thresholds, saved names store
   faces per model and re-learn from the saved avatar. CPU e2e (party): mbf, legacy SFace person re-learned,
   9 people, no errors, 240 ms/photo.
+- 02:05 Round 1 live (0020166, build 29). GPU path checked in the real browser pane: r50, 49 photos 12.2 s, old saved
+  name re-learned from its avatar.
+- 02:20 Labelled all 91 body-only sightings (clean set) by eye: 20 known friends ('party:0' etc.), 1 faceless
+  photographer 'walk:P' (5 photos), the rest strangers '?' (must never join a friend; eval counts that as wrong)
+  or '' (unsure). Mapped to hard by box IoU. eval.mjs now reports stranger/body errors.
+- 02:30 Found: 9 of 20 "faceless" sightings were a 2nd YOLOX box around someone whose face is in the same photo.
+  group.js duplicateOf(): face in the box's head area, or IoU >= 0.5 with another body -> rides with the owner
+  (same photo, so sends never change). r50 clean missed 13 -> 7, hard 21 -> 17, wrong unchanged.
+- 02:35 Body models compared on 217 face-labelled body crops (rank-1 / TAR@1e-2): OSNet x0.25 (current) .928/.32,
+  OSNet-AIN x1.0 .923/.29, PersonViT ViT-S .928/.28, DINOv2-S .872/.24, x0.5 .908/.30, HSV hist .903/.23;
+  concatenations no better. Keep OSNet x0.25. Note: the party set spans several days (outfits change), so
+  body numbers are pessimistic; need single-evening test sets.
+- 02:40 bodyT sweep 0.70-0.78: at most +1 sighting, strangers start joining friends below 0.76. Keep 0.78.
