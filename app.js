@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '54';
+const BUILD = '55';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -567,6 +567,7 @@ const onceGroups = () => S.groups.filter(isOnce).sort((a, b) => b.photos.size - 
 
 /* ---------------- results ---------------- */
 function renderResults(animate) {
+  if (inlineAnchor != null) { rowsStale = true; return; } // someone is typing a name in a row: rebuilding would drop it
   const main = mainGroups(), once = onceGroups();
   const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
   const who = main.length ? `${plural(main.length, 'person', 'people')}.`
@@ -615,7 +616,7 @@ function personRow(g, staggerIndex) {
   const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} left` : String(n));
   if (g.faceless) meta.prepend(h('span', { class: 'badge', title: 'Matched by outfit' }, icon('shirt')));
   const main = h('button', { class: 'row-main', type: 'button',
-    onclick: (e) => openPerson(g.anchor, !g.name && !!e.target.closest('.row-name')),
+    onclick: (e) => (!g.name && e.target.closest('.row-name') ? nameInRow(g.anchor, e.currentTarget) : openPerson(g.anchor)),
     'aria-label': `${g.name || 'Unnamed person'}, ${plural(n, 'photo', 'photos')}. Open to name or fix` },
     h('img', { class: 'avatar', src: g.avatar, alt: '' }),
     h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta);
@@ -627,6 +628,37 @@ function personRow(g, staggerIndex) {
   const li = h('li', { class: 'row' + (saCurrent() === g ? ' next' : ''), 'data-anchor': g.anchor }, main, pill);
   if (staggerIndex >= 0 && staggerIndex < 12 && !reduceMotion()) { li.classList.add('entering'); li.style.animationDelay = `${60 + staggerIndex * 45}ms`; }
   return li;
+}
+
+/** "Add a name": the words turn into a text box right there in the row. Type, press Done, saved.
+ *  (The rest of the row still opens their photos.) */
+let inlineAnchor = null, rowsStale = false;
+function nameInRow(anchor, main) {
+  const g = S.byInstance.get(anchor);
+  if (!g) return;
+  if (panelOpen && currentGroup() === g) { $('ps-name').focus(); return; } // their card is open: it has a name box
+  const input = h('input', { class: 'row-input', type: 'text', placeholder: 'Type their name', autocomplete: 'off',
+    autocapitalize: 'words', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: '40', 'aria-label': 'Name' });
+  // an input can't sit inside a button: show a look-alike line in its place, with the same picture and count
+  const box = h('div', { class: 'row-main editing' }, main.querySelector('.avatar').cloneNode(true), input, main.querySelector('.meta').cloneNode(true));
+  main.hidden = true;
+  main.before(box);
+  inlineAnchor = anchor;
+  input.focus(); // inside the tap, or iPhone won't bring the keyboard up
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    inlineAnchor = null;
+    if (save && input.value.trim()) await commitName(S.byInstance.get(anchor) || g, input);
+    if (box.isConnected) { box.remove(); main.hidden = false; } // nothing saved: put the line back as it was
+    if (rowsStale) { rowsStale = false; refreshRows(); }
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); input.value = ''; input.blur(); }
+  });
+  input.addEventListener('blur', () => finish(true));
 }
 
 /* ---------------- sharing ---------------- */
@@ -756,9 +788,9 @@ let personAnchor = null, panelOpen = false;
 function currentGroup() { return personAnchor != null ? S.byInstance.get(personAnchor) : null; }
 
 /** Tap a name: their photos open right under it. Tap again (or another name) to close. */
-function openPerson(anchor, typeName) {
+function openPerson(anchor) {
   const cur = currentGroup();
-  if (panelOpen && cur && cur === S.byInstance.get(anchor)) { if (!typeName) closePerson(); else $('ps-name').focus(); return; }
+  if (panelOpen && cur && cur === S.byInstance.get(anchor)) { closePerson(); return; }
   if (panelOpen) commitName();
   personAnchor = anchor;
   panelOpen = true;
@@ -766,8 +798,6 @@ function openPerson(anchor, typeName) {
   $('ps-merge').classList.remove('on');
   fillPersonSheet();
   placePanel(true);
-  // tapped "Add a name": the keyboard comes up straight away (focus inside the tap, or iPhone ignores it)
-  if (typeName) $('ps-name').focus({ preventScroll: true });
 }
 function closePerson() {
   if (!panelOpen) return;
@@ -928,10 +958,10 @@ function coreFaces(members) {
 }
 
 let naming = false;
-async function commitName() {
-  const g = currentGroup();
+/** Save the name typed for a group: in their open card (the default) or right in their row. */
+async function commitName(g = currentGroup(), input = $('ps-name')) {
   if (!g || naming) return;
-  let name = $('ps-name').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+  let name = input.value.trim().replace(/\s+/g, ' ').slice(0, 40);
   if (name === (g.name || '')) return;
   naming = true;
   try {
@@ -959,7 +989,7 @@ async function commitName() {
       if (other) {
         if ([...other.photos].some((id) => g.photos.has(id))) {
           toast(`${other.name} is someone else in some of these photos, so they stay apart.`);
-          $('ps-name').value = oldName;
+          input.value = oldName;
           return;
         }
         merged = [other.anchor, g.anchor];
