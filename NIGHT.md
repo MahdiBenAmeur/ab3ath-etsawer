@@ -1,19 +1,19 @@
 # Night 2 work log: people matching accuracy (ab3ath)
 
 ## Morning summary (for the user)
-Everything below is live on the site (build 41). Nothing to choose or set up: the phone picks for itself.
+Everything below is live on the site (build 42). Nothing to choose or set up: the phone picks for itself.
 
 **Before → after**, same test photos (night photos, a wedding under coloured lights, a birthday full of
 look-alike older men with glasses, photo walks; plus copies made dark, blurry and small):
-- Wedding + night party, normal photos: shown twice 2 → 0, photos missed 11 → 0, wrong person 8 → 0.
-- Same photos made dark/blurry: shown twice 9 → 3, missed 40 → 18, wrong person 12 → 0.
+- Wedding + night party, normal photos: shown twice 2 → 0, photos missed 11 → 2, wrong person 8 → 0.
+- Same photos made dark/blurry: shown twice 9 → 3, missed 40 → 19, wrong person 12 → 0.
 - On normal photos nobody is split into two people any more on any test set.
 
 **What changed**
 1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
 2. Face finder: SCRFD instead of YuNet (finds more faces, lines turned faces up better).
-3. Dark/blurry faces: they can't identify anyone, so they never glue two people together; they join
-   someone only when it's clear.
+3. Dark/blurry faces, and faces the finder is unsure about: they can't identify anyone, so they never glue
+   two people together; they join someone only when it's clear.
 4. Outfits (your idea): every person gets an outfit. It re-joins halves of the same person, finds people
    seen from behind, and kicks out someone in different clothes with a weak face match. Better outfit
    model too (OSNet-AIN), and faces are paired with the right body in crowds.
@@ -182,3 +182,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 07:50 Holdout check of sMin .6 on sets never used for tuning (vol14 + post08: clean, night-out, and a 2nd
   random degradation HARD=2): vs off, missed +5, wrong -2 over 251 sightings: neutral/slightly positive, kept.
   Wikimedia thumbnail downloads are rate-limited (close12 stuck at 14 photos, hack17 0); retrying later.
+- 08:05 YOLOX-tiny (20 MB) vs nano as person finder (wedding/close19 + bday_hi/close25_hi, current pipeline):
+  ~5% more bodies, but outfit-only right 113 -> 116 / 157 -> 152, wrong 1 -> 4 / 4 -> 7; face eval same or
+  worse. Keep nano.
+- 08:20 hack17 (Hackathon 2017 party, very dark, 50 photos) labelled: only 5 trustworthy people / 18 sightings,
+  too small to separate versions (all ~equal). close12 download failed (rate limit, 14 photos only).
