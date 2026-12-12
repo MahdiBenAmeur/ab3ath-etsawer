@@ -231,3 +231,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   profile >= .78-.85): suite 397 -> 398-402 (missed -2..-5, wrong +2..+3). Not shipped. README rewritten to
   describe the current grouping. The test sets are now near their ceiling for the face side; the honest next
   step is real photos from the user's own nights (scanned locally, nothing uploaded).
+- 11:10 Live site check (fresh tab, build 44): engine ready on WebGPU with r50, all models downloaded in 11.8 s
+  (~52 MB), setup 4.0 s, warm-up 4.5 s. Service worker refused only by the embedded test browser (known since
+  night 1; works on real phones).
