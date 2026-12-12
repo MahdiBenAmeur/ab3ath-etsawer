@@ -179,3 +179,6 @@ Also from before: no choices/settings for the user ("the less friction the bette
   suite 463 -> 398 (dup 28 -> 20, wrong 40 -> 18, missed 259 -> 284). sMin .55 / .65 worse (476 / 432).
   mbf: neutral (563 -> 567), left off. Strangers / outfit-only unchanged. Real app GPU wedding: 27 people,
   48 photos in 27 s (5 faces a photo). Shipped (build 42).
+- 07:50 Holdout check of sMin .6 on sets never used for tuning (vol14 + post08: clean, night-out, and a 2nd
+  random degradation HARD=2): vs off, missed +5, wrong -2 over 251 sightings: neutral/slightly positive, kept.
+  Wikimedia thumbnail downloads are rate-limited (close12 stuck at 14 photos, hack17 0); retrying later.
