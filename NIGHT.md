@@ -321,3 +321,12 @@ Also from before: no choices/settings for the user ("the less friction the bette
   variant delivered JPEG/PNG. Switched the app to "image/*,.heic,.heif" (build 49). Reduced-size decode
   (createImageBitmap resizeWidth 1280) inconclusive on desktop Chrome: added test E to picktest.html to
   measure it on the iPhone before changing the worker.
+- 14:05 (day 3) User: background people who repeat in several photos (small, blurry) still in the main list. Eye-checked
+  185 borderline groups on 10 test nights (contact sheets: photo + box + crop): 106 background, 47 real subjects,
+  17 crowd regulars (bday guests in 5-18 crowd shots), 15 unsure. Old rule (2 photos, < .35 both times) hid 5.
+  New: the main list needs a subject sighting: a clear face (qCore/sMin) >= .45 of the biggest face in its photo,
+  or with no clear face anywhere, a sighting that big in a photo of <= 6 faces (same .45 bar as "More people").
+  Hides 27/106 background (wedding 4 -> 11 of 20), 0 subjects, 0 regulars, 0 unsure, 366 clearer groups
+  untouched; mbf grouping 4 -> 27, nothing new lost. Tried "stands beside a clear subject" to reach mid-size
+  audience/crowd (pGood .45-.65): hid a real subject, dropped. Left listed: guests/audience about half the size of
+  the main face; by size they look exactly like the back row of a posed group photo (walk set friends at .50/.55).

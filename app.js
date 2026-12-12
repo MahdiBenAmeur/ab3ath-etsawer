@@ -486,9 +486,9 @@ function regroup() {
   groups = groups.filter((g) => g.members.length && !g.members.some((m) => S.hidden.has(m.id)));
   // how big each sighting is next to the biggest face (or body) in the same photo: friends are the subjects,
   // strangers in the background stay small in every photo they are in
-  const bigF = new Map(), bigB = new Map();
+  const bigF = new Map(), bigB = new Map(), nFaces = new Map();
   for (const i of S.instances) {
-    if (i.face) bigF.set(i.photoId, Math.max(bigF.get(i.photoId) || 0, i.face.box[2]));
+    if (i.face) { bigF.set(i.photoId, Math.max(bigF.get(i.photoId) || 0, i.face.box[2])); nFaces.set(i.photoId, (nFaces.get(i.photoId) || 0) + 1); }
     if (i.body) bigB.set(i.photoId, Math.max(bigB.get(i.photoId) || 0, i.body.box[3]));
   }
   const prom = (m) => (m.face ? m.face.box[2] / (bigF.get(m.photoId) || 1) : m.body ? m.body.box[3] / (bigB.get(m.photoId) || 1) : 0);
@@ -507,6 +507,10 @@ function regroup() {
     g.faceless = !g.members.some((m) => m.face);
     g.prom = Math.max(...g.members.map(prom));
     g.clear = g.members.some(clearFace);
+    // how much of a subject they ever are: their biggest clear face (a blurry face or a body doesn't count), or,
+    // with no clear face anywhere, their biggest sighting in a photo that isn't a crowd
+    g.subject = g.clear ? Math.max(...g.members.filter(clearFace).map(prom))
+      : Math.max(0, ...g.members.filter((m) => (nFaces.get(m.photoId) || 0) <= CROWD).map(prom));
   }
   S.groups = groups;
 }
@@ -545,16 +549,19 @@ function sendState(g) {
   const left = all.filter((p) => !sent.has(p.id)).length;
   return { total: all.length, left, done: all.length > 0 && left === 0, partial: left > 0 && left < all.length };
 }
-/** Who is listed (tested on hand-checked photos, see NIGHT.md):
- *  - main list: named people, and anyone whose face shows up in 2+ photos, except someone in just 2 photos
- *    who is tiny next to everyone else both times (a stranger behind your friends);
- *  - "More people": a clear face seen once that is one of the subjects of its photo;
- *  - not listed: background strangers, blurry or uncertain faces the app would not match (they were the
- *    "same person shown again" fragments), and lone sightings with no face. "More people" went from e.g.
- *    236 to 34 entries on the wedding set, friend fragments 33 -> 4 on the birthday set. */
-const BG_MAIN = 0.35, BG_MORE = 0.45;
-const isMain = (g) => !!g.name || (g.photos.size > 1 && !g.faceless && !(g.prom < BG_MAIN && g.photos.size <= 2));
-const isOnce = (g) => !isMain(g) && g.photos.size === 1 && g.clear && g.prom >= BG_MORE;
+/** Who is listed (tested on hand-checked photos, see NIGHT.md). A subject: a clear face at least SUBJECT of the
+ *  biggest face in its photo (someone with no clear face anywhere: a sighting that big in a photo of at most CROWD faces).
+ *  - main list: named people, and anyone whose face shows up in 2+ photos and who is a subject in at least one;
+ *  - "More people": a clear face seen once that is a subject;
+ *  - not listed: strangers who are only ever small or blurry behind your friends (however many photos they are
+ *    in), uncertain faces the app would not match (the "same person shown again" fragments), lone sightings with
+ *    no face. "More people" went from e.g. 236 to 34 entries on the wedding set (build 48). Main list, 10 test
+ *    nights, 185 borderline groups checked by eye: background people hidden 5 -> 27 of 106 (wedding 4 -> 11 of 20),
+ *    real subjects hidden 0 of 47, crowd regulars 0 of 17, the 366 clearer groups untouched; same with the mbf model.
+ *    Still listed: guests or audience as big as half the main face, who look like the back row of a group photo. */
+const SUBJECT = 0.45, CROWD = 6;
+const isMain = (g) => !!g.name || (g.photos.size > 1 && !g.faceless && g.subject >= SUBJECT);
+const isOnce = (g) => !isMain(g) && g.photos.size === 1 && g.clear && g.subject >= SUBJECT;
 const mainGroups = () => S.groups.filter(isMain).sort((a, b) => b.photos.size - a.photos.size);
 const onceGroups = () => S.groups.filter(isOnce).sort((a, b) => b.photos.size - a.photos.size);
 
