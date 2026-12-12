@@ -187,3 +187,5 @@ Also from before: no choices/settings for the user ("the less friction the bette
   worse. Keep nano.
 - 08:20 hack17 (Hackathon 2017 party, very dark, 50 photos) labelled: only 5 trustworthy people / 18 sightings,
   too small to separate versions (all ~equal). close12 download failed (rate limit, 14 photos only).
+- 08:40 Outfit bar retuned with AIN + profiles (outfit-only test over 4 sets, ~1600 hidden): bodyT .78 -> .76:
+  right 662 -> 696, wrong 11 -> 15; strangers unchanged; suite 398 -> 397. Shipped (build 43).

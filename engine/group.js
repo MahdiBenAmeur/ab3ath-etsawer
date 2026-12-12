@@ -41,7 +41,7 @@ export const DEFAULTS = {
   ...PROFILES.r50,
   faceWeak: 0.20,   // greedy path only (huge batches): borderline faces need the outfit to agree too
   bodyStrong: 0.82, // outfit agreement needed to rescue a borderline face (greedy path)
-  bodyT: 0.78,      // body-only match threshold
+  bodyT: 0.76,      // body-only match threshold (OSNet-AIN + outfit profiles; 0.78 -> 0.76: outfit-only right +34, wrong +4 of ~1600)
   margin: 0.06,     // body-only match must beat the runner-up by this much
   mergePre: 0.05,   // split-merge skips group pairs whose average faces are below this (same results, ~35% faster)
   // Party set, body crops of people whose face is known: same person scores median 0.90
