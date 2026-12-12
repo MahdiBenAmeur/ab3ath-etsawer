@@ -8,6 +8,8 @@ look-alike older men with glasses, photo walks; plus copies made dark, blurry an
 - Wedding + night party, normal photos: shown twice 2 → 0, photos missed 11 → 2, wrong person 8 → 0.
 - Same photos made dark/blurry: shown twice 9 → 3, missed 40 → 19, wrong person 12 → 0.
 - On normal photos nobody is split into two people any more on any test set.
+- A party set never used for tuning (coloured lights): wrong person 11 → 0 (normal), 17 → 2 (dark copy);
+  shown twice 3 → 0 and 7 → 0.
 
 **What changed**
 1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
@@ -204,3 +206,7 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 09:35 close12 (35 photos, very dark) as holdout: only 5 trustworthy people / 12 sightings; new and old engine
   equal (0/0/0 clean, 0/3/0 night-out). Too small to tell. Noted: SCRFD detected an ear as a face twice
   (consistent burst pair), harmless here.
+- 09:55 HOLDOUT close23 (Wikimania 2023 closing party, coloured lights, 48 photos, never used for tuning):
+  107 labelled faces, 20 people seen 2+ times. Today r50: clean 0/5/0, night-out 0/8/2. Yesterday's engine:
+  3/7/11 and 7/14/17. mbf: 0/8/0, 0/10/2. The 5 clean misses are 4 low-score faces (sMin) + 1; with sMin
+  off 0/1/0 and 0/9/3. Holdouts overall for sMin: missed +8, wrong -3: neutral, kept.
