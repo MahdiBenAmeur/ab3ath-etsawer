@@ -340,15 +340,21 @@ async function bodyFingerprints(work, people) {
   if (!people.length) return [];
   const n = people.length, plane = 256 * 128;
   const input = new Float32Array(n * 3 * plane);
+  const casts = [];
   people.forEach((d, k) => {
     bodyCtx.drawImage(work, d.box[0], d.box[1], d.box[2], d.box[3], 0, 0, 128, 256);
     const px = bodyCtx.getImageData(0, 0, 128, 256).data;
     const off = k * 3 * plane;
+    let sr = 0, sg = 0, sb = 0;
     for (let i = 0, p = 0; i < plane; i++, p += 4) {
       input[off + i] = (px[p] / 255 - MEAN[0]) / STD[0];
       input[off + plane + i] = (px[p + 1] / 255 - MEAN[1]) / STD[1];
       input[off + 2 * plane + i] = (px[p + 2] / 255 - MEAN[2]) / STD[2];
+      sr += px[p]; sg += px[p + 1]; sb += px[p + 2];
     }
+    // colour cast of the crop (party lights): how far its average colour is from grey, 0 = neutral
+    const m = (sr + sg + sb) / 3 + 1e-3;
+    casts.push(Math.max(Math.abs(sr / m - 1), Math.abs(sg / m - 1), Math.abs(sb / m - 1)));
   });
   const p0 = now();
   // OSNet-AIN x1.0 replaced OSNet x0.25 (12 Dec): one-evening test sets with faces hidden, the outfit
@@ -357,7 +363,7 @@ async function bodyFingerprints(work, people) {
   tick('osnetRun', p0);
   const e = out[Object.keys(out)[0]].data;
   const res = [];
-  for (let k = 0; k < n; k++) res.push(normalize(e.subarray(k * 512, (k + 1) * 512)));
+  for (let k = 0; k < n; k++) res.push({ emb: normalize(e.subarray(k * 512, (k + 1) * 512)), cast: casts[k] });
   return res;
 }
 
@@ -432,13 +438,13 @@ async function analyse(dec) {
   t.personDetect = now() - t0;
   t0 = now();
   const embs = await bodyFingerprints(work, people);
-  people.forEach((p, i) => { p.emb = embs[i]; });
+  people.forEach((p, i) => { p.emb = embs[i].emb; p.cast = embs[i].cast; });
   t.bodyEmbed = now() - t0;
   // keep copies: the originals are handed (transferred) to the page and become unusable here
   prevShot = {
     sig, w, h,
     faces: faces.map((f) => ({ score: f.score, box: f.box, pts: f.pts, q: f.q, desc: Float32Array.from(f.desc) })),
-    people: people.map((p) => ({ score: p.score, box: p.box, emb: Float32Array.from(p.emb) })),
+    people: people.map((p) => ({ score: p.score, box: p.box, cast: p.cast, emb: Float32Array.from(p.emb) })),
   };
   return build(work, w, h, faces, people, t);
 }
@@ -474,7 +480,7 @@ async function build(work, w, h, faces, people, t) {
     const p = f.body != null ? people[f.body] : null;
     instances.push({
       face: { desc: f.desc, box: f.box, score: f.score, q: f.q },
-      body: p ? { emb: p.emb, box: p.box } : null,
+      body: p ? { emb: p.emb, box: p.box, cast: p.cast } : null,
       avatar: await squareCrop(work, w, h, f.box[0] + f.box[2] / 2, f.box[1] + f.box[3] / 2, f.box[2] * 1.7),
     });
   }
@@ -483,7 +489,7 @@ async function build(work, w, h, faces, people, t) {
     const p = people[i];
     instances.push({
       face: null,
-      body: { emb: p.emb, box: p.box },
+      body: { emb: p.emb, box: p.box, cast: p.cast },
       avatar: await squareCrop(work, w, h, p.box[0] + p.box[2] / 2, p.box[1] + Math.min(p.box[2], p.box[3]) * 0.55, Math.min(p.box[2], p.box[3]) * 1.05),
     });
   }

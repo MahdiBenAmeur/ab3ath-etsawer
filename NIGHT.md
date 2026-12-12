@@ -257,3 +257,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
   Today 0/3/0 clean, 0/5/0 night-out; yesterday 3/4/3 and 3/7/6.
 - 12:40 All 8 holdout sets summed (c23, ukbday, wp25, open26, close17, close12, hack17, vol14+post08):
   clean today 0/21/2 vs yesterday 11/37/38 (of 344); night-out 1/56/2 vs 17/70/47 (of 283). Added to summary.
+- 13:05 Outfit-only on holdouts (hideeval): right 27-44%, wrong 0-2.4%, except close23 (coloured lights) 5.3%.
+  Party-light bar (body crop colour cast > .5 needs +.06 outfit agreement), tested on the holdout as a
+  validation of the earlier idea: close23 wrong 5 -> 3, right 29 -> 29; wp25 unchanged; tuning suite
+  unchanged (397), outfit-only tuning sets right -2 of 696. Worker now measures each body crop's cast
+  (free: pixels already read). flow.py + e2e (CPU wedding) pass. Shipped (build 45).

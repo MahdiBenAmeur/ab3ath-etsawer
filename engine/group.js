@@ -43,6 +43,8 @@ export const DEFAULTS = {
   bodyStrong: 0.82, // outfit agreement needed to rescue a borderline face (greedy path)
   bodyT: 0.76,      // body-only match threshold (OSNet-AIN + outfit profiles; 0.78 -> 0.76: outfit-only right +34, wrong +4 of ~1600)
   margin: 0.06,     // body-only match must beat the runner-up by this much
+  castT: 0.5,       // body crops whose colour cast (party lights) is above this ...
+  castAdd: 0.06,    // ... need this much more outfit agreement
   mergePre: 0.05,   // split-merge skips group pairs whose average faces are below this (same results, ~35% faster)
   // Party set, body crops of people whose face is known: same person scores median 0.90
   // (10th percentile 0.76); a stranger's best wrong match median 0.64, 90th pct 0.80.
@@ -409,7 +411,10 @@ export function groupPeople(instances, people, opt = {}) {
       const s = pr ? Math.max(top2Sim(g.bodies, inst.body.emb), dot(pr.p, inst.body.emb)) : top2Sim(g.bodies, inst.body.emb);
       if (s > bestS) { second = bestS; bestS = s; best = g; } else if (s > second) second = s;
     }
-    if (best && bestS >= o.bodyT && bestS - second >= o.margin) join(best, inst);
+    // under strong coloured party light different outfits look alike: a cast crop needs a clearer match
+    // (coloured-light party never used for tuning: outfit-only wrong 5 -> 3 of 94, right unchanged)
+    const bar = o.bodyT + (o.castT != null && inst.body.cast != null && inst.body.cast > o.castT ? o.castAdd : 0);
+    if (best && bestS >= bar && bestS - second >= o.margin) join(best, inst);
     else { const g = newGroup('b' + inst.id, null); join(g, inst); groups.push(g); }
   }
   // duplicates ride along with their owner (same photo, so nobody gets a photo they would not get anyway)
