@@ -17,13 +17,15 @@
  *                blurry or small to identify anyone: it never links groups (it shows up on its own).
  *                Below it, same-person pairs scored ~0.13 while strangers reached 0.46.
  *   qPen, qRef   between qCore and qRef the bar rises by qPen per unit, for the blurrier face of a pair
- *   attachT, attachMargin  optional: a weak face may join a group where one person clearly wins
+ *   attachT, attachMargin, attachMinPhotos  a weak face still joins a person already seen in
+ *                attachMinPhotos+ photos when it matches them (mean of 2 best) by attachT and beats the
+ *                runner-up by attachMargin: test suite r50 537 -> 519, normal photos missed 42 -> 26
  *   suggestT     "Is this Amira?" chip (mean of the 3 best matches)
  *   coreMin      lowest agreement for a face to be saved as a sample of a named person
  * r50 on the test suite: cost 796 -> 537 (wrong 131 -> 49) vs no quality rules; mbf 940 -> 655 (wrong 101 -> 20). */
 export const PROFILES = {
-  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
-  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: null, attachMargin: null, suggestT: 0.42, coreMin: 0.22 },
+  r50: { faceT: 0.34, qCore: 17, qPen: 0.02, qRef: 21, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, suggestT: 0.42, coreMin: 0.22 },
+  mbf: { faceT: 0.34, qCore: 15, qPen: 0.02, qRef: 19, attachT: 0.35, attachMargin: 0.12, attachMinPhotos: 2, suggestT: 0.42, coreMin: 0.22 },
 };
 
 export const DEFAULTS = {
@@ -205,10 +207,11 @@ function mergeSplits(groups, o) {
 }
 
 /** best and runner-up group for one face: mean of its 2 best matches in each group (no shared photo) */
-function rankGroups(groups, inst) {
+function rankGroups(groups, inst, minPhotos = 1) {
   let best = null, bs = -9, second = -9;
   for (const g of groups) {
     if (!g.members.length || g.photos.has(inst.photoId)) continue;
+    if (g.photos.size < minPhotos && g.personId == null) continue; // only someone already seen in several photos
     const refs = g.faceRefs.length ? g.faceRefs.concat(g.faces) : g.faces;
     if (!refs.length) continue;
     let a = -9, b = -9;
@@ -287,7 +290,7 @@ export function groupPeople(instances, people, opt = {}) {
 
   // too dark or blurry to trust: joins a group only where one person clearly wins, else stands alone
   for (const inst of weak) {
-    const { best, bs, second } = o.attachT != null ? rankGroups(groups, inst) : {};
+    const { best, bs, second } = o.attachT != null ? rankGroups(groups, inst, o.attachMinPhotos || 1) : {};
     if (best && bs >= o.attachT && bs - second >= o.attachMargin) join(best, inst);
     else { const g = newGroup('f' + inst.id, null); join(g, inst); groups.push(g); }
   }

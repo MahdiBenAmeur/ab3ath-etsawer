@@ -99,3 +99,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
   mbf faceT .34, qCore 15, qPen .02 below 19: cost 940 -> 655, wrong 101 -> 20, dup 107 -> 44.
   Weak faces matched by outfit instead (weakByBody): worse (more wrong). Not shipped.
   e2e CPU bday: 64 people, no errors, 23 s / 50 photos.
+- 04:20 Remaining splits on clean sets: zero (fragan.mjs). On night-out copies split halves look no more alike
+  than strangers (centroid .09-.41 vs strangers up to .44): face channel at its limit there.
+  Clean misses were mostly weak faces kept apart (12/17, 20/25). Weak faces now join a person already in 2+
+  photos when best (mean of 2) >= .35 and beats runner-up by .12: r50 cost 537 -> 519 (clean dup 0,
+  missed 42 -> 26, wrong same); mbf 655 -> 600. Shipped.

@@ -4,7 +4,7 @@
  * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
-const SHELL_CACHE = 'ab3ath-shell-v13'; // v13: blurry-face rules
+const SHELL_CACHE = 'ab3ath-shell-v14'; // v14: blurry faces join known people
 const MODEL_CACHE = 'ab3ath-models-v5'; // v5: ArcFace r50 / mbf replace SFace (drops the old sface files)
 const RUNTIME_CACHE = 'ab3ath-runtime-v1';
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];
