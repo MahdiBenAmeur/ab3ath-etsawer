@@ -273,3 +273,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
   outfit AVERAGES >= .80 although no real pair of photos matched above .66: two young men in dark shirts).
   Fix: ofPair .72 (one sighting pair must also match). Dhaka 5 -> 0 wrong; suite r50 397 = 397, mbf 572 = 572;
   other holdouts unchanged. flow.py passes. Shipped (build 46).
+- 15:00 HOLDOUT close24 (Wikimania 2024 closing party: folk dancers in identical flower headdresses) + close18
+  (Wikimania 2018 Cape Town closing party: face-painted and masked performers, very dark). Judge clusters
+  unreliable for the identical costumes and the dark crowd: only 11 clear people / 48 sightings labelled.
+  Today 0/4/0 clean, 2/9/1 night-out; yesterday 3/4/3, 4/6/1. Misses are the face-painted dancers' odd
+  frames (heavy paint changes the face).
