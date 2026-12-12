@@ -15,14 +15,14 @@ look-alike older men with glasses, photo walks; plus copies made dark, blurry an
 - Saved names: people saved at one party were recognised at another event they attended (4 of 4), and
   nobody at unrelated events was ever taken for a saved person (0 in 10 tests).
 
-**All 12 photo sets never used for tuning, together** (parties, birthdays, conferences, masks + caps;
-622 sightings of people seen 2+ times):
+**All 19 photo sets never used for tuning, together** (parties, birthdays,
+conferences, masks + caps, folk costumes, face paint; 771 sightings of people seen 2+ times):
 | | shown twice | photos missed | wrong person |
 |---|---|---|---|
-| yesterday, normal photos | 14 | 49 | 65 |
-| today, normal photos | 0 | 27 | 2 |
-| yesterday, dark/blurry copy | 41 | 119 | 91 |
-| today, dark/blurry copy | 1 | 95 | 5 |
+| yesterday, normal photos | 18 | 56 | 68 |
+| today, normal photos | 0 | 31 | 2 |
+| yesterday, dark/blurry copy | 50 | 135 | 92 |
+| today, dark/blurry copy | 3 | 109 | 6 |
 
 **What changed**
 1. Face fingerprints: big ArcFace model (ResNet-50) on phones with a GPU, small one (MobileFaceNet) otherwise.
