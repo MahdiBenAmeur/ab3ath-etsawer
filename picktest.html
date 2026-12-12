@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ab3ath photo picker test</title>
+<style>
+  body { font: 16px/1.4 -apple-system, system-ui, sans-serif; margin: 20px; color: #1B2238; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: #6B7590; }
+  button { display: block; width: 100%; font: inherit; font-weight: 600; padding: 14px; margin: 10px 0; border: 0;
+    border-radius: 14px; background: #1F4FA3; color: #fff; text-align: left; }
+  button small { display: block; font-weight: 400; opacity: .8; }
+  pre { white-space: pre-wrap; background: #F3F5F9; padding: 12px; border-radius: 12px; font-size: 13px; }
+  .copy { background: #1B2238; }
+  input { display: none; }
+</style>
+</head>
+<body>
+<h1>Photo picker test</h1>
+<p>Pick the same photos (about 50) with each button, one after the other. Tap “Copy results” at the end and paste them in the chat.
+Nothing is uploaded: the photos stay on your phone.</p>
+<div id="buttons"></div>
+<button class="copy" id="copy">Copy results</button>
+<pre id="out">Results will appear here.</pre>
+<script>
+const variants = [
+  { id: 'A', accept: 'image/*', note: 'what ab3ath uses today' },
+  { id: 'B', accept: 'image/heic,image/heif,image/jpeg,image/png,image/webp', note: 'HEIC listed first' },
+  { id: 'C', accept: 'image/*,.heic,.heif', note: 'any image + HEIC files' },
+  { id: 'D', accept: null, note: 'no type limit at all' },
+];
+const out = document.getElementById('out');
+const lines = [`Device: ${navigator.userAgent}`];
+const show = () => { out.textContent = lines.join('\n'); };
+let t0 = 0, tBack = 0;
+window.addEventListener('focus', () => { if (t0 && !tBack) tBack = performance.now(); });
+document.addEventListener('visibilitychange', () => { if (t0 && !tBack && !document.hidden) tBack = performance.now(); });
+for (const v of variants) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.multiple = true;
+  if (v.accept) input.accept = v.accept;
+  const b = document.createElement('button');
+  b.innerHTML = `${v.id}. Pick photos<small>${v.note} (accept: ${v.accept || 'none'})</small>`;
+  b.onclick = () => { t0 = performance.now(); tBack = 0; input.value = ''; input.click(); };
+  input.onchange = async () => {
+    const t1 = performance.now();
+    const files = [...input.files];
+    const types = {};
+    let bytes = 0;
+    for (const f of files) { types[f.type || '?'] = (types[f.type || '?'] || 0) + 1; bytes += f.size; }
+    let line = `${v.id}: ${files.length} photos, ${(bytes / 1e6).toFixed(1)} MB, types ${JSON.stringify(types)}, ` +
+      `tap->ready ${((t1 - t0) / 1000).toFixed(1)} s` + (tBack ? `, picker closed->ready ${((t1 - tBack) / 1000).toFixed(1)} s` : '');
+    // can this phone read the first photo as it came (HEIC included)?
+    if (files.length) {
+      const f = files[0], td = performance.now();
+      try {
+        const bmp = await createImageBitmap(f);
+        line += `, decode ${f.type || '?'} ok ${bmp.width}x${bmp.height} in ${Math.round(performance.now() - td)} ms`;
+        bmp.close();
+      } catch (e) { line += `, decode ${f.type || '?'} FAILED (${e && e.message})`; }
+    }
+    lines.push(line); show();
+  };
+  document.body.appendChild(input);
+  document.getElementById('buttons').appendChild(b);
+}
+document.getElementById('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(out.textContent); document.getElementById('copy').textContent = 'Copied'; }
+  catch (_) { document.getElementById('copy').textContent = 'Select the text below and copy it'; }
+};
+show();
+</script>
+</body>
+</html>
