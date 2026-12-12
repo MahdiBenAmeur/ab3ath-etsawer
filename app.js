@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '38';
+const BUILD = '39';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -910,10 +910,11 @@ async function commitName() {
         const descs = faces.slice(0, 30).map((m) => Float32Array.from(m.face.desc));
         const avatar = await (await fetch(faces[0].avatarUrl)).blob();
         const now = Date.now();
-        const faces = { ...((p && p.faces) || {}), [S.faceModel]: [...descs, ...((p && p.descs) || [])].slice(0, 40) };
+        // fingerprints are kept per face model (they only compare within one model)
+        const byModel = { ...((p && p.faces) || {}), [S.faceModel]: [...descs, ...((p && p.descs) || [])].slice(0, 40) };
         const rec = p
-          ? { id: p.id, name, faces, avatar, createdAt: p.createdAt, updatedAt: now }
-          : { name, faces, avatar, createdAt: now, updatedAt: now };
+          ? { id: p.id, name, faces: byModel, avatar, createdAt: p.createdAt, updatedAt: now }
+          : { name, faces: byModel, avatar, createdAt: now, updatedAt: now };
         await db.put(rec);
         await loadPeople();
         try { if (navigator.storage && navigator.storage.persist) S.persisted = await navigator.storage.persist(); } catch (_) { /* ignore */ }

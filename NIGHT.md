@@ -135,3 +135,12 @@ Also from before: no choices/settings for the user ("the less friction the bette
 - 06:15 Face-body pairing (worker build + extract.py mirror): every face-body pair scored on head fit
   (2.5*horizontal offset + 2*depth below the top 12% + 0.6*|log(face/body width / 0.3)|), best pairs first.
   Offline relink.py test: suite 446 -> 436 (wrong 43 -> 40); outfit-only right +13, wrong -4. Shipped (build 38).
+- 06:30 New real night data: wedding23 (wedding at Wikimania 2023, dancing under purple/magenta lights, 48
+  photos) + close19 (44): 359 faces, 320 labelled (judge + eye check, dark/blurry clusters dropped).
+  Today's engine (r50) vs yesterday's (SFace): clean dup/missed/wrong 0/0/0 vs 2/11/8 (mbf 0/7/0);
+  night-out copy 3/18/0 vs 9/40/12. TAR@1e-3 on the night-out copy: r50 .76 vs SFace .29.
+  Suite now 6 runs (adds data_w_fit, hard_w_fit); extract.py uses OSNet-AIN and the new face-body pairing.
+- 06:45 BUG found by the full UI test (flow.py): naming did not save since build 29 (a `const faces` redeclared
+  inside commitName's block -> ReferenceError). Fixed (byModel). flow.py all pass; remember.py: name saved
+  (mbf, 24 samples), reopened, other half of the party scanned -> "Amira" recognised. Shipped (build 39).
+  Lesson: run flow.py + remember.py before every push that touches app.js.
