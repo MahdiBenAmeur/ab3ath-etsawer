@@ -144,3 +144,8 @@ Also from before: no choices/settings for the user ("the less friction the bette
   inside commitName's block -> ReferenceError). Fixed (byModel). flow.py all pass; remember.py: name saved
   (mbf, 24 samples), reopened, other half of the party scanned -> "Amira" recognised. Shipped (build 39).
   Lesson: run flow.py + remember.py before every push that touches app.js.
+- 06:55 Centroid polish pass (move a face to another person whose average face fits clearly better):
+  suite 463 -> 456 at best, basically no moves. Clustering is already self-consistent; not shipped.
+- 07:05 Grouping speed (runs on the main thread, again after every rename/merge/hide): outfit check now uses
+  leave-one-out sums (O(n) per group), split-merge skips pairs whose average faces are < .05 apart.
+  Identical suite results; bday 50 photos 319 -> 201 ms (desktop). flow.py all pass. Shipped (build 40).
