@@ -308,3 +308,10 @@ Also from before: no choices/settings for the user ("the less friction the bette
   Full grouping, outfit-only test over 6 sets (~1600 hidden): right 786 -> 866, wrong 26 -> 41. Labelled
   strangers placed with a friend 1 -> 4; face results and all holdouts unchanged; big batch 1.5 -> 1.7 s.
   Background removal: worse, dropped. User approved; shipped (build 47). flow/remember/e2e pass.
+- 14:10 User: "fragmented people and showed background people". Both came from "More people" listing every
+  leftover group (uncertain faces kept apart on purpose, lone back views, small strangers). Listing rules now
+  use each sighting's size next to the biggest face/body in its photo (listsim.mjs): "More people" only shows a
+  clear face seen once that is a subject (>= .45 of the biggest face); the main list drops someone in just 2
+  photos who is < .35 both times. Test sets: More people wedding 236 -> 34, bday_hi 340 -> 50, bday/party
+  238 -> 43; friend fragments there 33 -> 4 (bday_hi), 22 -> 3; main list friends lost: 1 per set at most.
+  Real app scans: party More people 2, wedding 27, bday 31. flow.py passes. Shipped (build 48).

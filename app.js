@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '47';
+const BUILD = '48';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -484,6 +484,16 @@ function regroup() {
     gb.members = [];
   }
   groups = groups.filter((g) => g.members.length && !g.members.some((m) => S.hidden.has(m.id)));
+  // how big each sighting is next to the biggest face (or body) in the same photo: friends are the subjects,
+  // strangers in the background stay small in every photo they are in
+  const bigF = new Map(), bigB = new Map();
+  for (const i of S.instances) {
+    if (i.face) bigF.set(i.photoId, Math.max(bigF.get(i.photoId) || 0, i.face.box[2]));
+    if (i.body) bigB.set(i.photoId, Math.max(bigB.get(i.photoId) || 0, i.body.box[3]));
+  }
+  const prom = (m) => (m.face ? m.face.box[2] / (bigF.get(m.photoId) || 1) : m.body ? m.body.box[3] / (bigB.get(m.photoId) || 1) : 0);
+  const pr = prof();
+  const clearFace = (m) => m.face && (m.face.q == null || pr.qCore == null || m.face.q >= pr.qCore) && !(pr.sMin && m.face.score != null && m.face.score < pr.sMin);
   S.byInstance = new Map();
   for (const g of groups) {
     g.anchor = Math.min(...g.members.map((m) => m.id));
@@ -495,6 +505,8 @@ function regroup() {
     const best = [...g.members].sort((a, b) => (b.face ? 1e6 : 0) + b.size - ((a.face ? 1e6 : 0) + a.size))[0];
     g.avatar = person && person.url && !g.members.some((m) => m.face) ? person.url : best.avatarUrl;
     g.faceless = !g.members.some((m) => m.face);
+    g.prom = Math.max(...g.members.map(prom));
+    g.clear = g.members.some(clearFace);
   }
   S.groups = groups;
 }
@@ -533,11 +545,18 @@ function sendState(g) {
   const left = all.filter((p) => !sent.has(p.id)).length;
   return { total: all.length, left, done: all.length > 0 && left === 0, partial: left > 0 && left < all.length };
 }
-/** Main list: named people, and anyone whose face shows up in 2+ photos.
- *  Everyone else (seen once, or never facing the camera) waits under "More people". */
-const isMain = (g) => !!g.name || (g.photos.size > 1 && !g.faceless);
+/** Who is listed (tested on hand-checked photos, see NIGHT.md):
+ *  - main list: named people, and anyone whose face shows up in 2+ photos, except someone in just 2 photos
+ *    who is tiny next to everyone else both times (a stranger behind your friends);
+ *  - "More people": a clear face seen once that is one of the subjects of its photo;
+ *  - not listed: background strangers, blurry or uncertain faces the app would not match (they were the
+ *    "same person shown again" fragments), and lone sightings with no face. "More people" went from e.g.
+ *    236 to 34 entries on the wedding set, friend fragments 33 -> 4 on the birthday set. */
+const BG_MAIN = 0.35, BG_MORE = 0.45;
+const isMain = (g) => !!g.name || (g.photos.size > 1 && !g.faceless && !(g.prom < BG_MAIN && g.photos.size <= 2));
+const isOnce = (g) => !isMain(g) && g.photos.size === 1 && g.clear && g.prom >= BG_MORE;
 const mainGroups = () => S.groups.filter(isMain).sort((a, b) => b.photos.size - a.photos.size);
-const onceGroups = () => S.groups.filter((g) => !isMain(g)).sort((a, b) => b.photos.size - a.photos.size);
+const onceGroups = () => S.groups.filter(isOnce).sort((a, b) => b.photos.size - a.photos.size);
 
 /* ---------------- results ---------------- */
 function renderResults(animate) {
