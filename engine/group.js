@@ -43,6 +43,7 @@ export const DEFAULTS = {
   bodyStrong: 0.82, // outfit agreement needed to rescue a borderline face (greedy path)
   bodyT: 0.76,      // body-only match threshold (OSNet-AIN + outfit profiles; 0.78 -> 0.76: outfit-only right +34, wrong +4 of ~1600)
   margin: 0.06,     // body-only match must beat the runner-up by this much
+  ofPair: 0.72,     // outfit re-join also needs one sighting pair this alike (Dhaka party: 5 wrong -> 0, suite same)
   castT: 0.5,       // body crops whose colour cast (party lights) is above this ...
   castAdd: 0.06,    // ... need this much more outfit agreement
   mergePre: 0.05,   // split-merge skips group pairs whose average faces are below this (same results, ~35% faster)
@@ -255,6 +256,11 @@ function outfitMerge(groups, o) {
       if (fs < o.ofFace) continue;
       const os = dot(A.out.p, B.out.p);
       if (os < o.ofOutfit) continue;
+      if (o.ofPair != null) { // averages can look alike (two people in dark shirts): one real pair must match well too
+        let bp = -1;
+        for (const x of A.g.members) if (x.face && x.body) for (const y of B.g.members) if (y.face && y.body) { const v = dot(x.body.emb, y.body.emb); if (v > bp) bp = v; }
+        if (bp < o.ofPair) continue;
+      }
       let overlap = false; for (const p of B.g.photos) if (A.g.photos.has(p)) { overlap = true; break; }
       if (!overlap) pairs.push([fs + os, A.g, B.g]);
     }

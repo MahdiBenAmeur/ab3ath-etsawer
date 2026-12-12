@@ -267,3 +267,9 @@ Also from before: no choices/settings for the user ("the less friction the bette
   like: outfit and face both ambiguous). Judge can't separate the masked people (its cluster mixes several), so
   only 3 unmasked people labelled, masked ones marked '?' (must never join them). New: 0/0/0 clean, 0/1/0
   night-out, no masked person merged into anyone; old: 0/0/0 and 1/2/1 (one masked person merged in).
+- 14:20 HOLDOUT dhaka + he21 + nl10 (Wikipedia 10 party Dhaka, dim; Hebrew Wikipedia 21st birthday; Wikipedia 10
+  Den Bosch; 149 photos, 63 people / 265 sightings): today 0/6/5 clean, 0/38/3 night-out; yesterday 3/12/27,
+  23/47/43. The 5 were one real error: outfit re-join merged a bearded man with a clean-shaven one (faces .29,
+  outfit AVERAGES >= .80 although no real pair of photos matched above .66: two young men in dark shirts).
+  Fix: ofPair .72 (one sighting pair must also match). Dhaka 5 -> 0 wrong; suite r50 397 = 397, mbf 572 = 572;
+  other holdouts unchanged. flow.py passes. Shipped (build 46).
