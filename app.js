@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '49';
+const BUILD = '50';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -607,7 +607,8 @@ function personRow(g, staggerIndex) {
   const name = g.name || 'Add a name';
   const meta = h('span', { class: 'meta' }, st.partial ? `${st.left} left` : String(n));
   if (g.faceless) meta.prepend(h('span', { class: 'badge', title: 'Matched by outfit' }, icon('shirt')));
-  const main = h('button', { class: 'row-main', type: 'button', onclick: () => openPerson(g.anchor),
+  const main = h('button', { class: 'row-main', type: 'button',
+    onclick: (e) => openPerson(g.anchor, !g.name && !!e.target.closest('.row-name')),
     'aria-label': `${g.name || 'Unnamed person'}, ${plural(n, 'photo', 'photos')}. Open to name or fix` },
     h('img', { class: 'avatar', src: g.avatar, alt: '' }),
     h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta);
@@ -748,9 +749,9 @@ let personAnchor = null, panelOpen = false;
 function currentGroup() { return personAnchor != null ? S.byInstance.get(personAnchor) : null; }
 
 /** Tap a name: their photos open right under it. Tap again (or another name) to close. */
-function openPerson(anchor) {
+function openPerson(anchor, typeName) {
   const cur = currentGroup();
-  if (panelOpen && cur && cur === S.byInstance.get(anchor)) { closePerson(); return; }
+  if (panelOpen && cur && cur === S.byInstance.get(anchor)) { if (!typeName) closePerson(); else $('ps-name').focus(); return; }
   if (panelOpen) commitName();
   personAnchor = anchor;
   panelOpen = true;
@@ -758,6 +759,8 @@ function openPerson(anchor) {
   $('ps-merge').classList.remove('on');
   fillPersonSheet();
   placePanel(true);
+  // tapped "Add a name": the keyboard comes up straight away (focus inside the tap, or iPhone ignores it)
+  if (typeName) $('ps-name').focus({ preventScroll: true });
 }
 function closePerson() {
   if (!panelOpen) return;
@@ -921,20 +924,49 @@ let naming = false;
 async function commitName() {
   const g = currentGroup();
   if (!g || naming) return;
-  const name = $('ps-name').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+  let name = $('ps-name').value.trim().replace(/\s+/g, ' ').slice(0, 40);
   if (name === (g.name || '')) return;
   naming = true;
   try {
+    const oldName = g.name || '';
+    const oldNames = new Map([...S.names].filter(([id]) => g.members.some((m) => m.id === id)));
+    const person = g.personId != null ? S.people.find((x) => x.id === g.personId) : null;
     if (!name) {
+      // clearing the name forgets it: for this batch, and the saved person if this group was one
       for (const m of g.members) S.names.delete(m.id);
+      if (person) {
+        const { url, descs, ...rec } = person;
+        await db.del(person.id);
+        await loadPeople();
+        logEvent(`Forgot ${person.name}`);
+        toast(`Forgot ${person.name}.`, 'Undo', async () => {
+          await db.put(rec); await loadPeople();
+          for (const [id, n] of oldNames) S.names.set(id, n);
+          regroup(); refreshRows(); renderHomePeople(); if (panelOpen) fillPersonSheet();
+        });
+      }
     } else {
+      // the same name on another group in these photos means it is the same person: join them
+      const other = S.groups.find((x) => x !== g && x.name && x.name.toLowerCase() === name.toLowerCase());
+      let merged = null;
+      if (other) {
+        if ([...other.photos].some((id) => g.photos.has(id))) {
+          toast(`${other.name} is someone else in some of these photos, so they stay apart.`);
+          $('ps-name').value = oldName;
+          return;
+        }
+        merged = [other.anchor, g.anchor];
+        S.merges.push(merged);
+        name = other.name; // keep the spelling already in use
+      }
       S.names.set(g.anchor, name);
       const faces = coreFaces(g.members.filter((m) => m.face)).sort((a, b) => b.size - a.size);
       if (faces.length) {
         let p = S.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
-        if (!p && g.personId != null) p = S.people.find((x) => x.id === g.personId);
+        if (!p && person) p = person;
+        const before = p ? (({ url, descs, ...r }) => r)(p) : null;
         const descs = faces.slice(0, 30).map((m) => Float32Array.from(m.face.desc));
-        const avatar = await (await fetch(faces[0].avatarUrl)).blob();
+        const avatar = p && p.avatar && merged ? p.avatar : await (await fetch(faces[0].avatarUrl)).blob();
         const now = Date.now();
         // fingerprints are kept per face model (they only compare within one model)
         const byModel = { ...((p && p.faces) || {}), [S.faceModel]: [...descs, ...((p && p.descs) || [])].slice(0, 40) };
@@ -945,9 +977,20 @@ async function commitName() {
         await loadPeople();
         try { if (navigator.storage && navigator.storage.persist) S.persisted = await navigator.storage.persist(); } catch (_) { /* ignore */ }
         logEvent(`Saved ${name} (${descs.length} face samples)`);
+        const undo = async () => {
+          if (merged) S.merges = S.merges.filter((x) => x !== merged);
+          for (const m of g.members) S.names.delete(m.id);
+          for (const [id, n] of oldNames) S.names.set(id, n);
+          if (before) await db.put(before);
+          else { const created = S.people.find((x) => x.name === name); if (created) await db.del(created.id); }
+          await loadPeople();
+          regroup(); refreshRows(); renderHomePeople(); if (panelOpen) fillPersonSheet();
+        };
+        if (merged) toast(`Joined with ${other.name}: same person.`, 'Undo', undo);
+        else if (!p) toast(`Saved. ab3ath will know ${name} next time.`);
       } else {
         logEvent(`Named ${name} for this batch (no clear face to remember)`);
-        toast(`${name} has no clear face, so the name is kept for these photos only.`);
+        toast(merged ? `Joined with ${other.name}.` : `${name} has no clear face, so the name is kept for these photos only.`);
       }
     }
     regroup();
