@@ -8,7 +8,7 @@ Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), 
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
               gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages), lost and stuck (the app's own files), rest (memory given back)
 Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgone, chiplost, chiphang, chipwrong, chipaway
-iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page). This PC cannot open
+iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page), ownjpeg. This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
 """
 import asyncio, json, os, sys, threading, time
@@ -205,6 +205,23 @@ async def t_copies(b):
         check('nothing was sent without a tap', not await p.js('() => window.__shared'))
         await p.pg.locator('#send-all').click(); await p.pg.wait_for_timeout(500)
         check('the next tap sends', len((await p.js('() => window.__shared'))[0]) == 4)
+
+
+NO_SAVING = "'use strict'; OffscreenCanvas.prototype.convertToBlob = async () => { throw new DOMException('The encoding operation (either encoded or decoding) failed.', 'EncodingError'); };"
+ALIKE = """async () => { const out = [], small = (x) => { const c = new OffscreenCanvas(160, 160), g = c.getContext('2d'); g.drawImage(x, 0, 0, 160, 160); return g.getImageData(0, 0, 160, 160).data; };
+  for (const x of window.__ab3ath.S.photos) { const a = await createImageBitmap(x.file), b = await createImageBitmap(x.shareFile), p = small(a), q = small(b); let d = 0; for (let i = 0; i < p.length; i++) d += Math.abs(p[i] - q[i]); out.push([a.width === b.width && a.height === b.height, +(d / p.length).toFixed(2)]); } return out; }"""
+
+async def t_ownjpeg(b):
+    print('a browser that cannot save pictures (Safari 27 on macOS 26): the app writes the JPEG copies itself')
+    if BROWSER != 'chromium': return # this WebKit has no OffscreenCanvas, and is tested on Macs
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, "'use strict';", NO_SAVING, 'copies')
+        await p.open('?mode=cpu'); await p.pick(originals(p.files('meetup') + p.files('party', 3))); await p.done()
+        await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000)
+        sh = await p.js(SHARES); check('every photo has a JPEG copy', len(sh) == 10 and all(x[0].endswith('.jpg') and x[1] == 'image/jpeg' and x[2] > 20000 for x in sh), sh[:2])
+        a = await p.js(ALIKE); check('in full size, and looking the same', all(x[0] and x[1] < 2 for x in a), a)
+        rep = await p.js('() => window.__ab3ath.reportText()'); check('in the report', '10 made (by the app' in rep, [l for l in rep.split('\n') if 'copies' in l])
+        check('no errors', not p.errs, p.errs)
 
 
 async def t_badcopy(b):

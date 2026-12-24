@@ -35,13 +35,22 @@
           if (m.error) { r[k] = m.error; bad.push(n + ' ' + k + ' ' + m.error); continue; }
           var W = 640, H = Math.round(640 * r.open[0].split('x')[1] / r.open[0].split('x')[0]), a = await small(f, W, H), b = await small(m.file, W, H), d = differ(a[0], b[0]);
           var head = new TextDecoder('latin1').decode(await m.file.slice(0, 700).arrayBuffer()); if (tags(new DataView(await m.file.slice(0, 700).arrayBuffer())).includes(0x8825)) bad.push(n + ': the copy says where it was taken');
-          r[k] = [b[1] + 'x' + b[2], m.ms + ' ms', Math.round(m.file.size / 1000) + ' KB', 'differs ' + d, (head.match(/20\d\d:\d\d:\d\d \d\d:\d\d:\d\d/) || ['no date'])[0], m.file instanceof File ? 'on disk' : 'in memory'];
+          r[k] = [b[1] + 'x' + b[2], m.ms + ' ms', Math.round(m.file.size / 1000) + ' KB', 'differs ' + d, (head.match(/20\d\d:\d\d:\d\d \d\d:\d\d:\d\d/) || ['no date'])[0], m.file instanceof File ? 'on disk' : 'in memory', m.ours ? 'written by the app' : 'written by the browser'];
           if (d > 4) bad.push(n + ' ' + k + ' looks different: ' + d);
           if (!how && Math.max(b[1], b[2]) < Math.min(5000, Math.max(a[1], a[2]))) say('smaller', n + ' came out at ' + b[1] + 'x' + b[2]);
         }
       } catch (e) { r.error = String(e); bad.push(n + ' ' + e); }
       say('copy', r);
     }
+    // which ways of saving a picture work here at all
+    var ways = {}, tried = async function (name, f) { try { var r = await f(); ways[name] = r && (r.size || r.length) ? (r.type || r.slice(0, 22)) + ' ' + (r.size || r.length) : String(r); } catch (e) { ways[name] = String(e); } };
+    var page = function (w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, w, h / 2); return c; }, off = function (w, h) { var c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#c33'; x.fillRect(0, 0, w, h / 2); return c; };
+    for (let type of ['image/jpeg', 'image/png', 'image/webp']) {
+      await tried('toBlob ' + type, function () { return new Promise(function (r) { page(300, 150).toBlob(r, type, 0.9); }); });
+      await tried('toDataURL ' + type, async function () { return page(300, 150).toDataURL(type); });
+      await tried('convertToBlob ' + type, function () { return off(300, 150).convertToBlob({ type: type }); });
+    }
+    say('ways to save', ways);
     // what quality costs, next to the JPEG the iPhone's own picker makes
     try {
     var c = await createImageBitmap(files['night00.heic']), o = new OffscreenCanvas(c.width, c.height), sizes = {}; o.getContext('2d', { colorSpace: 'display-p3' }).drawImage(c, 0, 0); c.close();

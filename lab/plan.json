@@ -1,24 +1,21 @@
 {
  "refs": {
   "live": "15c47e07c40292bdacf11f236fa6db120378ee07",
-  "next": "b8565cdbff95cfd2ae51cca8031f5d624bf827c7",
+  "next": "63ea9100aaf25830452a240fb98c51e83bd9bd22",
   "gpu": "1011866558953bbe54a35a26477c1795a1b33790"
  },
- "ios": [],
- "mac": [],
- "android": [],
- "pick": [
-  {
-   "os": "macos-26-intel",
-   "runs": "26.5|iPhone 17|heic|8"
-  },
-  {
-   "os": "macos-26",
-   "runs": "26.5|iPhone 17|heic|12;26.5|iPhone 17|jpg|12"
-  },
+ "ios": [
   {
    "os": "xcode-27",
-   "runs": "27.2|iPhone 17|heic|12"
+   "runs": "27.2|iPhone 17|copytest|n=8;27.2|iPhone 17|next|ext=heic&n=8&hold=40|heic;27.0|iPhone 17|next|n=8&hold=20"
   }
- ]
+ ],
+ "mac": [
+  {
+   "os": "macos-26",
+   "runs": "copytest|n=8;next|ext=heic&n=16&hold=40|heic;gpu|n=16&hold=20||pw:latest"
+  }
+ ],
+ "android": [],
+ "pick": []
 }
