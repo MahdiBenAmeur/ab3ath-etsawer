@@ -2,8 +2,7 @@
 
     python lab/make_gpu.py <app folder>
 
-It holds no weights, only where they are in the files the app already has (the .onnx of the two finders, the .q8 packs of
-the two fingerprint models). Steps that belong together are joined (conv + activation + add), so the phone does fewer
+It holds no weights, only where they are in the files the app already has (the .q8 packs). Steps that belong together are joined (conv + activation + add), so the phone does fewer
 rounds. The answers each model must give for a test picture go in too: a phone whose graphics chip miscounts is caught.
 
 Tensors are [channels, height, width]. A step is a list of fields, see STEP below and Net.build in engine/gpu.js.
@@ -132,7 +131,7 @@ def convert(name, shape, outputs=None, small=None):
         elif op == 'Concat' and a['axis'] == 1 and all(i in val for i in n.input):
             ids = [val[i] for i in n.input]; assert all(T[i][0] % 4 == 0 for i in ids)
             st = {'op': 'cat', 'xs': ids, 'y': tensor(sum(T[i][0] for i in ids), *T[ids[0]][1:])}; val[n.output[0]] = st['y']; steps.append(st)
-        elif op == 'Concat' and name == 'yolox_nano' and not steps:
+        elif op == 'Concat' and name == 'people' and not steps:
             val[n.output[0]] = val[inp]  # the engine hands the picture over already folded into 12 channels
         elif op == 'Add' and all(i in val for i in n.input):
             raise SystemExit(f'{name}: an add that belongs to nothing: {n.input}')
@@ -170,28 +169,28 @@ chw = lambda im: im[..., :3].astype(np.float32).transpose(2, 0, 1)[None]
 plan = {}
 # faces: per cell and anchor one row of 15 (score, 4 box sides, 5 landmarks), strides 8, 16, 32
 heads = [('437', '438', '439'), ('462', '463', '464'), ('487', '488', '489')]
-W, T, steps, val = convert('scrfd', (3, 640, 640), {n: 1 for h in heads for n in h})
+W, T, steps, val = convert('faces', (3, 640, 640), {n: 1 for h in heads for n in h})
 row = 0
 for h in heads:
     ids = [val[n] for n in h]; _, hh, ww = T[ids[0]]
     steps.append({'op': 'rows', 'xs': ids, 'cols': [1, 4, 10], 'per': 2, 'row': row, 'sig': 1}); row += hh * ww * 2
-plan['scrfd'] = {'pack': int(W.pack is not None), 'picture': {'mean': [127.5] * 3, 'std': [128] * 3}, 'rows': row, 'cols': 15, 't': T, 'w': W.table, 'steps': steps}
-plan['scrfd']['check'] = sample(reference('scrfd', (chw(rgba(640, 640)) - 127.5) / 128)[None], 631)
+plan['faces'] = {'pack': int(W.pack is not None), 'picture': {'mean': [127.5] * 3, 'std': [128] * 3}, 'rows': row, 'cols': 15, 't': T, 'w': W.table, 'steps': steps}
+plan['faces']['check'] = sample(reference('faces', (chw(rgba(640, 640)) - 127.5) / 128, 'faces.weights')[None], 631)
 
 # people: per cell x, y, w, h, objectness, "person" (the other 79 classes are not computed)
-g = onnx.load(f'{app}/models/yolox_nano.onnx').graph
+g = onnx.load(f'{app}/models/people.onnx', load_external_data=False).graph
 prod = {o: n for n in g.node for o in n.output}
 last = prod[prod['output'].input[0]]
 heads = []
 for r in last.input:
     reg, obj, cls = prod[prod[r].input[0]].input; heads.append((reg, prod[obj].input[0], prod[cls].input[0]))
-W, T, steps, val = convert('yolox_nano', (12, 208, 208), {n: 1 for h in heads for n in h}, {h[2]: 4 for h in heads})
+W, T, steps, val = convert('people', (12, 208, 208), {n: 1 for h in heads for n in h}, {h[2]: 4 for h in heads})
 row = 0
 for h in heads:
     ids = [val[n] for n in h]; _, hh, ww = T[ids[0]]
     steps.append({'op': 'rows', 'xs': ids, 'cols': [4, 1, 1], 'per': 1, 'row': row, 'sig': 6}); row += hh * ww
-plan['yolox_nano'] = {'pack': int(W.pack is not None), 'picture': {'mean': [0] * 3, 'std': [1] * 3, 'fold': 1}, 'rows': row, 'cols': 6, 't': T, 'w': W.table, 'steps': steps}
-plan['yolox_nano']['check'] = sample(reference('yolox_nano', chw(rgba(416, 416))[:, ::-1])[:, :, :6], 53)
+plan['people'] = {'pack': int(W.pack is not None), 'picture': {'mean': [0] * 3, 'std': [1] * 3, 'fold': 1}, 'rows': row, 'cols': 6, 't': T, 'w': W.table, 'steps': steps}
+plan['people']['check'] = sample(reference('people', chw(rgba(416, 416))[:, ::-1], 'people.weights')[:, :, :6], 53)
 
 for name, (h, w), mean, std in (('r50', (112, 112), [127.5] * 3, [127.5] * 3),
                                 ('osnet_ain', (256, 128), [v * 255 for v in (0.485, 0.456, 0.406)], [v * 255 for v in (0.229, 0.224, 0.225)])):

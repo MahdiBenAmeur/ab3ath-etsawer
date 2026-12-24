@@ -6,24 +6,9 @@
  },
  "ios": [],
  "mac": [],
- "android": [
-  {
-   "api": "26",
-   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live-noquic|1465706;trace|http://localhost:8080/next/|next|1465706;next|n=8|start|1465706"
-  },
-  {
-   "api": "28",
-   "runs": "trace|http://localhost:8080/next/|next|1465706;next|n=8|start|1465706"
-  }
- ],
- "pick": [
-  {
-   "os": "macos-26-intel",
-   "runs": "26.5|iPhone 17|heic|8"
-  },
-  {
-   "os": "macos-15-intel",
-   "runs": "18.6|iPhone 16|heic|8"
-  }
+ "android": [],
+ "pick": [],
+ "words": [
+  "macos-15"
  ]
 }

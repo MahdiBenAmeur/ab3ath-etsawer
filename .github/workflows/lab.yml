@@ -17,10 +17,11 @@ jobs:
       mac: ${{ steps.p.outputs.mac }}
       android: ${{ steps.p.outputs.android }}
       pick: ${{ steps.p.outputs.pick }}
+      words: ${{ steps.p.outputs.words }}
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: for k in ios mac android pick; do echo "$k=$(jq -c --arg k $k '.[$k] // []' lab/plan.json)" >> "$GITHUB_OUTPUT"; done
+        run: for k in ios mac android pick words; do echo "$k=$(jq -c --arg k $k '.[$k] // []' lab/plan.json)" >> "$GITHUB_OUTPUT"; done
   photos:
     if: ${{ !contains(github.event.head_commit.message, '[no lab]') }}
     runs-on: ubuntu-latest
@@ -90,6 +91,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "picker-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }
+  words:
+    needs: plan
+    if: needs.plan.outputs.words != '[]'
+    strategy: { fail-fast: false, matrix: { os: "${{ fromJSON(needs.plan.outputs.words) }}" } }
+    name: The picker's words on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/lab; python3 lab/words.py | tee /tmp/lab/words.txt | cut -c1-600
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "words-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }
   mac:
     needs: [plan, photos]
     if: needs.plan.outputs.mac != '[]'
