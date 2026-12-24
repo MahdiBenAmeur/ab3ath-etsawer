@@ -6,20 +6,9 @@
  },
  "ios": [],
  "mac": [],
- "android": [
-  {
-   "api": "31",
-   "runs": "next|hand=1|hand|chrome;next|hand=1|hand|new"
-  },
-  {
-   "api": "34",
-   "runs": "next|hand=1|hand|chrome;next|hand=1|hand|new"
-  },
-  {
-   "api": "36",
-   "runs": "next|hand=1|hand|chrome;next|hand=1|hand|new"
-  }
- ],
+ "android": [],
  "pick": [],
- "words": []
+ "words": [
+  "macos-15"
+ ]
 }

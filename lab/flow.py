@@ -515,7 +515,10 @@ async def t_offline(b):
         await p.open(ready=False)
         await p.pg.wait_for_function("window.__ab3ath.S.engine.offline", timeout=60000); i = await p.info(); await p.shot('offline')
         check('says so', 'connection' in i['text'], i['text'])
-        await p.pick(p.files('meetup')); await p.pg.wait_for_timeout(1500); await p.shot('offline-scan')
+        await p.pick(p.files('meetup')); await p.pg.wait_for_timeout(1500) # (it tries once more first)
+        try: await p.pg.wait_for_function("document.getElementById('scan-title').textContent === 'No connection'", timeout=20000)
+        except Exception: pass # said below
+        await p.shot('offline-scan')
         title, eta = await p.js("() => [document.getElementById('scan-title').textContent, document.getElementById('scan-eta').textContent]")
         check('photos wait', title == 'No connection' and 'back online' in eta, [title, eta])
         await p.ctx.unroute('**/models/**'); t = time.time()
