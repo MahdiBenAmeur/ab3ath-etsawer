@@ -161,7 +161,8 @@ final class Robot: XCTestCase {
     @discardableResult func openPage(_ more: String = "", again: Bool = false) -> Bool {
         if again { safari.terminate(); sleep(2) }
         let before = told("page")
-        safari.activate()
+        // A simulator that has just started may need more than the minute an app gets to open (iOS 26.5): try again.
+        for _ in 0..<4 { safari.activate(); if safari.wait(for: .runningForeground, timeout: 20) { break }; say("Safari is slow") }
         if let u = URL(string: labPage + more) { XCUIDevice.shared.system.open(u) }
         // The old page can still be there while the new one loads. A tap on it opens photos for a page that is about to go.
         let end = Date().addingTimeInterval(120)
