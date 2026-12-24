@@ -335,11 +335,12 @@ def loaded(paths): return [{'name': os.path.basename(f), 'mimeType': 'image/jpeg
 async def t_changed(b):
     print('the phone changes the photos after they were chosen (Android 13 and newer make them again; Chrome then refuses to read them)')
     import tempfile, shutil
-    async def night(ua, when, slow=True, n=7):
+    async def night(ua, when, slow=True, n=7, disk=False):
         with tempfile.TemporaryDirectory() as d:
             files = [shutil.copy(f, os.path.join(d, f'{i}.jpg')) for i, f in enumerate(p0.files('meetup')[:n])]
             async with Phone(b, user_agent=ua, service_workers='block') as p:
                 if slow: await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 700));")
+                if disk: await patched(p, 'async function put(name, bytes, at = 0) {', "async function put(name, bytes, at = 0) {\n  if (name[0] === 'p') await wait(600);", 'keep')
                 await p.open('?mode=cpu&lanes=1'); await p.pick(files)
                 await p.pg.wait_for_timeout(when)
                 for f in files: os.utime(f, (time.time() + 60, time.time() + 60))
@@ -351,6 +352,7 @@ async def t_changed(b):
     p0 = Phone(b)
     i, read, errs = await night(ANDROID % ('', ''), 1200); check('in the middle of a scan: none is lost', i['ok'] == 7 and i['bad'] == 0 and i['dup'] == 0 and not errs, [i['ok'], i['bad'], errs, i['log'][-4:] if i['bad'] else ''])
     check('and all of them can be sent', read == 7, read)
+    i, read, errs = await night(ANDROID % ('', ''), 1200, slow=False, disk=True); check('a slow disk: read in time all the same', i['ok'] == 7 and i['bad'] == 0 and read == 7 and not errs, [i['ok'], i['bad'], read, errs, [l for l in i['log'] if 'cop' in l]])
     # the scanner is refused at first, before the copy is on disk: it waits for that one and tries again
     async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
         await patched(p, 'async function decode(file) {', "const once = new Set();\nasync function decode(file) {\n  if (!once.has(file.size)) { once.add(file.size); throw new Error('The source image could not be decoded.'); }")
