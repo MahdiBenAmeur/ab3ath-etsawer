@@ -3,8 +3,8 @@
  *   needs no network. All of them are saved together when a new version arrives, so versions never mix.
  * - The page itself comes from the network, so updates show up on the next open; when the connection is slow (2.5 s)
  *   or gone, the saved page opens instead.
- * - Models and the ONNX runtime: saved once. They are large and their addresses never change content (bump MODEL_CACHE
- *   when a model file changes).
+ * - Models and the ONNX runtime: saved once, by the scanner itself (fetchModel in engine/worker.js, which has the same cache
+ *   names). They are large and their addresses never change content (bump MODEL_CACHE when a model file changes).
  */
 const V = '59'; // the release (lab/release.py sets it everywhere)
 const SHELL_CACHE = 'ab3ath-shell-' + V;
@@ -58,6 +58,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (req.cache === 'no-store') return; // the scanner is downloading and saves the file itself
   if (url.origin === self.location.origin) {
     if (url.pathname.includes('/testphotos/')) return;
     if (url.pathname.includes('/models/')) event.respondWith(saved(req, MODEL_CACHE, plain(req.url)));
