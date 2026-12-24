@@ -6,7 +6,7 @@ Normal use:   first (first visit), pick (file picker), name, send, more (add mor
               during (add photos in the middle of a scan)
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
-              gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages), lost and stuck (the app's own files)
+              gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages), lost and stuck (the app's own files), rest (memory given back)
 Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgone, chiplost, chiphang, chipwrong, chipaway
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page). This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
@@ -337,6 +337,28 @@ async def on_chip(b, name, find, put, photos, script=None, before=None):
         return i, first
 
 
+AWAY = "let away = false; Object.defineProperty(document, 'hidden', { get: () => away }); window.__away = (v) => { away = v; document.dispatchEvent(new Event('visibilitychange')); };"
+
+
+async def t_rest(b):
+    print('the scanner rests while the person is in another app')
+    async with Phone(b, service_workers='block') as p:
+        await p.pg.add_init_script(AWAY)
+        await p.open()
+        await p.js('() => window.__away(true)'); await p.js('() => window.__away(false)'); i = await p.info()
+        check('not on the first screen', await p.js('() => window.__ab3ath.S.engine.crew.length') >= 1 and await p.js('() => window.__ab3ath.S.engine.state') == 'ready')
+        await p.pick(p.files('meetup')); await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 2', timeout=60000)
+        await p.js('() => window.__away(true)'); n = await p.js('() => window.__ab3ath.S.engine.crew.length'); await p.js('() => window.__away(false)')
+        check('not in the middle of a scan', n >= 1); await p.done(); i = await p.info(); check('which goes on', i['ok'] == 7 and i['dup'] == 0, i['ok'])
+        await p.js('() => window.__away(true)'); e = await p.js("() => [window.__ab3ath.S.engine.crew.length, window.__ab3ath.S.engine.state]"); await p.js('() => window.__away(false)')
+        check('after it: no scanner left in memory', e == [0, 'resting'], e)
+        i = await p.info(); check('the results are still there', len(i['main']) == 6 and i['screen'] == 'results', i['main'])
+        await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(700)
+        check('and can be sent', len((await p.js('() => (window.__shared || [[]])[0]'))) == 7, await p.js('() => window.__shared'))
+        await p.pick(p.files('party', 6), '#add-more'); await p.done(); i = await p.info()
+        check('more photos wake it up', i['ok'] == 13 and i['bad'] == 0 and i['dup'] == 0, i['log'][-4:]); check('no errors', not p.errs, p.errs)
+
+
 async def t_chip(b):
     async with Phone(b) as p:
         print('the graphics chip')
@@ -376,7 +398,7 @@ async def t_chipaway(b):
     print('locked phone or another app: the phone takes the graphics chip away')
     async with Phone(b, service_workers='block') as p:
         await patched(p, "  if (m.type === 'init') enqueue(", "  if (m.type === 'gone') { chip.device.destroy(); return; }\n  if (m.type === 'init') enqueue(")
-        await p.pg.add_init_script("let away = false; Object.defineProperty(document, 'hidden', { get: () => away }); window.__away = (v) => { away = v; document.dispatchEvent(new Event('visibilitychange')); };")
+        await p.pg.add_init_script(AWAY)
         await p.open(); i = await p.info()
         if not own(i): print(NO_CHIP); return
         await p.pick(p.files('bday')); await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 3', timeout=60000)
