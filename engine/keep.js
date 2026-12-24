@@ -18,7 +18,7 @@
  *                                                another open page has one). load: go on with it right away, → { night } as well
  *               { again }                      the page was away and is back (Safari takes the lock from a page it puts aside)
  * Also out:     { copied: n, night, file }     that copy, now on disk instead of in memory
- *               { kept: n, night, file }       that photo, on disk (file: null: it is not)
+ *               { kept: n, night, file, read } that photo, on disk (file: null: it is not). read: after so many ms it was read
  *               { full: why }                  no more photos are kept, the rest is
  *               { off: why }                   there is no disk for us (private tabs), or it broke: nothing is kept */
 'use strict';
@@ -157,6 +157,20 @@ async function load(id) {
   return { id, rest: n.rest, model: n.model, photos: photos.filter(Boolean) }; // (without the ones the page was closed on before they were written)
 }
 
+/* ---------- reading ahead ---------- */
+/* On Android a chosen photo can become unreadable within seconds (see OWN_COPY in app.js). Writing is the slow half of a copy, so
+ * the photos are read first, as many as may be in memory at a time, and written one after the other. */
+const AHEAD = (navigator.deviceMemory || 4) >= 4 ? 16e7 : 8e7; // bytes. (Chrome says 8 for all phones with more)
+let held = 0, reading = 0;
+function ahead() {
+  for (const m of later) {
+    if (reading >= 3 || (held && held + m.file.size > AHEAD)) return;
+    if (!m.back || m.early) continue;
+    held += m.file.size; reading++;
+    m.early = m.file.arrayBuffer().catch(() => null).then((b) => { m.read = Math.round(performance.now() - m.came); reading--; ahead(); return b; });
+  }
+}
+
 /* ---------- messages ---------- */
 let full = false;
 async function handle(m) {
@@ -178,8 +192,8 @@ async function handle(m) {
     const { name } = folder;
     if (!(await navigator.locks.query()).held.some((l) => l.name === name)) unlock = await lock(name, 100) || unlock;
   } else if (m.photo || m.copy) {
-    const n = m.photo || m.copy, name = (m.photo ? 'p' : 'c') + n, bytes = !full && await m.file.arrayBuffer().catch(() => null);
-    const back = (file) => { if (m.back) postMessage({ kept: n, night: folder.name.slice(6), file }); };
+    const n = m.photo || m.copy, name = (m.photo ? 'p' : 'c') + n, bytes = !full && await (m.early || m.file.arrayBuffer().catch(() => null));
+    const back = (file) => { if (m.back) postMessage({ kept: n, night: folder.name.slice(6), file, read: m.read }); };
     if (!bytes) { back(null); return; } // (it cannot be read: the scanner will say so)
     const size = bytes.byteLength;
     let entry;
@@ -203,11 +217,13 @@ async function handle(m) {
 const soon = [], later = []; // notes are small and go first, the photos after them
 let busy = false, off = false;
 onmessage = async ({ data }) => {
-  if (data.drop) later.length = 0;
+  if (data.drop) for (const m of later.splice(0)) if (m.early) held -= m.file.size;
+  if (data.back) data.came = performance.now();
   (data.photo || data.copy ? later : soon).push(data);
+  ahead();
   if (busy) return;
   busy = true;
-  for (let m; (m = soon.shift() || later.shift());) {
+  for (let m; (m = soon.shift() || later.shift()); m.early && (m.early = null, held -= m.file.size, ahead())) {
     if (off) { if (m.ask) postMessage({ ask: m.ask }); continue; }
     try { await handle(m); } catch (e) {
       off = true;
