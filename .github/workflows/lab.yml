@@ -35,26 +35,26 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.ios) }}
-    name: iOS ${{ matrix.ios }} ${{ matrix.device }} ${{ matrix.targets }}
+    name: iPhones on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@v4
         with: { name: photos, path: /tmp/lab-photos }
-      - name: app versions, certificates, HEIC copies
+      - name: app versions, HEIC copies
         run: |
-          for t in $(jq -r '.refs | keys[]' lab/plan.json); do git worktree add --detach "$RUNNER_TEMP/app-$t" "$(jq -r --arg t $t '.refs[$t]' lab/plan.json)"; done
-          bash lab/certs.sh /tmp/lab-certs
+          for t in $(jq -r '.refs | keys[]' lab/plan.json); do git worktree add --detach "$RUNNER_TEMP/app-$t" "$(jq -r --arg t $t '.refs[$t]' lab/plan.json)" 2>&1 | tail -1; done
           for f in /tmp/lab-photos/jpg/*.jpg; do sips -s format heic -s formatOptions 80 "$f" --out "${f%.jpg}.heic" >/dev/null; done
-          ls -la /tmp/lab-photos/jpg | head -40
           xcrun simctl list runtimes; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu
       - name: run
+        env: { RUNS: "${{ matrix.runs }}" }
         run: |
           export LAB_PHOTOS=/tmp/lab-photos/jpg LAB_ROOTS=""
           for t in $(jq -r '.refs | keys[]' lab/plan.json); do LAB_ROOTS="$LAB_ROOTS --root $t=$RUNNER_TEMP/app-$t"; done; export LAB_ROOTS
-          for t in ${{ matrix.targets }}; do bash lab/ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "$t" "${{ matrix.query }}" "${{ matrix.tag }}" || true; done
+          IFS=';' read -ra LIST <<< "$RUNS"
+          for r in "${LIST[@]}"; do IFS='|' read -r v d t q tag <<< "$r"; bash lab/ios.sh "$v" "$d" "$t" "$q" "$tag" || true; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "ios-${{ matrix.ios }}-${{ strategy.job-index }}", path: /tmp/lab, retention-days: 5 }
+        with: { name: "iphones-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }

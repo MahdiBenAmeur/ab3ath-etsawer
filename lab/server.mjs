@@ -29,7 +29,7 @@ function record(o) {
 }
 
 function handler(req, res) {
-  const url = new URL(req.url, 'https://localhost');
+  const url = new URL(req.url, 'http://localhost');
   const p = decodeURIComponent(url.pathname);
   if (req.method === 'POST' && p === '/lab/log') {
     let body = '';

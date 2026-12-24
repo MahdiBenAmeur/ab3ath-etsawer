@@ -9,11 +9,10 @@ DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | 
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
 UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER does not run on $DEV"; exit 0; }
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
-xcrun simctl keychain "$UDID" add-root-cert /tmp/lab-certs/ca.pem
-node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --port 8443 --cert /tmp/lab-certs/cert.pem --key /tmp/lab-certs/key.pem --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
+node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
-URL="https://localhost:8443/$TARGET/?lab=$RUN&$QUERY"
+URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"
 echo "== $RUN  $URL"
 xcrun simctl openurl "$UDID" "$URL"
 for i in $(seq 1 ${LAB_TIMEOUT:-360}); do
