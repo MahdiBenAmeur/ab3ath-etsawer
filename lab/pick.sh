@@ -21,7 +21,8 @@ SRV=$!; sleep 1
 PAGE="http://localhost:8080/lab/pick.html?lab=$RUN"
 xcrun simctl openurl "$UDID" "$PAGE"; sleep 8
 echo "== $RUN"
-TEST_RUNNER_OUT=/tmp/lab TEST_RUNNER_NAME=$RUN TEST_RUNNER_PAGE="$PAGE" TEST_RUNNER_PICK=$N xcodebuild test-without-building -xctestrun "$(ls /tmp/robot/out/Build/Products/*.xctestrun | head -1)" -destination "id=$UDID" -resultBundlePath "/tmp/$RUN.xcresult" > /tmp/lab/$RUN.xcodebuild.txt 2>&1 &
+ALLOWED=900; PICK_TIMEOUT=1200; [ "$(uname -m)" = x86_64 ] && { ALLOWED=1700; PICK_TIMEOUT=2300; } # Intel Macs are slow
+TEST_RUNNER_ALLOWED=$ALLOWED TEST_RUNNER_OUT=/tmp/lab TEST_RUNNER_NAME=$RUN TEST_RUNNER_PAGE="$PAGE" TEST_RUNNER_PICK=$N xcodebuild test-without-building -xctestrun "$(ls /tmp/robot/out/Build/Products/*.xctestrun | head -1)" -destination "id=$UDID" -resultBundlePath "/tmp/$RUN.xcresult" > /tmp/lab/$RUN.xcodebuild.txt 2>&1 &
 XB=$!; for i in $(seq 1 ${PICK_TIMEOUT:-900}); do kill -0 $XB 2>/dev/null || break; sleep 1; done; kill $XB 2>/dev/null; wait $XB 2>/dev/null
 kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
 xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"

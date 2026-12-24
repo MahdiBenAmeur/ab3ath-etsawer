@@ -8,11 +8,18 @@ export ANDROID_AVD_HOME=$HOME/avd; mkdir -p "$ANDROID_AVD_HOME" /tmp/lab
 IMG="system-images;android-$API;google_apis;x86_64"
 yes | sdkmanager --install emulator "$IMG" > /tmp/lab/sdk.txt 2>&1 || { tail -5 /tmp/lab/sdk.txt; echo "::warning::no emulator image for Android API $API"; exit 0; }
 echo no | avdmanager --silent create avd -n phone -k "$IMG" -d pixel_5 --force || exit 0
-[ "${API%%.*}" -ge 37 ] && MORE="-feature -ReadColorBufferDma" # Android 17 crashes over it when the graphics are drawn in software
-emulator ${MORE:-} -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none -memory "$RAM" -cores 4 > /tmp/lab/emulator-$API.txt 2>&1 &
-timeout 120 adb wait-for-device
-for i in $(seq 1 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
-adb root > /dev/null 2>&1; sleep 4; timeout 60 adb wait-for-device
+# Who draws the screen. Android 17 crashes over and over with the usual way, so there the others get a try until one shows a picture
+WAYS=swiftshader_indirect; [ "${API%%.*}" -ge 37 ] && { WAYS="swangle_indirect lavapipe guest auto"; emulator -help-gpu 2>&1 | head -40; }
+for G in $WAYS; do
+  emulator -avd phone -no-window -gpu $G -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none -memory "$RAM" -cores 4 > "/tmp/lab/emulator-$API-$G.txt" 2>&1 & EMU=$!
+  timeout 120 adb wait-for-device
+  for i in $(seq 1 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+  if [ "$WAYS" = "$G" ]; then break; fi
+  for i in $(seq 1 25); do [ "$(adb exec-out screencap -p 2>/dev/null | head -c 4 | xxd -p)" = 89504e47 ] && { SEEN=$G; break; }; sleep 3; done
+  echo "Android $API drawn by $G: ${SEEN:-nothing to see}, $(adb shell getprop ro.hardware.egl | tr -d '\r') $(adb shell getprop ro.hardware.vulkan | tr -d '\r')"; [ -n "${SEEN:-}" ] && break
+  adb logcat -b crash -d 2>/dev/null | tail -40 > "/tmp/lab/crash-$API-$G.txt"; adb emu kill > /dev/null 2>&1; sleep 6; kill -9 $EMU 2>/dev/null; sleep 2
+done
+[ "${API%%.*}" -ge 37 ] || adb root > /dev/null 2>&1; sleep 4; timeout 60 adb wait-for-device
 for i in $(seq 1 90); do adb shell pm path android 2>/dev/null | grep -q package: && break; sleep 2; done # Android 17 says it has started long before it has
 OS=$(adb shell getprop ro.build.version.release | tr -d '\r')
 echo "Android $OS (API $API), $(adb shell cat /proc/meminfo | head -1 | tr -d '\r')"

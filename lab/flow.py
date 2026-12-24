@@ -351,11 +351,15 @@ async def t_offline(b):
     async with Phone(b, service_workers='block') as p:
         await p.ctx.route('**/models/**', lambda r: r.abort())
         await p.open(ready=False)
-        await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'error'", timeout=60000); i = await p.info(); await p.shot('offline')
+        await p.pg.wait_for_function("window.__ab3ath.S.engine.offline", timeout=60000); i = await p.info(); await p.shot('offline')
         check('says so', 'connection' in i['text'], i['text'])
-        await p.ctx.unroute('**/models/**')
-        await p.js("() => window.dispatchEvent(new Event('online'))"); await p.ready(); i = await p.info()
-        check('goes on when back online', i['stats'], i['text'])
+        await p.pick(p.files('meetup')); await p.pg.wait_for_timeout(1500); await p.shot('offline-scan')
+        title, eta = await p.js("() => [document.getElementById('scan-title').textContent, document.getElementById('scan-eta').textContent]")
+        check('photos wait', title == 'No connection' and 'back online' in eta, [title, eta])
+        await p.ctx.unroute('**/models/**'); t = time.time()
+        await p.done(); i = await p.info()
+        check('goes on by itself', i['ok'] == 7, f"{time.time() - t:.0f} s, {i['ok']} photos, {i['text']}")
+        check('no error', not p.errs, p.errs)
 
 
 class BadWifi(SimpleHTTPRequestHandler):

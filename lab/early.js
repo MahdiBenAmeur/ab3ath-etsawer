@@ -16,6 +16,11 @@
     var key = 'lab:loads:' + LAB.run;
     LAB.load = 1 + (parseInt(localStorage.getItem(key), 10) || 0);
     localStorage.setItem(key, String(LAB.load));
+    // a page that is left or opened again says goodbye; one that dies does not
+    LAB.left = localStorage.getItem(key + ':left') === '1';
+    localStorage.removeItem(key + ':left');
+    window.addEventListener('pagehide', function () { try { localStorage.setItem(key + ':left', '1'); } catch (e) { /* no storage */ } });
+    window.addEventListener('pageshow', function () { try { localStorage.removeItem(key + ':left'); } catch (e) { /* no storage */ } });
   } catch (e) { LAB.load = -1; }
   window.addEventListener('error', function (e) {
     LAB.log('page-error', (e.message || 'resource failed: ' + (e.target && (e.target.src || e.target.href))) + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
@@ -28,7 +33,7 @@
   function has(f) { try { return !!f(); } catch (e) { return false; } }
   function simd() { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); }
   LAB.log('page', {
-    ua: navigator.userAgent, isolated: window.crossOriginIsolated, secure: window.isSecureContext,
+    ua: navigator.userAgent, left: !!LAB.left, isolated: window.crossOriginIsolated, secure: window.isSecureContext,
     gpu: has(function () { return navigator.gpu; }), sw: has(function () { return navigator.serviceWorker; }),
     controlled: has(function () { return navigator.serviceWorker.controller; }),
     offscreen: typeof OffscreenCanvas, cib: typeof createImageBitmap, sab: typeof SharedArrayBuffer,

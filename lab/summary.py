@@ -34,7 +34,8 @@ if rp:
         if l.startswith(('Per photo', 'Model download', 'Browser:')) or 'witching' in l or 'rror' in l: print('  ', l[:200])
 last = [r for r in log if r['kind'] == 'alive']
 if last and not dn: print('LAST SEEN:', last[-1]['data'])
-print('RESULT  :', ('OK' if dn and dn[-1]['data'].get('ok') and loads == 1 else 'FAILED'), '| loads', loads, '|', dn[-1]['data'].get('why') if dn else 'never finished')
+died = sum(1 for r in log if r['kind'] == 'RELOADED')
+print('RESULT  :', ('OK' if dn and dn[-1]['data'].get('ok') and not died else 'FAILED'), '| loads', loads, '| died', died, '|', dn[-1]['data'].get('why') if dn else 'never finished')
 if mem:
     pk = max(mem, key=lambda r: r['both']); print(f"MEMORY  : peak {pk['both']} MB (page {pk['web']}, gpu {pk['gpu']}) at {pk['s']} s; page alone peaked at {max(r['web'] for r in mem)} MB")
     step = max(1, len(mem) // 40); print('  over time (page+gpu MB):', ' '.join(str(max(x['both'] for x in mem[i:i + step])) for i in range(0, len(mem), step)))

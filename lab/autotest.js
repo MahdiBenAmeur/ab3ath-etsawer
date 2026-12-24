@@ -16,7 +16,7 @@
 
   // a second load means the page was killed: say so, do not start the work again and again
   if (LAB.load > 2) { log('gave-up', 'page loaded ' + LAB.load + ' times'); log('done', { ok: false, why: 'reload loop', loads: LAB.load }); phase = 'stopped'; return; }
-  if (LAB.load === 2) log('RELOADED', 'the browser reloaded the page');
+  if (LAB.load === 2) log(LAB.left ? 'opened-again' : 'RELOADED', LAB.left ? 'the page was opened a second time' : 'the page died and the browser reloaded it');
 
   function getPhotos(cb) {
     var x = new XMLHttpRequest();

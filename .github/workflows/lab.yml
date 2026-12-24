@@ -41,7 +41,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.ios) }}
     name: iPhones on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -71,7 +71,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.pick) }}
     name: Photo picker on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

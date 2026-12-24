@@ -3,21 +3,36 @@ import UIKit
 
 /// Picks photos in the iPhone's real photo picker, the way a person does, and writes down what it sees.
 final class Robot: XCTestCase {
+    /// One thing on the screen.
+    struct Thing {
+        let kind: XCUIElement.ElementType
+        let label: String
+        let id: String
+        let value: String
+        let chosen: Bool
+        let frame: CGRect
+    }
+
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-    let env = ProcessInfo.processInfo.environment
-    var out = "/tmp/lab"
-    var name = "pick"
-    var page = ""
-    var want = 12
-    var step = 0
+    let settings = ProcessInfo.processInfo.environment
+    var labFolder = "/tmp/lab"
+    var labName = "pick"
+    var labPage = ""
+    var labCount = 12
+    var labStep = 0
+    let started = Date()
+    var allowed: TimeInterval = 1200
 
     override func setUp() {
         continueAfterFailure = true
-        out = env["OUT"] ?? out
-        name = env["NAME"] ?? name
-        page = env["PAGE"] ?? page
-        want = Int(env["PICK"] ?? "") ?? want
+        labFolder = settings["OUT"] ?? labFolder
+        labName = settings["NAME"] ?? labName
+        labPage = settings["PAGE"] ?? labPage
+        labCount = Int(settings["PICK"] ?? "") ?? labCount
+        allowed = Double(settings["ALLOWED"] ?? "") ?? allowed
     }
+
+    // MARK: writing down
 
     func say(_ kind: String, _ more: [String: Any] = [:]) {
         var d: [String: Any] = more
@@ -26,29 +41,50 @@ final class Robot: XCTestCase {
         guard let data = try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys]) else { return }
         let line = (String(data: data, encoding: .utf8) ?? "") + "\n"
         print("ROBOT " + line)
-        let path = "\(out)/\(name).robot.jsonl"
+        let path = "\(labFolder)/\(labName).robot.jsonl"
         if !FileManager.default.fileExists(atPath: path) { _ = FileManager.default.createFile(atPath: path, contents: nil, attributes: nil) }
         if let h = FileHandle(forWritingAtPath: path) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() }
     }
 
-    func look(_ what: String, tree: Bool = false) {
-        step += 1
-        let path = "\(out)/\(name)." + String(format: "%02d", step) + "-" + what
+    /// A picture of the screen, and if asked, the names of everything on it.
+    func look(_ what: String, names: Bool = false) {
+        labStep += 1
+        let path = "\(labFolder)/\(labName)." + String(format: "%02d", labStep) + "-" + what
         if let jpg = XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.6) { try? jpg.write(to: URL(fileURLWithPath: path + ".jpg")) }
-        if tree { try? safari.debugDescription.write(toFile: path + ".txt", atomically: true, encoding: .utf8) }
+        guard names else { return }
+        var text = ""
+        for t in things() where !t.label.isEmpty || !t.id.isEmpty {
+            text += "\(t.kind.rawValue) '\(t.label)' id '\(t.id)' value '\(t.value)'\(t.chosen ? " CHOSEN" : "") \(Int(t.frame.minX)),\(Int(t.frame.minY)) \(Int(t.frame.width))x\(Int(t.frame.height))\n"
+        }
+        try? text.write(toFile: path + ".txt", atomically: true, encoding: .utf8)
     }
 
-    func find(_ labels: [String], wait: TimeInterval = 6) -> XCUIElement? {
+    // MARK: seeing and touching
+
+    /// Everything on the screen, read in one go. (Asking for things one by one takes seconds each on these machines.)
+    func things() -> [Thing] {
+        guard let top = try? safari.snapshot() else { return [] }
+        var all: [Thing] = []
+        var left: [XCUIElementSnapshot] = [top]
+        while let s = left.popLast() {
+            let v = s.value as? String ?? ""
+            all.append(Thing(kind: s.elementType, label: s.label, id: s.identifier, value: v, chosen: s.isSelected, frame: s.frame))
+            left.append(contentsOf: s.children.reversed())
+        }
+        return all
+    }
+
+    /// The first of these names that is on the screen.
+    func find(_ labels: [String], wait: TimeInterval = 6) -> Thing? {
         let end = Date().addingTimeInterval(wait)
         while true {
+            let all = things().filter { $0.frame.width > 4 && $0.frame.height > 4 }
             for l in labels {
-                for q in [safari.buttons, safari.cells, safari.staticTexts, safari.switches, safari.otherElements] {
-                    let e = q[l].firstMatch
-                    if e.exists && e.frame.width > 0 { return e }
-                }
+                if let t = all.last(where: { $0.label == l && ($0.kind == .button || $0.kind == .cell || $0.kind == .menuItem || $0.kind == .switch) }) { return t }
+                if let t = all.last(where: { $0.label == l }) { return t }
             }
             if Date() > end { return nil }
-            usleep(200_000)
+            usleep(300_000)
         }
     }
 
@@ -56,94 +92,121 @@ final class Robot: XCTestCase {
         safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
     }
 
-    @discardableResult func tap(_ labels: [String], wait: TimeInterval = 6) -> Bool {
-        guard let e = find(labels, wait: wait) else { say("missing", ["labels": labels]); return false }
-        say("tap", ["label": e.label, "frame": "\(e.frame)"])
-        press(e.frame)
+    @discardableResult func touch(_ labels: [String], wait: TimeInterval = 6) -> Bool {
+        guard let t = find(labels, wait: wait) else { say("missing", ["labels": labels]); return false }
+        say("tap", ["label": t.label, "frame": "\(t.frame)"])
+        press(t.frame)
         return true
     }
 
-    /// The photos on screen.
+    /// The photos on the screen, first to last.
     func photos() -> [CGRect] {
         let screen = safari.frame
-        for q in [safari.images, safari.cells, safari.buttons, safari.otherElements] {
-            let m = q.matching(NSPredicate(format: "label BEGINSWITH[c] 'Photo' OR identifier BEGINSWITH 'PXGGridLayout'"))
-            if m.count < 4 { continue }
-            var found: [CGRect] = []
-            for e in m.allElementsBoundByIndex {
-                let f = e.frame
-                if f.width > 50 && f.width < screen.width * 0.6 && f.height > 50 && f.minY > screen.height * 0.17 && f.maxY < screen.height * 0.9 { found.append(f) }
-            }
-            if found.count >= 4 { return found }
+        var found: [CGRect] = []
+        for t in things() where t.label.hasPrefix("Photo") || t.id.hasPrefix("PXGGridLayout") || t.kind == .image {
+            let f = t.frame
+            guard f.width > 50, f.width < screen.width * 0.6, f.height > 50, f.minY > screen.height * 0.17, f.maxY < screen.height * 0.9 else { continue }
+            if found.contains(where: { abs($0.midX - f.midX) < 20 && abs($0.midY - f.midY) < 20 }) { continue }
+            found.append(f)
         }
-        return []
+        return found.sorted { $0.midY != $1.midY ? $0.midY < $1.midY : $0.midX < $1.midX }
     }
 
     /// How many times the page got photos so far.
     func got() -> Int {
-        guard let s = try? String(contentsOfFile: "\(out)/\(name).jsonl", encoding: .utf8) else { return 0 }
+        guard let s = try? String(contentsOfFile: "\(labFolder)/\(labName).jsonl", encoding: .utf8) else { return 0 }
         return s.components(separatedBy: "\"kind\":\"picked\"").count - 1
     }
 
-    func open(_ more: String = "") -> Bool {
+    // MARK: the steps
+
+    @discardableResult func openPage(_ more: String = "", again: Bool = false) -> Bool {
+        if again { safari.terminate(); sleep(2) }
         safari.activate()
-        if let u = URL(string: page + more) { XCUIDevice.shared.system.open(u) }
-        let ok = safari.webViews.buttons["Choose photos"].firstMatch.waitForExistence(timeout: 40)
-        if !ok { say("no page"); look("no-page", tree: true) }
+        if let u = URL(string: labPage + more) { XCUIDevice.shared.system.open(u) }
+        let ok = find(["Choose photos"], wait: 60) != nil
+        if !ok { say("no page"); look("no-page", names: true) }
         return ok
     }
 
-    func options(_ run: String, _ format: String?) -> Bool {
-        guard find(["Options"], wait: 2) != nil else { return false }
-        tap(["Options"]); sleep(2); look(run + "-options", tree: true)
+    /// Opens the picker's Options, and chooses a format there if one is given.
+    func options(_ title: String, _ format: String?) -> Bool {
+        guard touch(["Options"], wait: 3) else { return false }
+        sleep(2)
+        look(title + "-options", names: true)
         if let f = format {
-            if find([f], wait: 1) == nil { tap(["Format"], wait: 2); sleep(1); look(run + "-format", tree: true) }
-            tap([f], wait: 2); sleep(1); look(run + "-set", tree: true)
+            if find([f], wait: 1) == nil { touch(["Format", "Photo Format", "File Format"], wait: 2); sleep(1); look(title + "-format", names: true) }
+            touch([f], wait: 2)
+            sleep(1)
+            look(title + "-set", names: true)
         }
-        if !tap(["Done", "Close", "Back"], wait: 2) { look(run + "-stuck", tree: true) }
+        if !touch(["Done", "Close", "Back", "Dismiss"], wait: 2) { // no name we know: the button in the top right corner, or drag the sheet down
+            look(title + "-stuck", names: true)
+            if let b = corner() { press(b.frame) }
+        }
         sleep(1)
         return true
     }
 
-    func pick(_ run: String, count: Int, format: String? = nil, show: Bool = false) {
-        say("run", ["name": run])
-        guard safari.webViews.buttons["Choose photos"].firstMatch.waitForExistence(timeout: 20) else { say("no button"); look(run + "-nobutton", tree: true); return }
-        safari.webViews.buttons["Choose photos"].firstMatch.tap()
-        guard tap(["Photo Library"], wait: 10) else { look(run + "-nomenu", tree: true); return }
+    /// The button in the top right corner.
+    func corner() -> Thing? {
+        let s = safari.frame
+        return things().filter { $0.kind == .button && $0.frame.midX > s.width * 0.75 && $0.frame.midY < s.height * 0.25 && $0.frame.width > 10 }.max { $0.frame.midX < $1.frame.midX }
+    }
+
+    func pick(_ title: String, count: Int, format: String? = nil, show: Bool = false) {
+        guard Date().timeIntervalSince(started) < allowed else { say("no time left", ["run": title]); return }
+        say("run", ["name": title])
+        var menu = false
+        for _ in 0..<3 { // Safari's own hints can swallow the first tap
+            guard touch(["Choose photos"], wait: 20) else { look(title + "-nobutton", names: true); openPage(again: true); continue }
+            if touch(["Photo Library"], wait: 8) { menu = true; break }
+            look(title + "-nomenu", names: true)
+        }
+        if !menu { say("no menu"); return }
         var cells: [CGRect] = []
-        for _ in 0..<20 { cells = photos(); if cells.count >= 4 { break }; usleep(700_000) }
-        look(run + "-grid", tree: run == "automatic" || cells.isEmpty)
-        if cells.isEmpty { say("no photos"); return }
-        var seen = !(format != nil || show)
-        if !seen { seen = options(run, format) }
-        cells = photos()
+        for _ in 0..<30 { cells = photos(); if cells.count >= 4 { break }; usleep(700_000) }
+        look(title + "-grid", names: title == "automatic" || cells.isEmpty)
+        if cells.isEmpty { say("no photos"); openPage(again: true); return }
+        let ask = format != nil || show
+        var asked = ask ? options(title, format) : true
+        if ask && asked { cells = photos() }
         for f in cells.prefix(count) { press(f) }
         say("chosen", ["cells": cells.count, "chosen": min(count, cells.count)])
-        look(run + "-chosen", tree: run == "automatic")
-        if !seen { seen = options(run, format) }
-        if !seen { say("no options button"); look(run + "-nooptions", tree: true) }
+        look(title + "-chosen", names: title == "automatic" || !asked)
+        if !asked { asked = options(title, format) }
+        if !asked { say("no options button"); look(title + "-nooptions", names: true) }
         let before = got()
-        guard let add = find(["Add", "Done", "Choose", "Confirm", "Select", "Add Photos"], wait: 4) else { say("no add button"); look(run + "-noadd", tree: true); return }
-        let f = add.frame
-        say("add", ["label": add.label, "frame": "\(f)", "run": run])
-        press(f)
+        var add = find(["Add", "Done", "Choose", "Confirm", "Select", "Add Photos", "checkmark"], wait: 3)
+        if add == nil { add = corner() }
+        guard let button = add else { say("no add button"); look(title + "-noadd", names: true); openPage(again: true); return }
+        say("add", ["label": button.label, "id": button.id, "frame": "\(button.frame)", "run": title])
+        press(button.frame)
         let start = Date()
         var k = 0
-        while got() == before && Date().timeIntervalSince(start) < 240 { if k == 4 || k == 20 { look(run + "-waiting") }; k += 1; usleep(150_000) }
-        say("back", ["run": run, "seconds": Date().timeIntervalSince(start), "got": got() - before])
-        sleep(2); look(run + "-after", tree: got() == before)
+        while got() == before && Date().timeIntervalSince(start) < 200 {
+            if k == 4 || k == 24 { look(title + "-waiting", names: k == 24) }
+            k += 1
+            usleep(150_000)
+        }
+        let came = got() - before
+        say("back", ["run": title, "seconds": Date().timeIntervalSince(start), "got": came])
+        sleep(1)
+        look(title + "-after", names: came == 0)
+        if came == 0 { openPage(again: true) }
     }
 
     func testPicking() {
-        guard open() else { return }
-        pick("automatic", count: want)
-        pick("current", count: want, format: "Current")
-        pick("remembered", count: want, show: true)
-        safari.terminate(); sleep(1)
-        if open() { pick("restarted", count: want, show: true) }
-        pick("compatible", count: want, format: "Most Compatible")
-        if open("&accept=image/heic") { pick("heic-only", count: 4) }
-        if open("&accept=") { pick("anything", count: 4) }
-        pick("back-to-automatic", count: want, format: "Automatic")
+        guard openPage() else { return }
+        pick("automatic", count: labCount)
+        pick("current", count: labCount, format: "Current")
+        pick("remembered", count: labCount, show: true)
+        openPage(again: true)
+        pick("restarted", count: labCount, show: true)
+        pick("compatible", count: labCount, format: "Most Compatible")
+        if openPage("&accept=image/heic") { pick("heic-only", count: 4) }
+        if openPage("&accept=") { pick("anything", count: 4) }
+        pick("back-to-automatic", count: labCount, format: "Automatic")
+        say("finished", ["seconds": Date().timeIntervalSince(started)])
     }
 }

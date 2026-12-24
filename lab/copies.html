@@ -9,6 +9,8 @@
   function done(ok, why) { say('done', { ok: ok, why: why, loads: 1 }); }
   setTimeout(function () { done(false, 'timed out'); }, 280000);
   var small = async function (blob, w, h) { var b = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0, w, h); var r = [x.getImageData(0, 0, w, h).data, b.width, b.height]; b.close(); return r; };
+  // which notes a JPEG carries (the first list of its EXIF part)
+  var tags = function (v) { var out = []; if (v.getUint16(2) !== 0xffe1) return out; var T = 12, le = v.getUint16(T) === 0x4949, p = T + v.getUint32(T + 4, le); for (var i = 0, n = v.getUint16(p, le); i < n; i++) out.push(v.getUint16(p + 2 + 12 * i, le)); return out; };
   var differ = function (a, b) { var s = 0, i; for (i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return +(s / a.length).toFixed(2); };
   function maker() {
     var w = new Worker(base + 'engine/copies.js?v=lab'), waits = {};
@@ -21,7 +23,7 @@
     for (var n of names) files[n] = new File([await (await fetch('/lab/heic/' + n)).blob()], n, { type: 'image/heic' });
     try { (await createImageBitmap(files[names[0]])).close(); } catch (e) { return done(true, 'this browser does not open HEIC: ' + e); }
     var info = new Function(await (await fetch(base + 'engine/heic.js')).text() + '; return heicInfo;')(), one = maker(), id = 0;
-    for (n of names.filter(function (x) { return !/^night/.test(x); })) {
+    for (n of names.filter(function (x) { return !/^night0[1-9]/.test(x); })) {
       var f = files[n], r = { file: n, kb: Math.round(f.size / 1000) };
       try {
         var i = await info(f), notes = i && await i.notes(); r.info = i && i.w + 'x' + i.h + (i.turned ? ' turned' : '') + (notes ? ', notes ' + notes.byteLength : ', no notes');
@@ -32,7 +34,7 @@
           var m = await one.make(++id, f, how), k = how ? 'half' : 'copy';
           if (m.error) { r[k] = m.error; bad.push(n + ' ' + k + ' ' + m.error); continue; }
           var W = 640, H = Math.round(640 * r.open[0].split('x')[1] / r.open[0].split('x')[0]), a = await small(f, W, H), b = await small(m.file, W, H), d = differ(a[0], b[0]);
-          var head = new TextDecoder('latin1').decode(await m.file.slice(0, 700).arrayBuffer());
+          var head = new TextDecoder('latin1').decode(await m.file.slice(0, 700).arrayBuffer()); if (tags(new DataView(await m.file.slice(0, 700).arrayBuffer())).includes(0x8825)) bad.push(n + ': the copy says where it was taken');
           r[k] = [b[1] + 'x' + b[2], m.ms + ' ms', Math.round(m.file.size / 1000) + ' KB', 'differs ' + d, (head.match(/20\d\d:\d\d:\d\d \d\d:\d\d:\d\d/) || ['no date'])[0], m.file instanceof File ? 'on disk' : 'in memory'];
           if (d > 4) bad.push(n + ' ' + k + ' looks different: ' + d);
           if (!how && Math.max(b[1], b[2]) < Math.min(5000, Math.max(a[1], a[2]))) say('smaller', n + ' came out at ' + b[1] + 'x' + b[2]);
@@ -41,9 +43,11 @@
       say('copy', r);
     }
     // what quality costs, next to the JPEG the iPhone's own picker makes
+    try {
     var c = await createImageBitmap(files['night00.heic']), o = new OffscreenCanvas(c.width, c.height), sizes = {}; o.getContext('2d', { colorSpace: 'display-p3' }).drawImage(c, 0, 0); c.close();
     for (var p of [0.95, 0.92, 0.9, 0.85, 0.8, 0.7]) { t = performance.now(); try { sizes[p] = [Math.round((await o.convertToBlob({ type: 'image/jpeg', quality: p })).size / 1000) + ' KB', Math.round(performance.now() - t) + ' ms']; } catch (e) { sizes[p] = String(e); } } o.width = o.height = 1;
     say('quality', sizes);
+    } catch (e) { say('quality', 'no canvas for it: ' + (e && e.message || e)); }
     // a night of photos: one after another, then two side by side
     var night = names.filter(function (x) { return /^night/.test(x); }), N = +(q.n || 16), two = maker(), shared = [];
     var run = async function (crew) { var at = 0, t = performance.now(); await Promise.all(crew.map(async function (w) { while (at < N) { var m = await w.make(++id, files[night[at++ % night.length]]); if (m.error) bad.push('night: ' + m.error); else shared.push(m.file); } })); return Math.round((performance.now() - t) / N); };
