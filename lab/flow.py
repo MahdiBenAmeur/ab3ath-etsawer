@@ -88,12 +88,18 @@ class Phone:
         if SHOTS: await self.pg.screenshot(path=os.path.join(SHOTS, f'{BROWSER}-{name}.png'))
 
 
+PHOTO = ('async function analyse(dec) {', 'async function look(dec) {') # runs once for each photo (the second name: from build 61)
+
+
 async def patched(phone, find, put, script='worker'):
-    """Serve the scanner (or another worker) with a fault built in. find: part of one line."""
+    """Serve the scanner (or another worker) with a fault built in. find: part of one line, or a few to choose from. put: what comes
+    instead, with @ for what was found."""
     async def handle(route):
         r = await route.fetch(); body = await r.text()
-        if find not in body: check('the place for the fault is there', False, find) # an exception here would only leave the page waiting
-        await route.fulfill(response=r, body=body.replace(find, put))
+        found = [f for f in ((find,) if isinstance(find, str) else find) if f in body]
+        if not found: check('the place for the fault is there', False, find) # an exception here would only leave the page waiting
+        else: body = body.replace(found[0], put.replace('@', found[0], 1))
+        await route.fulfill(response=r, body=body)
     await phone.ctx.route(f'**/engine/{script}.js*', handle)
 
 
@@ -241,7 +247,7 @@ async def t_crash(b):
 async def t_hang(b):
     print('every scanner stops answering at its third photo')
     async with Phone(b, service_workers='block') as p:
-        await patched(p, 'async function analyse(dec) {', 'let __n = 0;\nasync function analyse(dec) {\n  if (++__n === 3) await new Promise(() => {});')
+        await patched(p, PHOTO, 'let __n = 0;\n@\n  if (++__n === 3) await new Promise(() => {});')
         await p.open('?mode=cpu&lanes=2'); await p.pick(p.files('party', 12))
         await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 4', timeout=120000)
         for _ in range(40): # nobody waits 90 s for a test
@@ -256,7 +262,7 @@ async def t_hang(b):
 async def t_throw(b):
     print('the scanner fails at every third photo')
     async with Phone(b, service_workers='block') as p:
-        await patched(p, 'async function analyse(dec) {', "async function analyse(dec) {\n  if ((self.__k = (self.__k || 0) + 1) === 3) throw new Error('Device is lost');")
+        await patched(p, PHOTO, "@\n  if ((self.__k = (self.__k || 0) + 1) === 3) throw new Error('Device is lost');")
         await p.open('?mode=cpu'); await p.pick(p.files('party', 8)); await p.done(); i = await p.info()
         check('all photos checked', i['ok'] == 8 and i['bad'] == 0, i['log'][-5:])
         check('no photo counted twice', i['dup'] == 0)
@@ -266,11 +272,7 @@ async def t_memory(b):
     print('no memory for more than one scanner')
     async with Phone(b, service_workers='block') as p:
         # with more than one side by side, every scanner runs out at its second photo
-        async def handle(route):
-            r = await route.fetch(); body = await r.text()
-            body = body.replace('async function analyse(dec) {', "self.__k = 0;\nasync function analyse(dec) {\n  if (sideBySide && ++self.__k > 1) throw new RangeError('Out of memory');")
-            await route.fulfill(response=r, body=body)
-        await p.ctx.route('**/engine/worker.js*', handle)
+        await patched(p, PHOTO, "self.__k = 0;\n@\n  if (sideBySide && ++self.__k > 1) throw new RangeError('Out of memory');")
         await p.open('?mode=cpu'); await p.pick(p.files('party', 9)); await p.done(); i = await p.info()
         check('all photos checked, none blamed', i['ok'] == 9 and i['bad'] == 0, i['log'][-7:])
         check('went on with one', i['way'] == 'cpu x1', i['way'])
