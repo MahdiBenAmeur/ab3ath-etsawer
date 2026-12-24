@@ -8,16 +8,20 @@
  "mac": [],
  "android": [
   {
-   "api": "34",
-   "runs": "next|hand=1&big=1|big|new;live|hand=1&big=1|big|new"
+   "api": "33",
+   "runs": "next|hand=1&big=1&reads=1|reads1|new;next|hand=1&big=1&reads=1|reads2|new"
   },
   {
-   "api": "30",
-   "runs": "next|hand=1&big=1|big|new"
+   "api": "34",
+   "runs": "next|hand=1&big=1&reads=1|reads1|new;next|hand=1&big=1&reads=1|reads2|new"
+  },
+  {
+   "api": "35",
+   "runs": "next|hand=1&big=1&reads=1|reads1|new;next|hand=1&big=1&reads=1|reads2|new"
   },
   {
    "api": "36",
-   "runs": "next|hand=1&big=1|big|new"
+   "runs": "next|hand=1&big=1&reads=1|reads1|new;next|hand=1&big=1&reads=1|reads2|new"
   }
  ],
  "pick": [],

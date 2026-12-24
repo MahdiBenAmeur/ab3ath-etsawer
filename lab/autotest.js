@@ -15,6 +15,22 @@
   // heartbeat: proves the page is alive, and shows the last thing it did before dying
   every(2000, function () { log('alive', phase + ' | ' + text('engine-text') + ' | ' + text('scan-title') + ' ' + text('scan-done') + '/' + text('scan-total')); });
 
+  /** Every photo read six times in a row, the next three by two readers at once, the rest once and then again and again over a minute. */
+  function reads(files) {
+    var t0 = Date.now(), out = files.map(function () { return ''; });
+    function one(i) { return files[i].arrayBuffer().then(function (b) { out[i] += b.byteLength === files[i].size ? '.' : 's'; }, function (err) { out[i] += err.name === 'NotReadableError' ? 'X' : '?' + err.name; }); }
+    function later(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+    function row(i, n) { return n ? one(i).then(function () { return row(i, n - 1); }) : Promise.resolve(); }
+    var line = Promise.resolve();
+    files.forEach(function (f, i) { line = line.then(function () { return i < 3 ? row(i, 6) : i < 6 ? Promise.all([one(i), one(i)]) : one(i); }); });
+    line = line.then(function () { log('reads', { after: Date.now() - t0, out: out.slice() }); });
+    [2000, 10000, 20000, 30000].forEach(function (ms) {
+      line = line.then(function () { return later(ms); }).then(function () { return files.reduce(function (p, f, i) { return p.then(function () { return one(i); }); }, Promise.resolve()); })
+        .then(function () { log('reads', { after: Date.now() - t0, out: out.slice() }); });
+    });
+    line.then(function () { log('done', { ok: true, why: 'reads', loads: LAB.load }); });
+  }
+
   if (q.hand) {
     var asked = 0, came = 0, seen = {}, once = function (kind, data) { if (!seen[kind]) { seen[kind] = 1; log(kind, data()); } };
     phase = 'by hand';
@@ -27,6 +43,7 @@
       if (e.target.id !== 'picker') return;
       var f = Array.prototype.slice.call(e.target.files || []); came = Date.now(); seen.scanned = seen.copies = 0;
       log('picked', { n: f.length, asked: asked, at: came, files: f.map(function (x) { return [x.name, x.type, x.size, x.lastModified]; }) });
+      if (q.reads) { e.stopImmediatePropagation(); reads(f); } // reads = 1: not the app, only: when does a chosen photo stop being readable
     }, true);
     if (navigator.share) {
       var share = navigator.share;
