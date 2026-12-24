@@ -52,6 +52,7 @@ class Phone:
         # like the real ones: iPhones take any number of files, Chrome says yes to canShare and then refuses more than 10
         await self.pg.add_init_script("""navigator.share = async (d) => {
           if (d.files.length > 10 && /Chrome|Android/.test(navigator.userAgent) && !window.__takesMore) { (window.__refused = window.__refused || []).push(d.files.length); throw new DOMException('Permission denied', 'NotAllowedError'); }
+          if (d.files.reduce((n, f) => n + f.size, 0) > 50 * 1048576 && /Chrome|Android/.test(navigator.userAgent)) { (window.__refused = window.__refused || []).push('too large'); throw new DOMException('Permission denied', 'NotAllowedError'); }
           (window.__shared = window.__shared || []).push(d.files.map(f => f.name)); }; navigator.canShare = () => true;""")
 
     async def __aexit__(self, *a):
@@ -329,6 +330,43 @@ def nobody(n):
     return out
 
 def loaded(paths): return [{'name': os.path.basename(f), 'mimeType': 'image/jpeg', 'buffer': open(f, 'rb').read()} for f in paths]
+
+
+async def t_bigphotos(b):
+    print('photos too big to go together (Chrome takes 50 MB at once)')
+    import tempfile
+    row = "() => { const r = document.querySelector('#people-list .row'); return [r.querySelector('.meta').textContent, r.querySelector('.pill').textContent, document.getElementById('toast').textContent, document.getElementById('toast').classList.contains('show')]; }"
+    lab = "() => document.querySelector('#ps-send span').textContent"
+    with tempfile.TemporaryDirectory() as d:
+        def grown(paths, mb):
+            out = []
+            for i, f in enumerate(paths):
+                q = os.path.join(d, f'{mb}-{i}.jpg'); data = open(f, 'rb').read(); n = (mb if isinstance(mb, int) else mb[i]) * 1048576
+                open(q, 'wb').write(data + bytes(max(0, n - len(data)))); out.append(q) # (what follows the picture is ignored)
+            return out
+        async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+            await p.open('?mode=cpu'); await p.pick(grown(p.files('meetup'), 12)); await p.done(); words = []
+            total = int((await p.js(row))[0]); check('somebody has seven of 12 MB', total == 7, total)
+            await p.pg.locator('#people-list .avatar').first.click(); await p.pg.wait_for_timeout(700); words.append(await p.js(lab))
+            await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(500); r = await p.js(row); words.append(await p.js(lab))
+            check('four go first', r == ['3 left', 'Send', '4 sent. Tap Send for the next 3.', True], r)
+            await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(500); words.append(await p.js(lab)); a = await p.js('() => window.__shared || []')
+            check('then the rest, nothing twice', [len(x) for x in a] == [4, 3] and len(set(sum(a, []))) == 7 and not await p.js('() => window.__refused'), a)
+            check('the button says what the next tap does', words == ['Send the first 4 of 7', 'Send the other 3', 'Sent. Send 7 again'], words); check('no errors', not p.errs, p.errs)
+        async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+            await p.open('?mode=cpu'); await p.pick(grown(p.files('meetup'), [52, 1, 1, 1, 1, 1, 1])); await p.done()
+            for _ in range(2): await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500)
+            r = await p.js(row); a = await p.js('() => (window.__shared || []).map(x => x.length)')
+            check('one that never fits does not hold up the others', a == [6] and r == ['1 left', 'Send', 'This photo is too big for this browser to send.', True], [a, r])
+        async with Phone(b, user_agent=IPHONE % ('18_7', '27.2'), service_workers='block') as p:
+            await p.open('?mode=cpu'); await p.pick(grown(p.files('meetup'), 12)); await p.done(); await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500)
+            a = await p.js('() => (window.__shared || []).map(x => x.length)'); check('an iPhone has no such limit', a == [7], a)
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p: # seen on Android 14: "Failed to receive blob"
+        await p.pg.add_init_script("""const real = navigator.share; let n = 0; navigator.share = async (d) => { if (!n++) throw new DOMException('Share failed', 'AbortError'); return real(d); };""")
+        await p.open('?mode=cpu'); await p.pick(p.files('meetup')); await p.done()
+        await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500); r = await p.js(row)
+        check('Chrome stumbles: ab3ath says so', r[1:] == ['Send', 'Your browser could not pass the photos on. Tap Send again.', True], r)
+        await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500); r = await p.js(row); check('and the next tap sends', r[1] == 'Sent', r)
 
 
 async def t_manyphotos(b):
