@@ -119,6 +119,120 @@ ${pre ? '    let m0 = b[p.os * 2u + i * 2u];\n    let m1 = b[p.os * 2u + i * 2u 
 }
 `;
 
+  /** 1 x 1 convolution, where most of the work is: P pixels of Q output slices at a time, so that every number read from
+   *  memory is used P or Q times. Also the middle part of the fast 3 x 3 (wino): there every frequency is a picture with
+   *  weights of its own. The picture counts as one long row. */
+  function mixCode({ P, Q, pre, wino, lay }) {
+    const ps = range(P), qs = range(Q), F = wino ? '(n % p.k)' : '0u';
+    const [w0, wq, step] = lay === 2 ? [`(${F} * osr * p.cs + so) * 4u`, '4u', 'osr * 4u'] : lay === 1 ? [`(${F} * osr + so) * ws`, '4u', `${4 * Q}u`] : [`(${F} * osr + so) * ws`, 'ws', '4u'];
+    const finish = (q, j) => {
+      const when = [q && `so + ${q}u < p.os`, j && `x0 + ${j}u < p.wo`].filter(Boolean).join(' && '), i = `o + p.wo * ${q}u + ${j}u`;
+      return `  ${when ? `if (${when}) ` : ''}{ ${wino ? `y[${i}] = r${q}_${j};` : `finish(${i}, so + ${q}u, r${q}_${j});`} }\n`;
+    };
+    return bind([...XY, ['w', 'array<V>'], ...(wino ? [] : [['b', 'array<V>'], ['a', 'array<V>']])]) + (wino ? '' : FINISH) + `
+@compute @workgroup_size(${GROUP})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+  let nx = (p.wo + ${P - 1}u) / ${P}u;
+  let nq = (p.os + ${Q - 1}u) / ${Q}u;
+  let row = id.x / nx;
+  let n = row / nq;
+  if (n >= p.nz) { return; }
+  let x0 = (id.x % nx) * ${P}u;
+  let so = (row % nq) * ${Q}u;
+  let ws = p.cs * 4u;
+  let osr = nq * ${Q}u;
+  var i0 = n * p.cs * p.wi + x0;
+  var w0 = ${w0};
+${qs.map((q) => ps.map((j) => `  var r${q}_${j} = V();\n`).join('')).join('')}  for (var i = 0u; i < p.cs; i++) {
+${pre ? '    let m0 = b[p.os * 2u + i * 2u];\n    let m1 = b[p.os * 2u + i * 2u + 1u];\n' : ''}${ps.map((j) => `    let a${j} = x[i0 + ${j}u]${pre ? ' * m0 + m1' : ''};\n`).join('')}${qs.map((q) => range(4).map((c) => `    let w${q}_${c} = w[w0 + ${wq} * ${q}u + ${c}u];\n`).join('')).join('')}${qs.map((q) => ps.map((j) => `    r${q}_${j} += w${q}_0 * a${j}.x + w${q}_1 * a${j}.y + w${q}_2 * a${j}.z + w${q}_3 * a${j}.w;\n`).join('')).join('')}    i0 += p.wi;
+    w0 += ${step};
+  }
+  let o = (n * p.os + so) * p.wo + x0;
+${qs.map((q) => ps.map((j) => finish(q, j)).join('')).join('')}}
+`;
+  }
+
+  /* The fast 3 x 3 convolution (Winograd). Tiles of M x M pixels are turned into (M + 2)^2 "frequencies", where a 3 x 3
+   * convolution is a 1 x 1 one, and turned back. M = 4 needs a quarter of the multiplications and four times the memory
+   * for weights, M = 2 a bit less than half and 1.8 times. M = 4 with the points of Google's TFLite (0, 1/sqrt 2,
+   * sqrt 2), which lose half as much in half precision as the usual ones. */
+  const WINO = {
+    2: {
+      g: [[-1, 0, 0], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5], [0, 0, 1]],
+      into: (d, o) => `let ${o(0)} = ${d(2)} - ${d(0)}; let ${o(1)} = ${d(1)} + ${d(2)}; let ${o(2)} = ${d(2)} - ${d(1)}; let ${o(3)} = ${d(3)} - ${d(1)};`,
+      out: (v, o) => `let ${o(0)} = ${v(0)} + ${v(1)} + ${v(2)}; let ${o(1)} = ${v(1)} - ${v(2)} + ${v(3)};`,
+    },
+    4: {
+      g: [[1, 0, 0], [-2 / 3, -Math.SQRT2 / 3, -1 / 3], [-2 / 3, Math.SQRT2 / 3, -1 / 3], [1 / 6, Math.SQRT2 / 6, 1 / 3], [1 / 6, -Math.SQRT2 / 6, 1 / 3], [0, 0, 1]],
+      into: (d, o, t) => `let e${t} = ${d(4)} - 2.0 * ${d(2)}; let f${t} = 0.70710678 * ${d(3)} - 1.41421356 * ${d(1)}; let g${t} = ${d(4)} - 0.5 * ${d(2)}; let h${t} = 1.41421356 * ${d(3)} - 0.70710678 * ${d(1)}; let ${o(0)} = ${d(0)} - 2.5 * ${d(2)} + ${d(4)}; let ${o(1)} = e${t} + f${t}; let ${o(2)} = e${t} - f${t}; let ${o(3)} = g${t} + h${t}; let ${o(4)} = g${t} - h${t}; let ${o(5)} = ${d(1)} - 2.5 * ${d(3)} + ${d(5)};`,
+      out: (v, o, t) => `let e${t} = ${v(1)} + ${v(2)}; let f${t} = ${v(1)} - ${v(2)}; let g${t} = ${v(3)} + ${v(4)}; let h${t} = ${v(3)} - ${v(4)}; let ${o(0)} = ${v(0)} + e${t} + g${t}; let ${o(1)} = 0.70710678 * f${t} + 1.41421356 * h${t}; let ${o(2)} = 0.5 * e${t} + 2.0 * g${t}; let ${o(3)} = 0.35355339 * f${t} + 2.82842712 * h${t} + ${v(5)};`,
+    },
+  };
+  function winoIn({ M, pre }) {
+    const N = M + 2, r = range(N), T = WINO[M].into;
+    return bind([...XY, ['b', 'array<V>']]) + `
+@compute @workgroup_size(${GROUP})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) { // ho x wo: tiles
+  let row = id.x / p.wo;
+  let z = row / p.ho;
+  if (z >= p.nz) { return; }
+  let i = z % p.cs;
+${pre ? '  let m0 = b[p.os * 2u + i * 2u];\n  let m1 = b[p.os * 2u + i * 2u + 1u];\n' : ''}  let i0 = z * p.hi * p.wi;
+${r.map((c) => `  let X${c} = (id.x % p.wo) * ${M}u + ${c}u - 1u; let c${c} = X${c} < p.wi;\n`).join('')}${r.map((c) => `  let Y${c} = (row % p.ho) * ${M}u + ${c}u - 1u; let r${c} = Y${c} < p.hi; let R${c} = i0 + Y${c} * p.wi;\n`).join('')}${r.map((a) => r.map((c) => `  let d${a}_${c} = select(V(), x[R${a} + X${c}]${pre ? ' * m0 + m1' : ''}, r${a} && c${c});\n`).join('')).join('')}${r.map((a) => `  ${T((c) => `d${a}_${c}`, (c) => `t${a}_${c}`, `r${a}`)}\n`).join('')}${r.map((c) => `  ${T((a) => `t${a}_${c}`, (a) => `u${a}_${c}`, `c${c}`)}\n`).join('')}  let area = p.ho * p.wo;
+  let o = ((z / p.cs) * ${N * N}u * p.cs + i) * area + id.x % area;
+  let f = p.cs * area;
+${r.map((a) => r.map((c) => `  y[o + f * ${a * N + c}u] = u${a}_${c};\n`).join('')).join('')}}
+`;
+  }
+  function winoOut({ M }) {
+    const N = M + 2, r = range(N), m = range(M), T = WINO[M].out;
+    const finish = (a, c) => {
+      const when = [a && `y0 + ${a}u < p.ho`, c && `x0 + ${c}u < p.wo`].filter(Boolean).join(' && ');
+      return `  ${when ? `if (${when}) ` : ''}{ finish(o + ${a}u * p.wo + ${c}u, so, q${a}_${c}); }\n`;
+    };
+    return bind([...XY, ['b', 'array<V>'], ['a', 'array<V>']]) + FINISH + `
+@compute @workgroup_size(${GROUP})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) { // hi x wi: tiles
+  let row = id.x / p.wi;
+  let z = row / p.hi;
+  if (z >= p.nz) { return; }
+  let so = z % p.os;
+  let area = p.hi * p.wi;
+  let i = ((z / p.os) * ${N * N}u * p.os + so) * area + id.x % area;
+  let f = p.os * area;
+${r.map((a) => r.map((c) => `  let v${a}_${c} = x[i + f * ${a * N + c}u];\n`).join('')).join('')}${r.map((a) => `  ${T((c) => `v${a}_${c}`, (c) => `t${a}_${c}`, `r${a}`)}\n`).join('')}${m.map((c) => `  ${T((a) => `t${a}_${c}`, (a) => `q${a}_${c}`, `c${c}`)}\n`).join('')}  let x0 = (id.x % p.wi) * ${M}u;
+  let y0 = (row % p.hi) * ${M}u;
+  let o = (z * p.ho + y0) * p.wo + x0;
+${m.map((a) => m.map((c) => finish(a, c)).join('')).join('')}}
+`;
+  }
+
+  /** Every input of every slice to one pixel (the last step of the face model). Few outputs, so 64 runs share each. */
+  const wholeCode = ({ pre }) => bind([...XY, ['w', 'array<V>'], ['b', 'array<V>'], ['a', 'array<V>']]) + FINISH + `
+var<workgroup> part: array<vec4<f32>, ${GROUP}>;
+@compute @workgroup_size(${GROUP})
+fn main(@builtin(local_invocation_index) l: u32, @builtin(workgroup_id) g: vec3<u32>) {
+  let area = p.hi * p.wi;
+  let all = p.cs * area;
+  let so = g.x % p.os;
+  let i0 = (g.x / p.os) * all;
+  let w0 = so * all * 4u;
+  var q = vec4<f32>();
+  for (var i = l; i < all; i += ${GROUP}u) {
+${pre ? '    let s = p.os * 2u + (i / area) * 2u;\n' : ''}    let v = x[i0 + i]${pre ? ' * b[s] + b[s + 1u]' : ''};
+    let j = w0 + i * 4u;
+    q += vec4<f32>(w[j] * v.x + w[j + 1u] * v.y + w[j + 2u] * v.z + w[j + 3u] * v.w);
+  }
+  part[l] = q;
+  workgroupBarrier();
+  if (l == 0u) {
+    var t = vec4<f32>();
+    for (var i = 0u; i < ${GROUP}u; i++) { t += part[i]; }
+    finish(g.x, so, V(t));
+  }
+}
+`;
+
   const GATE = bind([...XY, ['gate', 'array<V>'], ['b', 'array<V>'], ['a', 'array<V>']]) + FINISH + `
 @compute @workgroup_size(${GROUP})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -284,6 +398,14 @@ fn number(o: u32, i: u32, t: u32) -> F {
   let q = extractBits(bitcast<i32>(raw[p.e.z + n / 4u]), (n % 4u) * 8u, 8u);
   return F(f32(q) * bitcast<f32>(raw[p.e.w + o]));
 }
+/** Where the weights of input slice i for output slice o go. */
+fn place(o: u32, i: u32) -> u32 {
+  switch p.pad {
+    case 1u: { return ((o / p.s) * p.cs + i) * p.s + o % p.s; }
+    case 2u: { return i * p.os + o; }
+    default: { return o * p.cs + i; }
+  }
+}
 @compute @workgroup_size(${GROUP})
 fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
   let j = id.y * nw.x * ${GROUP}u + id.x;
@@ -295,9 +417,29 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
   }
   let t = j % p.k; let r = j / p.k;
   let i = (r % p.cs) * 4u; let o = (r / p.cs) * 4u;
-  for (var c = 0u; c < 4u; c++) { y[j * 4u + c] = V(number(o, i + c, t), number(o + 1u, i + c, t), number(o + 2u, i + c, t), number(o + 3u, i + c, t)); }
+  let to = (place(r / p.cs, r % p.cs) * p.k + t) * 4u;
+  for (var c = 0u; c < 4u; c++) { y[to + c] = V(number(o, i + c, t), number(o + 1u, i + c, t), number(o + 2u, i + c, t), number(o + 3u, i + c, t)); }
 }
 `;
+
+  /** The same for the fast 3 x 3: every 3 x 3 kernel becomes N x N numbers. In full precision, rounded once at the end. */
+  const winoWeights = (M) => {
+    const N = M + 2, r = range(N), g = WINO[M].g;
+    const mix = (row, v) => row.map((n, j) => (n ? `${n.toFixed(9)} * ${v(j)}` : '')).filter(Boolean).join(' + ');
+    return WEIGHTS.slice(0, WEIGHTS.indexOf('@compute')).replaceAll('F(', 'f32(').replace('-> F ', '-> f32 ') + `
+@compute @workgroup_size(${GROUP})
+fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
+  let j = id.y * nw.x * ${GROUP}u + id.x;
+  if (j >= p.nz) { return; }
+  let i = (j % p.cs) * 4u;
+  let o = (j / p.cs) * 4u;
+  let to = place(o / 4u, i / 4u) * 4u;
+  let all = p.cs * p.os * 4u;
+  for (var c = 0u; c < 4u; c++) {
+${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number(o + 1u, i + c, ${t}u), number(o + 2u, i + c, ${t}u), number(o + 3u, i + c, ${t}u));\n`).join('')}${r.map((a) => range(3).map((x) => `    let e${a}_${x} = ${mix(g[a], (y) => `k${y * 3 + x}`)};\n`).join('')).join('')}${r.map((a) => r.map((d) => `    y[${a * N + d}u * all + to + c] = V(${mix(g[d], (x) => `e${a}_${x}`)});\n`).join('')).join('')}  }
+}
+`;
+  };
 
   // ---------- numbers ----------
   const one = new Float32Array(1), bits = new Uint32Array(one.buffer);
@@ -344,14 +486,16 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
       const uses = (s) => [s.x, s.add, s.g, ...(s.xs || [])].filter((v) => v != null);
       plan.steps.forEach((s, i) => { for (const t of uses(s)) last[t] = i; });
       const busy = new Set(); // slots of the shared memory in use at this point
-      const take = (t) => {
-        const need = T[t].s * T[t].h * T[t].w * gpu.vec * batch;
+      const grab = (need) => {
         const free = gpu.slots.filter((s) => !busy.has(s)).sort((a, b) => a.size - b.size);
         let s = free.find((f) => f.size >= need) || free.pop();
         if (!s) { s = { size: 0 }; gpu.slots.push(s); }
         s.size = Math.max(s.size, need);
-        busy.add(s); T[t].slot = s;
+        busy.add(s);
+        return s;
       };
+      const take = (t) => { T[t].slot = grab(T[t].s * T[t].h * T[t].w * gpu.vec * batch); };
+      const [MP, MQ, ML] = gpu.opts.mix || [8, 2, 1], [WP, WQ, WL] = gpu.opts.wmix || gpu.opts.mix || [8, 2, 1];
       const add = (kind, code, dims, buffers, per, groups) => this.steps.push({ kind, pipe: gpu.pipe(kind, code), dims, buffers, per, groups });
       take(0);
       const P = plan.picture, t0 = T[0];
@@ -363,11 +507,20 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
         const dims = Y && { cs: X && X.s, hi: X && X.h, wi: X && X.w, os: Y.s, ho: Y.h, wo: Y.w, nz: Y.s * batch, act, add: join, k: s.k, s: s.s, pad: s.p || 0 };
         const area = Y && Y.h * Y.w;
         if (s.op === 'conv') {
-          const pre = s.pre ? 1 : 0, w = this.weight(s, X, Y), b = this.extras(s, X, Y);
-          if (s.dw) add(`dw${s.k}${s.s}`, convCode({ k: s.k, s: s.s, bx: 2, by: 2, dw: 1 }), dims, [X, Y, w, b, A], Math.ceil(Y.w / 2) * Math.ceil(Y.h / 2) * Y.s);
-          else if (s.k === 1 && s.s === 1) add(`k1${pre}`, convCode({ k: 1, s: 1, bx: 4, by: 1, pre }), { ...dims, hi: 1, wi: X.h * X.w, ho: 1, wo: area }, [X, Y, w, b, A], Math.ceil(area / 4) * Y.s);
+          const pre = s.pre ? 1 : 0, M = this.fast(s, X, Y), mix = s.k === 1 && s.s === 1 && !s.dw;
+          const w = this.weight(s, X, Y, M, M ? WQ : mix ? MQ : 1, M ? WL : mix ? ML : 0), b = this.extras(s, X, Y);
+          if (M) {
+            const F = (M + 2) ** 2, h = Math.ceil(Y.h / M), wd = Math.ceil(Y.w / M), tiles = h * wd, P = Math.min(WP, tiles > 4 ? 8 : 4);
+            const u = { slot: grab(F * X.s * tiles * gpu.vec * batch) }, v = { slot: grab(F * Y.s * tiles * gpu.vec * batch) };
+            add(`wi${M}${pre}`, winoIn({ M, pre }), { ...dims, ho: h, wo: wd, nz: X.s * batch }, [X, u, b], tiles * X.s);
+            add(`wm${P}${WQ}${WL}`, mixCode({ P, Q: WQ, wino: 1, lay: WL }), { cs: X.s, wi: tiles, os: Y.s, wo: tiles, nz: F * batch, k: F }, [u, v, w], Math.ceil(tiles / P) * Math.ceil(Y.s / WQ) * F);
+            add(`wo${M}`, winoOut({ M }), { ...dims, hi: h, wi: wd }, [v, Y, b, A], tiles * Y.s);
+            busy.delete(u.slot); busy.delete(v.slot);
+          } else if (s.dw) add(`dw${s.k}${s.s}`, convCode({ k: s.k, s: s.s, bx: 2, by: 2, dw: 1 }), dims, [X, Y, w, b, A], Math.ceil(Y.w / 2) * Math.ceil(Y.h / 2) * Y.s);
+          else if (mix) add(`mix${MP}${MQ}${ML}${pre}`, mixCode({ P: MP, Q: MQ, pre, lay: ML }), { ...dims, wi: area, wo: area, nz: batch }, [X, Y, w, b, A], Math.ceil(area / MP) * Math.ceil(Y.s / MQ));
+          else if (s.k === X.h && s.k === X.w && !s.p) add(`whole${pre}`, wholeCode({ pre }), dims, [X, Y, w, b, A], 0, Y.s);
           else if (s.k === 1) add(`k1s${s.s}${pre}`, convCode({ k: 1, s: s.s, bx: 4, by: 1, pre }), dims, [X, Y, w, b, A], Math.ceil(Y.w / 4) * Y.h * Y.s);
-          else if (s.k === 3) add(`k3${s.s}${pre}`, convCode({ k: 3, s: s.s, bx: 2, by: s.s === 1 ? 2 : 1, pre }), dims, [X, Y, w, b, A], Math.ceil(Y.w / 2) * (s.s === 1 ? Math.ceil(Y.h / 2) : Y.h) * Y.s);
+          else if (s.k === 3) add(`k3${s.s}${pre}`, convCode({ k: 3, s: s.s, bx: 2, by: 2, pre }), dims, [X, Y, w, b, A], Math.ceil(Y.w / 2) * Math.ceil(Y.h / 2) * Y.s);
           else add(`any${pre}`, convAnyCode({ pre }), dims, [X, Y, w, b, A], area * Y.s);
         } else if (s.op === 'gate') add('gate', GATE, dims, [X, Y, T[s.g], 'zeros', A], area * Y.s);
         else if (s.op === 'up') add('up', UP, dims, [X, Y, 'zeros', A], area * Y.s);
@@ -391,11 +544,18 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
       this.answers = 4 + 4 * (this.keep ? Math.max(this.keep * (plan.cols + 1), plan.rows * plan.cols) : plan.cols * batch);
     }
 
+    /** Is the fast 3 x 3 worth it here, and with which tile size? */
+    fast(s, X, Y) {
+      const w = this.gpu.opts.wino || {}, tiles = (m) => Math.ceil(Y.h / m) * Math.ceil(Y.w / m);
+      if (s.k !== 3 || s.s !== 1 || s.dw || s.p !== 1 || X.s < 8 || Y.s < 8) return 0;
+      return tiles(4) >= w.m4 ? 4 : tiles(2) >= w.m2 ? 2 : 0;
+    }
+
     /** Hands the weights of a convolution to the chip's own unpacking (see WEIGHTS). */
-    weight(s, X, Y) {
-      const b = this.bytes(s.w), kk = s.k * s.k, co = Y.c, ci = s.dw ? 1 : X.c;
-      const count = s.dw ? Y.s * kk : Y.s * X.s * kk; // invocations: one per group of 4 (dw) or 4 x 4
-      const out = { bytes: count * (s.dw ? 1 : 4) * this.gpu.vec };
+    weight(s, X, Y, M, Q, lay) {
+      const b = this.bytes(s.w), kk = s.k * s.k, co = Y.c, ci = s.dw ? 1 : X.c, os = Math.ceil(Y.s / Q) * Q;
+      const count = s.dw ? Y.s * kk : Y.s * X.s * (M ? 1 : kk); // invocations: one per group of 4 (dw), 4 x 4, or 4 x 4 x 9 (fast)
+      const out = { bytes: (s.dw ? count : os * X.s * 4 * (M ? (M + 2) ** 2 : kk)) * this.gpu.vec };
       let src = b.src;
       if (s.bn) { // a batch norm behind it: goes into the weights and the bias
         const n = this.norm(s.bn, s.bneps);
@@ -404,7 +564,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
         }
         s.after = n;
       }
-      this.gpu.unpack.push({ src, out, count, dw: s.dw ? 1 : 0, bytes: b.t === 'i' ? b.c : 0, co, ci, kk, cs: X.s });
+      this.gpu.unpack.push({ src, out, count, M, Q, lay, os, dw: s.dw ? 1 : 0, bytes: b.t === 'i' ? b.c : 0, co, ci, kk, cs: X.s });
       return out;
     }
     /** Bias and slope of each output slice, then what the input is scaled and shifted by. */
@@ -438,6 +598,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
       const adapter = opts.adapter || await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) throw new Error('no graphics chip available to the scanner');
       const g = new Gpu();
+      g.opts = opts;
       g.half = opts.half !== false && adapter.features.has('shader-f16');
       const want = g.half ? ['shader-f16'] : [];
       if (opts.profile && adapter.features.has('timestamp-query')) want.push('timestamp-query');
@@ -486,7 +647,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
       const pad = (n) => Math.ceil(n / align) * align;
       const t0 = performance.now();
       // the numbers of the model files, side by side
-      const weightsPipe = this.pipe('weights', WEIGHTS);
+      const pipes = [this.pipe('weights', WEIGHTS)];
+      for (const M of [2, 4]) if (this.unpack.some((u) => u.M === M)) pipes[M] = this.pipe('weights' + M, winoWeights(M));
       let rawSize = 0, wSize = 0;
       for (const u of this.unpack) { u.at = rawSize; rawSize += pad(u.src.length); u.out.at = wSize; wSize += pad(u.out.bytes); }
       this.weights = d.createBuffer({ size: wSize, usage: U.STORAGE });
@@ -521,7 +683,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
       });
       // the weights go over in portions, so the page never holds everything twice
       let i = steps.length;
-      const wp = await weightsPipe.ready, PORTION = 16 << 20;
+      const wp = await Promise.all(Array.from(pipes, (x) => x && x.ready)), PORTION = 16 << 20;
       for (let a = 0; a < this.unpack.length;) {
         let b = a, size = 0;
         while (b < this.unpack.length && (b === a || size + pad(this.unpack[b].src.length) <= PORTION)) { this.unpack[b].at = size; size += pad(this.unpack[b].src.length); b++; }
@@ -531,13 +693,13 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) n
         raw.unmap();
         const first = i;
         for (const u of part) {
-          numbers(i++, { cs: u.cs, nz: u.count, act: u.bytes ? 1 : 0, add: u.dw, k: u.kk, e: [u.co, u.ci, u.at / 4 + u.bytes, u.at / 4] });
+          numbers(i++, { cs: u.cs, os: u.os, s: u.Q, pad: u.lay, nz: u.count, act: u.bytes ? 1 : 0, add: u.dw, k: u.kk, e: [u.co, u.ci, u.at / 4 + u.bytes, u.at / 4] });
         }
         d.queue.writeBuffer(uniform, first * align, uni, first * align, (i - first) * align);
         const enc = d.createCommandEncoder(), pass = enc.beginComputePass();
-        pass.setPipeline(wp);
         part.forEach((u, j) => {
-          pass.setBindGroup(0, group(first + j, weightsPipe.layout, [{ buffer: raw }, u.out]));
+          pass.setPipeline(wp[u.M || 0]);
+          pass.setBindGroup(0, group(first + j, pipes[u.M || 0].layout, [{ buffer: raw }, u.out]));
           const n = Math.ceil(u.count / GROUP), w = Math.min(n, 65535);
           pass.dispatchWorkgroups(w, Math.ceil(n / w));
         });
