@@ -4,9 +4,9 @@
  * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
  *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
  */
-const SHELL_CACHE = 'ab3ath-shell-v37'; // v37: empty photos to everyone
+const SHELL_CACHE = 'ab3ath-shell-v38'; // v38: safe start-up on every iPhone
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
-const RUNTIME_CACHE = 'ab3ath-runtime-v1';
+const RUNTIME_CACHE = 'ab3ath-runtime-v2'; // v2: the lighter GPU build (drops the 29 MB one)
 const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -68,7 +68,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (url.pathname.includes('/testphotos/')) return;
-    if (url.pathname.endsWith('.onnx') || url.pathname.endsWith('.q8')) { event.respondWith(cacheFirst(req, MODEL_CACHE).then(isolate)); return; }
+    if (url.pathname.includes('/models/')) { event.respondWith(cacheFirst(req, MODEL_CACHE).then(isolate)); return; }
     event.respondWith(networkFirst(req));
     return;
   }

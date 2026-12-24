@@ -12,17 +12,33 @@ const ORT_VERSION = '1.31.1';
 const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 let backend = 'wasm';
 
-/** Uses the phone's GPU (WebGPU) when there is one, otherwise the CPU (WebAssembly). */
-async function loadRuntime(want) {
-  let gpu = false;
-  if (want !== 'wasm' && self.navigator && navigator.gpu) {
-    try { gpu = !!(await navigator.gpu.requestAdapter()); } catch (_) { gpu = false; }
+/* The runtime comes in three builds, and the wrong one takes the whole page down:
+ *   jspi      GPU. Needs WebAssembly promise integration (Safari 27+, Chrome 137+). 18 MB, starts fastest.
+ *   asyncify  GPU, for browsers without it. 29 MB. Safari 26's compiler spends gigabytes of memory on this
+ *             build a few seconds after the models load, and the iPhone closes the page
+ *             (https://bugs.webkit.org/show_bug.cgi?id=304810), so Safari and every iPhone browser never get it.
+ *   plain     CPU only, works everywhere. 15 MB. */
+const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+const RUNTIMES = { // bytes: size on the wire, for the progress
+  jspi: { js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169 },
+  asyncify: { js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404 },
+  plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270 },
+};
+let runtime = 'plain';
+
+/** Picks the build for this browser. mode: 'gpu' (when the browser can), 'cpu', or 'safe' (one thread, least memory). */
+async function loadRuntime(opts) {
+  runtime = 'plain';
+  if (opts.mode === 'gpu' && self.navigator && navigator.gpu && (JSPI || !opts.webkit || opts.runtime)) {
+    try { if (await navigator.gpu.requestAdapter()) runtime = opts.runtime || (JSPI ? 'jspi' : 'asyncify'); } catch (_) { /* no usable GPU */ }
   }
-  importScripts(ORT_CDN + (gpu ? 'ort.webgpu.min.js' : 'ort.wasm.min.js'));
+  backend = runtime === 'plain' ? 'wasm' : 'webgpu';
+  postMessage({ type: 'step', step: 'runtime', backend, runtime });
+  importScripts(ORT_CDN + RUNTIMES[runtime].js);
   ort.env.wasm.wasmPaths = ORT_CDN;
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  // the GPU does the work in GPU mode, so extra CPU threads would only cost memory there
+  ort.env.wasm.numThreads = backend === 'wasm' && opts.mode !== 'safe' && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
   ort.env.logLevel = 'error';
-  backend = gpu ? 'webgpu' : 'wasm';
 }
 
 const WORK_MAX = 1280;          // working copy of each photo (crops come from here)
@@ -39,13 +55,15 @@ const REF = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.549
 const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 
 let sessions = null;
-let cancelled = false;
+let cancelledUpTo = 0;          // jobs up to this one were stopped by the person
+let oneAtATime = false;         // safe mode: never hold two decoded photos
 
 function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52387, 'r50.q8': 43765708, 'mbf.onnx': 35904, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332 };
+const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52385, 'r50.q8': 43765708, 'mbf.onnx': 32816, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332, 'check.json': 17145,
+  'ort-wasm-simd-threaded.jspi.wasm': 17920659, 'ort-wasm-simd-threaded.asyncify.wasm': 28747738, 'ort-wasm-simd-threaded.wasm': 14848852 };
 
 /* Face fingerprint model, picked by the phone, never by the user:
  *   r50  ArcFace ResNet-50 (InsightFace w600k_r50): the accurate one, needs the GPU (~50 ms a face)
@@ -80,10 +98,10 @@ function unpackWeights(buf) {
   return new Uint8Array(out.buffer);
 }
 
-async function fetchModel(url, onBytes) {
+async function fetchOnce(url, onBytes) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url.split('/').pop()}: HTTP ${res.status}`);
   const name = url.split('/').pop();
+  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
   const expected = MODEL_BYTES[name] || Number(res.headers.get('content-length')) || 1;
   if (!res.body) { const b = await res.arrayBuffer(); onBytes(b.byteLength, b.byteLength); return b; }
   const reader = res.body.getReader();
@@ -102,58 +120,119 @@ async function fetchModel(url, onBytes) {
   return out.buffer;
 }
 
+/** Party wifi drops: each file gets a few tries before we give up on it. */
+async function fetchModel(url, onBytes) {
+  for (let i = 0; ; i++) {
+    try { return await fetchOnce(url, onBytes); } catch (e) {
+      if (i >= 3) throw new Error('download: ' + (e && e.message || e));
+      await new Promise((r) => setTimeout(r, 700 * (i + 1) * (i + 1)));
+    }
+  }
+}
+
+/** The runtime's own file is as big as the models. The first time, it comes down next to them (instead of after
+ *  them, with the progress already at 100%); later the browser starts it straight from its cache. */
+async function fetchRuntime(onBytes) {
+  const url = ORT_CDN + RUNTIMES[runtime].wasm;
+  try { if (self.caches && await caches.match(url)) { onBytes(1, 1); return null; } } catch (_) { /* no cache storage here */ }
+  return fetchModel(url, onBytes);
+}
+
+/* The test pattern and its right answers (models/check.json, made by lab/make_check.py). A few phones have graphics
+ * drivers that finish without an error and return wrong numbers; that would quietly ruin every match. */
+function pattern(h, w, rows, lo, hi) {
+  const out = new Float32Array(rows * 3 * h * w);
+  let o = 0;
+  for (let phase = 0; phase < rows; phase++) for (let k = 0; k < 3; k++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = Math.sin(x * 0.11 + y * 0.03 + k + phase) * Math.cos(y * 0.07 - x * 0.02 - k * 0.5 + phase);
+    out[o++] = lo + (v + 1) / 2 * (hi - lo);
+  }
+  return out;
+}
+/** How far a model's answer is from the right one: 0 = the same, 1 = unrelated. */
+function checkError(data, rows, want) {
+  let diff = 0, all = 0;
+  const per = data.length / rows;
+  for (let r = 0; r < rows; r++) want.rows[r].forEach((v, i) => { const d = data[r * per + i * want.step] - v; diff += d * d; all += v * v; });
+  return Math.sqrt(diff / all);
+}
+const CHECK_MAX = 0.1;
+
 async function init(base, opts) {
   const t0 = now();
   if (opts.faceIn) FACE_IN = opts.faceIn;
   if (opts.readFast === false) readFast = false;
-  await loadRuntime(opts.ep);
+  oneAtATime = opts.mode === 'safe';
+  await loadRuntime(opts);
   FACE_MODEL = opts.faceModel || (backend === 'webgpu' ? 'r50' : 'mbf');
   const files = {
     det: 'models/scrfd.onnx',     // SCRFD-500m (InsightFace): faces + 5 landmarks, outputs merged into one
-    face: `models/${FACE_MODEL}.onnx`,     // graph only; its weights come from the .q8 pack
-    faceW: `models/${FACE_MODEL}.q8`,      // int8 per-channel weights, a quarter of the size
     yolox: 'models/yolox_nano.onnx',
     osnet: 'models/osnet_ain.onnx',   // OSNet-AIN x1.0 (MSMT17, MIT): outfit fingerprints; graph only
     osnetW: 'models/osnet_ain.q8',    // its weights, int8 per channel (2.3 MB instead of 8.6)
+    face: `models/${FACE_MODEL}.onnx`,     // graph only; its weights come from the .q8 pack
+    faceW: `models/${FACE_MODEL}.q8`,      // int8 per-channel weights, a quarter of the size
+    check: 'models/check.json',
   };
-  const progress = {};
+  const progress = { runtime: [0, RUNTIMES[runtime].bytes] };
   for (const [k, f] of Object.entries(files)) progress[k] = [0, MODEL_BYTES[f.split('/').pop()] || 1];
   const report = () => {
     let got = 0, total = 0;
     for (const p of Object.values(progress)) { got += p[0]; total += p[1]; }
     postMessage({ type: 'loading', got, total });
   };
-  const buffers = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => {
-    const b = await fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); });
-    return [k, b];
-  })));
-  const tLoad = now() - t0;
+  const coming = {};
+  for (const [k, f] of Object.entries(files)) {
+    coming[k] = fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); });
+    coming[k].catch(() => {}); // reported where it is awaited
+  }
+  const wasm = await fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
+  if (wasm) ort.env.wasm.wasmBinary = wasm;
+
+  // Each model is set up as soon as it is here, the big one last, so the work overlaps with the download.
   sessions = {};
+  let tCreate = 0;
   const perModel = opts.perModel || {};
-  for (const k of ['det', 'face', 'yolox', 'osnet']) {
+  for (const k of ['det', 'yolox', 'osnet', 'face']) {
+    const graph = await coming[k];
     const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
-    if (k === 'face') { so.externalData = [{ path: FACE_MODEL + '.weights', data: unpackWeights(buffers.faceW) }]; delete buffers.faceW; }
-    if (k === 'osnet') { so.externalData = [{ path: 'osnet_ain.weights', data: unpackWeights(buffers.osnetW) }]; delete buffers.osnetW; }
-    sessions[k] = await ort.InferenceSession.create(buffers[k], so);
-    delete buffers[k];
+    if (k === 'face') so.externalData = [{ path: FACE_MODEL + '.weights', data: unpackWeights(await coming.faceW) }];
+    if (k === 'osnet') so.externalData = [{ path: 'osnet_ain.weights', data: unpackWeights(await coming.osnetW) }];
+    const t = now();
+    postMessage({ type: 'step', step: 'setup ' + k });
+    sessions[k] = await ort.InferenceSession.create(graph, so);
+    tCreate += now() - t;
+    delete coming[k]; delete coming[k + 'W'];
   }
-  const tCreate = now() - t0 - tLoad;
+  ort.env.wasm.wasmBinary = undefined;
+  const check = JSON.parse(new TextDecoder().decode(await coming.check));
+  const tLoad = now() - t0 - tCreate;
 
-  // warm-up so the first real photo is not slow
+  // Warm-up, so the first real photo is not slow, with the test pattern, so a graphics chip that miscounts is caught.
+  // The face and body models are warmed at the batch sizes a photo usually has.
   const t1 = now();
   const warm = {};
-  const step = async (k, fn) => { const t = now(); await fn(); warm[k] = Math.round(now() - t); };
-  await step('det', () => sessions.det.run({ 'input.1': new ort.Tensor('float32', new Float32Array(3 * FACE_IN * FACE_IN), [1, 3, FACE_IN, FACE_IN]) }));
-  await step('yolox', () => sessions.yolox.run({ images: new ort.Tensor('float32', new Float32Array(3 * PERSON_IN * PERSON_IN), [1, 3, PERSON_IN, PERSON_IN]) }));
-  // the face and body models are also warmed at the batch sizes a photo usually has
-  for (const n of [1, 2, 3]) await step('face' + n, () => sessions.face.run({ 'input.1': new ort.Tensor('float32', new Float32Array(n * 3 * 112 * 112), [n, 3, 112, 112]) }));
-  for (const n of [1, 2, 3]) await step('osnet' + n, () => sessions.osnet.run({ crops: new ort.Tensor('float32', new Float32Array(n * 3 * 256 * 128), [n, 3, 256, 128]) }));
+  let worst = 0;
+  const step = async (k, model, input, shape, want, rows = 1) => {
+    const t = now();
+    postMessage({ type: 'step', step: 'warm-up ' + k });
+    const feeds = {}; feeds[sessions[model].inputNames[0]] = new ort.Tensor('float32', input, shape);
+    const out = await sessions[model].run(feeds);
+    const err = checkError(out[Object.keys(out)[0]].data, rows, want);
+    warm[k] = Math.round(now() - t);
+    if (!(err < worst)) worst = err;
+    if (!(err < CHECK_MAX)) throw new Error(`wrong numbers from ${backend} (${k}: ${err})`);
+  };
+  if (FACE_IN === 640) await step('det', 'det', pattern(FACE_IN, FACE_IN, 1, -1, 1), [1, 3, FACE_IN, FACE_IN], check.det);
+  await step('yolox', 'yolox', pattern(PERSON_IN, PERSON_IN, 1, 0, 255), [1, 3, PERSON_IN, PERSON_IN], check.yolox);
+  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('face' + n, 'face', pattern(112, 112, n, -1, 1), [n, 3, 112, 112], check[FACE_MODEL], n);
+  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('osnet' + n, 'osnet', pattern(256, 128, n, -2, 2), [n, 3, 256, 128], check.osnet, n);
   const tWarm = now() - t1;
   prof.warm = warm;
   postMessage({
     type: 'ready',
-    stats: { backend, model: FACE_MODEL, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads },
+    stats: { backend, runtime, model: FACE_MODEL, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads, check: +worst.toPrecision(2) },
   });
 }
 
@@ -500,17 +579,17 @@ async function build(work, w, h, faces, people, t) {
   return { w, h, thumb, instances, timing: t };
 }
 
-async function scan(jobId, files, opts = {}) {
-  cancelled = false;
+async function scan(jobId, files, base = 0, opts = {}) {
   prevShot = null;
   BURST_MAX_DIFF = opts.burst === false ? -1 : 3.5;
-  let next = files.length ? decode(files[0]).catch((e) => ({ error: e })) : null;
+  const load = (i) => decode(files[i]).catch((e) => ({ error: e }));
+  let next = null;
   for (let i = 0; i < files.length; i++) {
-    if (cancelled) break;
-    const dec = await next;
+    if (jobId <= cancelledUpTo) break;
+    const dec = await (next || load(i));
     // start decoding the next photo while this one is analysed
-    next = i + 1 < files.length ? decode(files[i + 1]).catch((e) => ({ error: e })) : null;
-    if (dec.error) { postMessage({ type: 'photo', jobId, index: i, decodeError: true, error: String(dec.error && dec.error.message || dec.error) }); continue; }
+    next = !oneAtATime && i + 1 < files.length ? load(i + 1) : null;
+    if (dec.error) { postMessage({ type: 'photo', jobId, index: base + i, decodeError: true, error: String(dec.error && dec.error.message || dec.error) }); continue; }
     try {
       const t0 = now();
       const res = await analyse(dec);
@@ -520,9 +599,10 @@ async function scan(jobId, files, opts = {}) {
         if (inst.face) transfer.push(inst.face.desc.buffer);
         if (inst.body) transfer.push(inst.body.emb.buffer);
       }
-      postMessage({ type: 'photo', jobId, index: i, result: res }, transfer);
+      postMessage({ type: 'photo', jobId, index: base + i, result: res }, transfer);
     } catch (e) {
-      postMessage({ type: 'photo', jobId, index: i, error: String(e && e.message || e) });
+      postMessage({ type: 'photo', jobId, index: base + i, error: String(e && e.message || e) });
+      return; // the page restarts the scanner and carries on from this photo
     }
   }
   postMessage({ type: 'done', jobId });
@@ -548,7 +628,7 @@ self.onmessage = (e) => {
   const m = e.data;
   if (m.type === 'prof') { postMessage({ type: 'prof', prof }); return; }
   if (m.type === 'init') enqueue(() => init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) })));
-  else if (m.type === 'scan') enqueue(() => scan(m.jobId, m.files, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) })));
+  else if (m.type === 'scan') enqueue(() => scan(m.jobId, m.files, m.base || 0, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) })));
   else if (m.type === 'avatar') enqueue(() => embedAvatar(m.id, m.blob));
-  else if (m.type === 'cancel') cancelled = true;
+  else if (m.type === 'cancel') cancelledUpTo = Math.max(cancelledUpTo, m.jobId || 0);
 };
