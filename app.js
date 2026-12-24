@@ -164,6 +164,7 @@ S.engine = new Scanner({
   on: {
     state: renderEngine,
     ready: syncModel,
+    settled: startServiceWorker,
     photo: onPhoto,
     rescan,
     finished: finishScan,
@@ -1418,17 +1419,13 @@ $('add-during').addEventListener('click', pickPhotos);
 
 const demo = { start() { startMarquee(); }, stop() {} }; // the home rows: started (and measured) whenever home shows
 
-/** Service worker first, so the model downloads go through it and get cached for next time. */
-async function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-  try {
-    await navigator.serviceWorker.register('sw.js');
-    if (navigator.serviceWorker.controller) return;
-    await Promise.race([
-      new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })),
-      new Promise((r) => setTimeout(r, 1500)),
-    ]);
-  } catch (e) { logEvent('Offline cache unavailable: ' + (e && e.message)); }
+/** Makes the app open fast and without a connection from the second visit on (sw.js). On a first visit it comes after the
+ *  scanners: they fetch and save their own files, and until a service worker runs, everything the page asks for waits for it. */
+let registered = false;
+function startServiceWorker() {
+  if (registered || !('serviceWorker' in navigator)) return;
+  registered = true;
+  navigator.serviceWorker.register('sw.js').catch((e) => logEvent('Offline cache unavailable: ' + (e && e.message)));
 }
 
 (async function boot() {
@@ -1437,8 +1434,8 @@ async function registerServiceWorker() {
   const crash = await S.engine.prepare();
   if (crash && crash.phase === 'copy') Copies.tooMuch();
   if (crash && /scan|copy/.test(crash.phase)) toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
-  await registerServiceWorker();
   S.engine.begin();
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) startServiceWorker(); // is there a new version?
   await loadPeople();
   renderHomePeople();
   $('screen-home').classList.add('entering');

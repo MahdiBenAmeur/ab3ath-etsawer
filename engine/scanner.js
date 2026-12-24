@@ -62,6 +62,8 @@ export class Scanner {
     this.lanes = this.test.lanes || lanes;
   }
   get way() { return this.mode === 'cpu' ? `cpu x${this.lanes}` : this.mode; }
+  /** Nothing is loading any more: all the scanners this phone gets are there, or none will be. */
+  get settled() { return this.state === 'error' ? !this.offline : this.state === 'ready' && this.crew.length >= (this.mode === 'cpu' ? this.lanes : 1) && this.crew.every((l) => l.ready); }
   /** One step simpler. days: how long to remember it even if the browser is updated. */
   stepDown(why, days = 0) {
     const from = this.way;
@@ -296,6 +298,7 @@ export class Scanner {
    *  phone pauses everything, and that is fine). */
   tick() {
     if (document.hidden) return;
+    if (this.settled) this.on.settled();
     if (this.state === 'error' && this.offline && ++this.waited > 15) this.begin();
     for (const lane of [...this.crew]) {
       lane.quiet++;

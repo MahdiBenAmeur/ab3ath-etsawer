@@ -22,12 +22,12 @@ let backend = 'wasm';
  *   plain     CPU, the current release: the second chance ('safe') when the others fail. */
 const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 const CDN = (v) => `https://cdn.jsdelivr.net/npm/onnxruntime-web@${v}/dist/`;
-const RUNTIMES = { // bytes: size on the wire, for the progress. size: unpacked
-  jspi: { gpu: true, js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169, size: 17920659 },
-  asyncify: { gpu: true, js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404, size: 28747738 },
-  plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270, size: 14848852 },
-  single: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd.wasm', bytes: 1804003, size: 10595041, v: '1.18.0', inline: true },
-  old: { js: 'ort.wasm.min.js', wasm: 'ort-wasm.wasm', bytes: 1719964, size: 9758086, v: '1.18.0', inline: true },
+const RUNTIMES = { // bytes: size on the wire, for the progress. size: unpacked. script: the size of js. glue: the size of the small file (.mjs) that goes with the wasm
+  jspi: { gpu: true, js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169, size: 17920659, script: 70975, glue: 51321 },
+  asyncify: { gpu: true, js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404, size: 28747738, script: 70811, glue: 53457 },
+  plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270, size: 14848852, script: 53796, glue: 24738 },
+  single: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd.wasm', bytes: 1804003, size: 10595041, script: 142930, v: '1.18.0', inline: true },
+  old: { js: 'ort.wasm.min.js', wasm: 'ort-wasm.wasm', bytes: 1719964, size: 9758086, script: 142930, v: '1.18.0', inline: true },
 };
 let runtime = 'single';
 const cdn = () => CDN(RUNTIMES[runtime].v || ORT_VERSION);
@@ -36,7 +36,7 @@ const SIMD = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1
 if (typeof OffscreenCanvas === 'undefined') importScripts('oldphone.js' + self.location.search); // iPhones before iOS 16.4
 
 /** Picks the build for this browser. mode: 'gpu', 'cpu', or 'safe' (see engine/scanner.js). */
-async function loadRuntime(opts) {
+async function pickRuntime(opts) {
   if (opts.runtime) runtime = opts.runtime; // device tests
   else if (opts.mode === 'gpu') {
     if (!(self.navigator && navigator.gpu && await navigator.gpu.requestAdapter())) throw new Error('no graphics chip available to the scanner');
@@ -45,8 +45,13 @@ async function loadRuntime(opts) {
   } else runtime = !SIMD ? 'old' : opts.mode === 'safe' ? 'plain' : 'single';
   backend = opts.mode === 'gpu' && RUNTIMES[runtime].gpu ? 'webgpu' : 'wasm';
   postMessage({ type: 'step', step: 'runtime', backend, runtime });
-  importScripts(cdn() + RUNTIMES[runtime].js);
-  ort.env.wasm.wasmPaths = cdn();
+}
+/** js, mjs: its scripts, which came down next to the models. (Asked for with importScripts, everything else would wait for them.) */
+function startRuntime(js, mjs) {
+  const local = (bytes) => URL.createObjectURL(new Blob([bytes], { type: 'text/javascript' })), url = local(js);
+  try { importScripts(url); } catch (_) { importScripts(cdn() + RUNTIMES[runtime].js); }
+  URL.revokeObjectURL(url);
+  ort.env.wasm.wasmPaths = mjs ? { mjs: local(mjs), wasm: cdn() + RUNTIMES[runtime].wasm } : cdn();
   ort.env.wasm.numThreads = 1; // the GPU does the work, or several of these workers run side by side
   if (runtime === 'old') ort.env.wasm.simd = false;
   ort.env.logLevel = 'error';
@@ -72,7 +77,7 @@ function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52385, 'r50.q8': 43765708, 'mbf.onnx': 32816, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332, 'check.json': 17145 };
+const MODEL_BYTES = { 'faces.onnx': 34727, 'faces.q8': 766248, 'r50.onnx': 52385, 'r50.q8': 43765708, 'mbf.onnx': 32816, 'mbf.q8': 3500824, 'people.onnx': 77896, 'people.q8': 1024904, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332, 'check.json': 17145 };
 for (const r of Object.values(RUNTIMES)) MODEL_BYTES[r.wasm] = r.size;
 
 /* Face fingerprint model, picked by the phone, never by the user:
@@ -86,7 +91,9 @@ let FACE_MODEL = 'r50';
  * Rebuild fp32 weights from the int8 pack (scripts: pack_weights.py).
  * Layout: [u32 header length][header JSON][pad to 4][data]. Each tensor is either raw fp32,
  * or per-output-channel int8: C fp32 scales, then the int8 values (weight = q * scale[channel]).
- * Checked against the originals on real faces: fingerprints agree at cosine >= 0.996 (mbf), 0.9986 (r50).
+ * Checked against the originals on real faces: fingerprints agree at cosine >= 0.996 (mbf), 0.9986 (r50). The two finders
+ * (faces, people) keep their four most sensitive layers as they were, and their biases make up for the average rounding
+ * error: scores differ by 0.002 and 0.005 on average.
  */
 function unpackWeights(buf) {
   const dv = new DataView(buf);
@@ -165,9 +172,10 @@ const within = (ms, work) => { let t; return Promise.race([work, new Promise((_,
 const pause = (ms) => new Promise((r) => { const go = () => { clearTimeout(t); removeEventListener('online', go); r(); }, t = setTimeout(go, ms); addEventListener('online', go); });
 
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
- *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page. */
-async function fetchModel(url, onBytes) {
-  const name = url.split('/').pop(), size = MODEL_BYTES[name];
+ *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page.
+ *  The runtime can be had from two places. Chrome 138 on Android 8 and 9 sometimes waits a whole minute for the first. */
+async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]) {
+  const name = url.split('/').pop();
   let store = null;
   try {
     store = await caches.open(url.startsWith(self.location.origin) ? SAVED_MODELS : SAVED_RUNTIME);
@@ -176,11 +184,12 @@ async function fetchModel(url, onBytes) {
     if (file) await store.delete(url);
   } catch (_) { /* nothing can be saved here (private tabs in some browsers) */ }
   const out = new Uint8Array(size);
-  let got = 0, misses = 0, wrong = 0;
+  const from = url.startsWith(self.location.origin) ? [url] : [url, url.replace('https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/')];
+  let got = 0, misses = 0, wrong = 0, tries = 0;
   while (got < size) {
     const before = heard, stop = new AbortController();
     try {
-      const res = await within(PATIENCE * 2, fetch(url, { signal: stop.signal, cache: store ? 'no-store' : 'default', headers: got ? { Range: `bytes=${got}-` } : {} }));
+      const res = await within(misses < from.length - 1 ? PATIENCE : PATIENCE * 2, fetch(from[tries++ % from.length], { signal: stop.signal, cache: store ? 'no-store' : 'default', headers: got ? { Range: `bytes=${got}-` } : {} }));
       if (!res.ok || /text\/html/.test(res.headers.get('content-type'))) throw new Error('HTTP ' + res.status);
       if (res.status !== 206) got = 0; // this server only does whole files
       const reader = res.body.getReader();
@@ -261,19 +270,21 @@ async function init({ base, opts, kit }) {
   const have = (kit && kit.files) || {};
   if (opts.faceIn) FACE_IN = opts.faceIn;
   if (opts.readFast === false) readFast = false;
-  await loadRuntime(opts);
+  await pickRuntime(opts);
   FACE_MODEL = opts.faceModel || (backend === 'webgpu' ? 'r50' : 'mbf');
   const files = {
-    det: 'models/scrfd.onnx',     // SCRFD-500m (InsightFace): faces + 5 landmarks, outputs merged into one
-    yolox: 'models/yolox_nano.onnx',
-    osnet: 'models/osnet_ain.onnx',   // OSNet-AIN x1.0 (MSMT17, MIT): outfit fingerprints; graph only
-    osnetW: 'models/osnet_ain.q8',    // its weights, int8 per channel (2.3 MB instead of 8.6)
-    face: `models/${FACE_MODEL}.onnx`,     // graph only; its weights come from the .q8 pack
-    faceW: `models/${FACE_MODEL}.q8`,      // int8 per-channel weights, a quarter of the size
+    // Each model is two files: its graph, and its weights as int8 per channel, a quarter of the size.
+    det: 'models/faces.onnx', detW: 'models/faces.q8',          // SCRFD-500m (InsightFace): faces + 5 landmarks, outputs merged into one
+    yolox: 'models/people.onnx', yoloxW: 'models/people.q8',    // YOLOX-nano (Megvii, Apache 2.0): people
+    osnet: 'models/osnet_ain.onnx', osnetW: 'models/osnet_ain.q8', // OSNet-AIN x1.0 (MSMT17, MIT): outfit fingerprints
+    face: `models/${FACE_MODEL}.onnx`, faceW: `models/${FACE_MODEL}.q8`,
     check: 'models/check.json',
+    js: cdn() + RUNTIMES[runtime].js,
   };
+  if (RUNTIMES[runtime].glue) files.mjs = cdn() + RUNTIMES[runtime].wasm.replace(/wasm$/, 'mjs');
   const progress = { runtime: [0, RUNTIMES[runtime].bytes] };
-  for (const [k, f] of Object.entries(files)) progress[k] = [0, MODEL_BYTES[f.split('/').pop()] || 1];
+  const sizeOf = (k, f) => (k === 'js' ? RUNTIMES[runtime].script : k === 'mjs' ? RUNTIMES[runtime].glue : MODEL_BYTES[f.split('/').pop()]);
+  for (const [k, f] of Object.entries(files)) progress[k] = [0, sizeOf(k, f)];
   const report = () => {
     let got = 0, total = 0;
     for (const p of Object.values(progress)) { got += p[0]; total += p[1]; }
@@ -281,12 +292,15 @@ async function init({ base, opts, kit }) {
   };
   const coming = {};
   for (const [k, f] of Object.entries(files)) {
-    coming[k] = have[f] ? Promise.resolve(have[f]) : fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); });
+    coming[k] = have[f] ? Promise.resolve(have[f]) : fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); }, sizeOf(k, f));
     coming[k].catch(() => {}); // reported where it is awaited
     if (opts.share) coming[k].then((b) => { have[f] = b; }, () => {});
   }
   let module = kit && kit.module;
-  const wasm = module ? null : await fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
+  const compiled = module ? Promise.resolve(null) : fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
+  compiled.catch(() => {});
+  startRuntime(await coming.js, await coming.mjs);
+  const wasm = await compiled;
   if (RUNTIMES[runtime].inline) module = await giveModule(module, wasm);
   else if (wasm) ort.env.wasm.wasmBinary = wasm;
 
@@ -298,11 +312,9 @@ async function init({ base, opts, kit }) {
     let graph = await coming[k];
     const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
-    if (coming[k + 'W']) {
-      const data = unpackWeights(await coming[k + 'W']);
-      if (RUNTIMES[runtime].inline) graph = inlineWeights(new Uint8Array(graph), data);
-      else so.externalData = [{ path: (k === 'face' ? FACE_MODEL : 'osnet_ain') + '.weights', data }];
-    }
+    const data = unpackWeights(await coming[k + 'W']);
+    if (RUNTIMES[runtime].inline) graph = inlineWeights(new Uint8Array(graph), data);
+    else so.externalData = [{ path: files[k].split('/').pop().replace('.onnx', '.weights'), data }];
     const t = now();
     postMessage({ type: 'step', step: 'setup ' + k });
     sessions[k] = await ort.InferenceSession.create(graph, so);
