@@ -190,7 +190,10 @@ def main():
         before = len(page('share'))
         for k in range(3): # when a photo needs a copy first, the phone may want a second tap
             tap(send); time.sleep(1)
-            if until('share', 25, before): break
+            if not until('share', 25, before): continue
+            time.sleep(2); end = page('share-ended')
+            if not (end and 'failed' in end[-1]['data']['why'] and end[-1]['ms'] > page('share')[-1]['ms']): break
+            say('share failed', why=end[-1]['data']['why'][:80]); time.sleep(3); before = len(page('share')) # a person would tap again
         if not give(): break
         time.sleep(2); row = page('row'); say('row', says=row[-1]['data'] if row else None)
         if not row or 'left' not in row[-1]['data'][0]: break
