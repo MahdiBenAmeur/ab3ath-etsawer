@@ -38,7 +38,7 @@ the check mark until the page has them):
 | iOS 26.5 | 1.0 to 1.1 s per photo | 0.5 to 0.7 s |
 | iOS 18.6 | 0.8 to 1.2 s per photo | 0.5 to 0.7 s |
 
-On a real iPhone with iOS 27.2 it did far more: about 100 photos took 8 seconds with "Current" and 30 to 39 seconds
+On a real iPhone with iOS 27.2 it did far more: about 100 photos took 8 seconds with "Current" and 30 seconds
 without (timed by hand, once each way). Its owner did not find the `•••` at first, so since build 62 the line on the first
 screen says where it is: at the bottom left of the photos.
 
