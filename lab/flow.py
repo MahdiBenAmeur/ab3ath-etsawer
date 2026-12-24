@@ -332,6 +332,39 @@ def nobody(n):
 def loaded(paths): return [{'name': os.path.basename(f), 'mimeType': 'image/jpeg', 'buffer': open(f, 'rb').read()} for f in paths]
 
 
+async def t_changed(b):
+    print('the phone changes the photos after they were chosen (Android 13 and newer make them again; Chrome then refuses to read them)')
+    import tempfile, shutil
+    async def night(ua, when, slow=True, n=7):
+        with tempfile.TemporaryDirectory() as d:
+            files = [shutil.copy(f, os.path.join(d, f'{i}.jpg')) for i, f in enumerate(p0.files('meetup')[:n])]
+            async with Phone(b, user_agent=ua, service_workers='block') as p:
+                if slow: await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 700));")
+                await p.open('?mode=cpu&lanes=1'); await p.pick(files)
+                await p.pg.wait_for_timeout(when)
+                for f in files: os.utime(f, (time.time() + 60, time.time() + 60))
+                await p.done(); i = await p.info()
+                for f in files: os.utime(f, (time.time() + 120, time.time() + 120))
+                await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500)
+                read = await p.js("async () => { let n = 0; for (const x of window.__ab3ath.S.photos) { try { await x.shareFile.arrayBuffer(); n++; } catch (_) { /* gone */ } } return n; }")
+                return i, read, p.errs
+    p0 = Phone(b)
+    i, read, errs = await night(ANDROID % ('', ''), 1200); check('in the middle of a scan: none is lost', i['ok'] == 7 and i['bad'] == 0 and i['dup'] == 0 and not errs, [i['ok'], i['bad'], errs, i['log'][-4:] if i['bad'] else ''])
+    check('and all of them can be sent', read == 7, read)
+    # the scanner is refused at first, before the copy is on disk: it waits for that one and tries again
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await patched(p, 'async function decode(file) {', "const once = new Set();\nasync function decode(file) {\n  if (!once.has(file.size)) { once.add(file.size); throw new Error('The source image could not be decoded.'); }")
+        await p.open('?mode=cpu&lanes=1'); await p.pick(p.files('meetup')); await p.done(); i = await p.info(); check('refused at first: waits for its own copy', i['ok'] == 7 and i['bad'] == 0 and i['dup'] == 0, [i['ok'], i['bad'], i['log'][-4:]])
+    # really unreadable: said, and nothing hangs
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await p.open('?mode=cpu&lanes=1'); await p.pick(loaded(p.files('meetup')) + [{'name': 'x.jpg', 'mimeType': 'image/jpeg', 'buffer': b'not a photo' * 99}]); await p.done(); i = await p.info()
+        check('a broken photo is still a broken photo', i['ok'] == 7 and i['bad'] == 1, [i['ok'], i['bad']])
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p: # no disk for the copies
+        await p.pg.add_init_script("delete StorageManager.prototype.getDirectory;"); await patched(p, "const VERSION = 1;", "navigator.storage.getDirectory = undefined; navigator.storageBuckets && (navigator.storageBuckets.open = async () => { throw 1; });\nconst VERSION = 1;", 'engine/keep.js')
+        await p.open('?mode=cpu&lanes=1'); await p.pick(loaded(p.files('meetup')) + [{'name': 'x.jpg', 'mimeType': 'image/jpeg', 'buffer': b'not a photo' * 99}]); await p.done(); i = await p.info()
+        check('no room for copies: as before', i['ok'] == 7 and i['bad'] == 1, [i['ok'], i['bad'], [l for l in i['log'] if 'kept' in l]])
+
+
 async def t_bigphotos(b):
     print('photos too big to go together (Chrome takes 50 MB at once)')
     import tempfile
