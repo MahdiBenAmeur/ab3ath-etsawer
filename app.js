@@ -214,7 +214,7 @@ function go(screen) {
     from.classList.remove('leaving');
     to.hidden = false;
     S.screen = screen;
-    if (screen === 'home') demo.start();
+    if (screen === 'home') { demo.start(); S.engine.wake(); }
     $('app').dataset.screen = screen;
     for (const d of document.querySelectorAll('.dock-inner')) {
       const on = d.dataset.for === screen;
@@ -236,6 +236,7 @@ function go(screen) {
 
 /* ---------------- picking and scanning ---------------- */
 function pickPhotos() {
+  S.engine.wake();
   if (!S.scan.running) S.engine.flight.set('pick');
   $('picker').click();
 }
@@ -423,6 +424,9 @@ async function keepAwake(on) {
   } catch (_) { wakeLock = null; /* not allowed here (low battery, not visible): scanning still works */ }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.scan.running) keepAwake(true); });
+/* When another app needs room, an iPhone closes the page that holds the most, and all photos would have to be chosen again.
+ * After a scan that is mostly the scanner, and nobody needs it while they are in WhatsApp. */
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.screen === 'results') S.engine.rest(); });
 setInterval(() => { if (!S.scan.running && wakeLock) keepAwake(false); }, 2000); // every way a scan can end lets the screen sleep again
 
 function finishScan() {
