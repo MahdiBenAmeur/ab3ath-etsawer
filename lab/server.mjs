@@ -1,0 +1,73 @@
+// Test server for the device lab. Serves one or more copies of the app the way GitHub Pages does (no special
+// headers), adds the self-driving test script to the page, hands out test photos, and collects what the page reports.
+//
+//   node lab/server.mjs --root live=/path/to/app --root next=/path/to/app --photos /path/to/photos
+//        --port 8443 --cert cert.pem --key key.pem --log out.jsonl [--http 8080]
+import http from 'node:http';
+import https from 'node:https';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+
+const args = process.argv.slice(2);
+const opt = { root: {}, photos: '', port: 8443, http: 0, cert: '', key: '', log: '' };
+for (let i = 0; i < args.length; i += 2) {
+  const k = args[i].replace(/^--/, ''), v = args[i + 1];
+  if (k === 'root') { const at = v.indexOf('='); opt.root[v.slice(0, at)] = path.resolve(v.slice(at + 1)); } else opt[k] = v;
+}
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.heic': 'image/heic', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.xml': 'application/xml', '.bin': 'application/octet-stream' };
+const out = opt.log ? fs.createWriteStream(opt.log, { flags: 'a' }) : null;
+
+function record(o) {
+  const line = JSON.stringify({ at: new Date().toISOString(), ...o });
+  if (out) out.write(line + '\n');
+  console.log(line.length > 1800 ? line.slice(0, 1800) + '…' : line);
+}
+
+function handler(req, res) {
+  const url = new URL(req.url, 'https://localhost');
+  const p = decodeURIComponent(url.pathname);
+  if (req.method === 'POST' && p === '/lab/log') {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => { try { record(JSON.parse(body)); } catch (_) { record({ kind: 'bad-log', body: body.slice(0, 500) }); } res.writeHead(204); res.end(); });
+    return;
+  }
+  if (p === '/lab/photos.json') {
+    const want = url.searchParams.get('ext');
+    const list = opt.photos ? fs.readdirSync(opt.photos).filter((f) => (want ? f.endsWith('.' + want) : /\.(jpe?g|png|heic|webp)$/i.test(f))).sort() : [];
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(list));
+    return;
+  }
+  let file = '';
+  if (p.startsWith('/lab/photos/')) file = path.join(opt.photos, path.basename(p));
+  else if (p.startsWith('/lab/')) file = path.join(here, path.basename(p));
+  else {
+    const [, name, ...rest] = p.split('/');
+    const root = opt.root[name];
+    if (root) { file = path.join(root, rest.join('/') || 'index.html'); if (!file.startsWith(root)) file = ''; }
+  }
+  if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end('not found'); return; }
+  const ext = path.extname(file).toLowerCase();
+  const headers = { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': 'max-age=600', 'access-control-allow-origin': '*' };
+  let body = fs.readFileSync(file);
+  // the self-driving test goes into the page itself (only when asked for with ?lab=...)
+  if (path.basename(file) === 'index.html' && url.searchParams.has('lab')) {
+    body = Buffer.from(body.toString('utf8').replace('<head>', '<head><script src="/lab/early.js"></script>').replace('</body>', '<script src="/lab/autotest.js"></script></body>'));
+    headers['cache-control'] = 'no-store';
+  }
+  if (/gzip/.test(req.headers['accept-encoding'] || '') && /^(text|application\/(json|manifest))|svg/.test(headers['content-type'])) {
+    body = zlib.gzipSync(body); headers['content-encoding'] = 'gzip';
+  }
+  headers['content-length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(body);
+}
+
+if (opt.cert) https.createServer({ cert: fs.readFileSync(opt.cert), key: fs.readFileSync(opt.key) }, handler).listen(+opt.port, '0.0.0.0', () => console.log('https on', opt.port));
+if (opt.http) http.createServer(handler).listen(+opt.http, '0.0.0.0', () => console.log('http on', opt.http));

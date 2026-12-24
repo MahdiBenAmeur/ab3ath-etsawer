@@ -1,0 +1,87 @@
+/* Drives the app like a person would, minus the photo picker: waits for "Ready", hands it photos, waits for the
+ * results, then keeps the page open for a while (the iOS 26 crash comes seconds AFTER the work). Old syntax on purpose.
+ * Options in the address: n = how many photos, ext = jpg|heic, hold = seconds to stay open at the end, wait = max seconds. */
+(function () {
+  var LAB = window.__lab, q = LAB.q, log = LAB.log;
+  var N = parseInt(q.n || '8', 10), HOLD = parseInt(q.hold || '45', 10), WAIT = parseInt(q.wait || '240', 10);
+  var last = '', started = Date.now(), phase = 'start', tScan = 0;
+
+  function app() { return window.__ab3ath; }
+  function every(ms, fn) { var id = setInterval(function () { if (fn() === false) clearInterval(id); }, ms); }
+  function text(id) { var e = document.getElementById(id); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; }
+
+  // heartbeat: proves the page is alive, and shows the last thing it did before dying
+  every(2000, function () { log('alive', phase + ' | ' + text('engine-text') + ' | ' + text('scan-title') + ' ' + text('scan-done') + '/' + text('scan-total')); });
+
+  // a second load means the page was killed: say so, do not start the work again and again
+  if (LAB.load > 2) { log('gave-up', 'page loaded ' + LAB.load + ' times'); log('done', { ok: false, why: 'reload loop', loads: LAB.load }); phase = 'stopped'; return; }
+  if (LAB.load === 2) log('RELOADED', 'the browser reloaded the page');
+
+  function getPhotos(cb) {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/lab/photos.json' + (q.ext ? '?ext=' + q.ext : ''), true);
+    x.onload = function () {
+      var names = JSON.parse(x.responseText).slice(0, N), files = [], left = names.length;
+      if (!left) { cb([]); return; }
+      names.forEach(function (nm, i) {
+        var y = new XMLHttpRequest();
+        y.open('GET', '/lab/photos/' + nm, true); y.responseType = 'blob';
+        y.onload = function () {
+          var type = /heic$/.test(nm) ? 'image/heic' : /png$/.test(nm) ? 'image/png' : 'image/jpeg';
+          files[i] = new File([y.response], nm, { type: type });
+          if (--left === 0) cb(files);
+        };
+        y.onerror = function () { log('photo-failed', nm); if (--left === 0) cb(files.filter(Boolean)); };
+        y.send();
+      });
+    };
+    x.send();
+  }
+
+  function report(ok, why) {
+    var a = app(), S = a && a.S, r = { ok: ok, why: why, loads: LAB.load, seconds: Math.round((Date.now() - started) / 1000) };
+    if (S) {
+      var main = (S.groups || []).filter(function (g) { return g.photos.size > 1 && !g.faceless; });
+      r.engine = S.engine.stats; r.photos = S.photos.length; r.badPhotos = S.photos.filter(function (p) { return p.error; }).length;
+      r.faces = S.instances.filter(function (i) { return i.face; }).length; r.bodies = S.instances.filter(function (i) { return i.body; }).length;
+      r.groups = S.groups.length; r.main = main.map(function (g) { return g.photos.size; }).sort(function (x, y) { return y - x; });
+      r.scanMs = S.scan.lastMs && Math.round(S.scan.lastMs); r.perPhoto = S.scan.lastMs && Math.round(S.scan.lastMs / S.scan.lastN);
+      r.firstError = (S.photos.filter(function (p) { return p.error; })[0] || {}).error;
+      try { r.title = text('results-title'); } catch (e) { /* no title */ }
+    }
+    return r;
+  }
+
+  var tries = 0;
+  every(250, function () {
+    var a = app();
+    if (!a) {
+      if (++tries === 80) log('app-missing', 'app.js has not started after 20 s');
+      if (Date.now() - started > WAIT * 1000) { log('done', report(false, 'app never started')); return false; }
+      return;
+    }
+    var S = a.S, e = S.engine, now = e.state + ' ' + e.pct + '% | ' + text('engine-text');
+    if (now !== last && (e.state !== 'loading' || e.pct % 20 === 0)) { last = now; log('engine', now + (e.error ? ' | ' + e.error : '')); }
+    if (phase === 'start' && e.state === 'ready') {
+      phase = 'photos';
+      log('ready', e.stats);
+      getPhotos(function (files) {
+        log('photos', files.length + ' photos, ' + Math.round(files.reduce(function (s, f) { return s + f.size; }, 0) / 1e5) / 10 + ' MB');
+        phase = 'scan'; tScan = Date.now();
+        a.scanFiles(files);
+      });
+    }
+    if (phase === 'scan' && S.screen === 'results' && !S.scan.running) {
+      phase = 'hold';
+      log('scanned', report(true, ''));
+      try { log('report', a.reportText()); } catch (e2) { log('report', String(e2)); }
+      setTimeout(function () { phase = 'finished'; log('done', report(true, 'stayed open ' + HOLD + ' s after the scan')); }, HOLD * 1000);
+    }
+    if (phase !== 'hold' && phase !== 'finished' && Date.now() - started > WAIT * 1000) {
+      phase = 'finished';
+      log('done', report(false, 'timed out in phase ' + phase + ', engine ' + e.state + ' ' + (e.error || '')));
+      return false;
+    }
+    if (phase === 'finished') return false;
+  });
+})();

@@ -1,0 +1,9 @@
+{
+  "refs": { "live": "34c391d" },
+  "ios": [
+    { "os": "macos-26", "ios": "26.2", "device": "iPhone 12 Pro", "targets": "live", "query": "n=8&hold=60" },
+    { "os": "macos-26", "ios": "26.5", "device": "iPhone 12 Pro", "targets": "live", "query": "n=8&hold=60" },
+    { "os": "macos-15", "ios": "18.5", "device": "iPhone 12 Pro", "targets": "live", "query": "n=8&hold=60" },
+    { "os": "xcode-27", "ios": "27.2", "device": "iPhone 12 Pro", "targets": "live", "query": "n=8&hold=60" }
+  ]
+}
