@@ -61,8 +61,8 @@ def named(seen, pattern):
 
 
 def button(what, pattern):
-    """A button of the page. Chrome names what is in the page only from the second time somebody asks, some versions never:
-    then the page's own word for where it is (autotest.js), counted from the bottom of the part of the screen it has."""
+    """A button of the page. Chrome names what is in the page only from the second time somebody asks, new versions never:
+    then the page's own word for where it is (autotest.js), counted from the browser's bar above it."""
     seen = []
     for _ in range(3):
         seen = things(); b = named(seen, pattern)
@@ -70,8 +70,9 @@ def button(what, pattern):
         time.sleep(1.5)
     at = [r['data']['at'] for r in page('place') if r['data']['what'] == what]; web = [t for t in seen if t['desc'] == 'Web View' or t['cls'] == 'WebView']
     if not at or not web: return None, seen
-    x, y, _, high, k = at[-1]; w = web[0]
-    return {'text': f'{what} (where the page says)', 'desc': '', 'id': '', 'x': w['x'] + round(x * k) - 4, 'y': w['y'] + w['h'] - round((high - y) * k) - 4, 'w': 8, 'h': 8}, seen
+    x, y, _, high, k = at[-1]; w = web[0]; bar = [t for t in seen if t['id'].endswith(':id/toolbar') and t['h'] > 60]
+    top = bar[0]['y'] + bar[0]['h'] if bar else w['y'] + w['h'] - round(high * k)
+    return {'text': f'{what} (where the page says)', 'desc': '', 'id': '', 'x': w['x'] + round(x * k) - 4, 'y': top + round(y * k) - 4, 'w': 8, 'h': 8}, seen
 
 
 def activity():
@@ -131,6 +132,8 @@ def main():
         tap(send); time.sleep(1)
         if until('share', 25): break
     time.sleep(6); seen = things(); look('sheet', seen)
+    log = adb('logcat', '-d').decode('utf-8', 'replace').split('\n'); keep = [l for l in log if re.search(r'(?i)chrom|cr_|System\.err|AndroidRuntime: +(FATAL|java|at|Caused|Process)|chooser|DEBUG  |share', l) and 'uiautomator' not in l]
+    open(f'{OUT}/{RUN}.share.log', 'w', encoding='utf-8').write('\n'.join(keep[-400:]))
     say('sheet', screen=activity(), says=[t['text'] for t in seen if t['text']][:14])
     adb('shell', 'input', 'keyevent', '4'); time.sleep(3); look('after', things()); say('finished')
 

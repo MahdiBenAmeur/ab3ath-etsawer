@@ -315,6 +315,7 @@ async def t_badphoto(b):
         await patched(p, 'async function decode(file) {', "async function decode(file) {\n  if (file.size === __BAD__) return { work: null, w: 1, h: 1, ms: 0 };".replace('__BAD__', str(os.path.getsize(p.files('party')[4]))))
         await p.open('?mode=cpu'); await p.pick(p.files('party', 9)); await p.done(); i = await p.info()
         check('the other photos are fine', i['ok'] == 8 and i['bad'] == 1, f"ok {i['ok']} bad {i['bad']}")
+        sub = await p.js("() => document.getElementById('results-sub').textContent"); check('and the person hears about it', sub.startswith('1 photo could not be opened.'), sub)
         check('one bad photo does not slow the phone down for good', i['way'] == f'cpu x{LANES}', [l[:120] for l in i['log'][-6:]])
         check('no photo counted twice', i['dup'] == 0)
 
@@ -421,6 +422,16 @@ async def t_pickhint(b):
             await p.pick(originals(p.files('meetup', 2))); await p.done(); await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(500)
             check('and goes when somebody has used it', not await line.is_visible())
             await p.open('?mode=cpu', ready=False); check('for good', not await line.is_visible()); check('no errors', not p.errs, p.errs)
+
+
+async def t_pickwords(b):
+    print("the same line, in the words of the phone's language")
+    for lang, wants in (('fr-FR', 'Options, Actuel'), ('ar-TN', 'الخيارات, الحالي'), ('de-DE', 'Optionen, Aktuell'), ('zh-Hant-TW', '選項, 目前'), ('zh-CN', '选项, 当前'), ('en-GB', 'Options, Current'), ('sw-KE', 'Options, Current')):
+        async with Phone(b, user_agent=IPHONE % ('18_7', '26.5'), locale=lang, service_workers='block') as p:
+            await p.open('?mode=cpu', ready=False); text = await p.pg.locator('#pick-hint').inner_text()
+            places = await p.js("() => [...document.querySelectorAll('#pick-hint b')].map(e => Math.round(e.getBoundingClientRect().left))")
+            check(lang, text == 'Faster: in the picker tap •••, ' + wants and places == sorted(places) and not p.errs, [text, places, p.errs])
+            if lang in ('fr-FR', 'ar-TN'): await p.shot('pickwords-' + lang[:2])
 
 
 async def t_chip(b):

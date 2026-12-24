@@ -6,9 +6,44 @@
  },
  "ios": [],
  "mac": [],
- "android": [],
+ "android": [
+  {
+   "api": "26",
+   "runs": "next|hand=1|hand|1465706"
+  },
+  {
+   "api": "28",
+   "runs": "next|hand=1|hand|1465706"
+  },
+  {
+   "api": "29",
+   "runs": "next|hand=1|hand|new"
+  },
+  {
+   "api": "30",
+   "runs": "next|hand=1|hand|new"
+  },
+  {
+   "api": "31",
+   "runs": "next|hand=1|hand|chrome"
+  },
+  {
+   "api": "33",
+   "runs": "next|hand=1|hand|chrome;next|hand=1|hand|new"
+  },
+  {
+   "api": "34",
+   "runs": "next|hand=1|hand|chrome;next|hand=1|hand|new"
+  },
+  {
+   "api": "35",
+   "runs": "next|hand=1|hand|chrome;next|hand=1|hand|new"
+  },
+  {
+   "api": "36",
+   "runs": "next|hand=1|hand|new"
+  }
+ ],
  "pick": [],
- "words": [
-  "macos-15"
- ]
+ "words": []
 }
