@@ -53,6 +53,14 @@
     return r;
   }
 
+  // the app's own notes (Settings > report), as they come: they say why a scanner stopped
+  var told = [];
+  every(500, function () {
+    var a = app(), list = a && a.S && a.S.log;
+    if (!list) return;
+    for (var i = 0; i < list.length; i++) if (told.indexOf(list[i]) < 0) { told.push(list[i]); log('note', list[i]); }
+  });
+
   var tries = 0;
   every(250, function () {
     var a = app();
@@ -79,6 +87,11 @@
       log('scanned', report(true, ''));
       try { log('report', a.reportText()); } catch (e2) { log('report', String(e2)); }
       setTimeout(function () { phase = 'finished'; log('done', report(true, 'stayed open ' + HOLD + ' s after the scan')); }, HOLD * 1000);
+    }
+    if (phase === 'scan' && Date.now() - tScan > 3000 && !S.scan.running && S.screen !== 'results' && S.screen !== 'scan') {
+      phase = 'finished';
+      setTimeout(function () { log('done', report(false, 'the app gave up and went back to the start')); }, 1200);
+      return false;
     }
     if (phase !== 'hold' && phase !== 'finished' && Date.now() - started > WAIT * 1000) {
       phase = 'finished';

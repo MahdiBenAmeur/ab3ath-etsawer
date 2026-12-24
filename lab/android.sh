@@ -1,6 +1,6 @@
 #!/bin/bash
 # lab/android.sh <API level> <memory MB> <runs>   runs: target|query|tag|browser;...   browser: chrome (the one that came with
-# this Android, never updated) or new (today's Chromium). Boots an Android phone, opens the app, lets it drive itself, records it.
+# this Android, never updated), new (today's Chromium) or a Chromium revision number (1465706 = version 138, the last for Android 8 and 9). Boots an Android phone, opens the app, lets it drive itself, records it.
 set -u
 API=$1; RAM=$2; RUNS=$3
 export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
@@ -17,8 +17,9 @@ echo "Android $OS (API $API), $(adb shell cat /proc/meminfo | head -1 | tr -d '\
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell input keyevent 82
 
-if [[ "$RUNS" == *"|new"* ]]; then
-  N=$(curl -s https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/LAST_CHANGE)
+REV=$(echo "$RUNS" | grep -oE '\|[0-9]{7}(;|$)' | head -1 | tr -d '|;')
+if [[ "$RUNS" == *"|new"* || -n "$REV" ]]; then
+  N=${REV:-$(curl -s https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/LAST_CHANGE)}
   curl -s -o /tmp/chromium.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/$N/chrome-android-desktop.zip"
   unzip -l /tmp/chromium.zip 2>/dev/null | grep -i apk || curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=AndroidDesktop_x64/$N/" | grep -o '<Key>[^<]*'
   mkdir -p /tmp/chromium && unzip -q -o /tmp/chromium.zip -d /tmp/chromium && APK=$(find /tmp/chromium -iname '*ChromePublic*.apk' | head -1) && adb install -r -g "$APK" 2>&1 | tail -1
@@ -29,7 +30,7 @@ adb shell chmod 644 /data/local/tmp/chrome-command-line /data/local/tmp/chromium
 IFS=';' read -ra LIST <<< "$RUNS"
 for r in "${LIST[@]}"; do
   IFS='|' read -r TARGET QUERY TAG WHICH <<< "$r"
-  PKG=com.android.chrome; [ "${WHICH:-chrome}" = new ] && PKG=org.chromium.chrome
+  PKG=com.android.chrome; [ "${WHICH:-chrome}" != chrome ] && PKG=org.chromium.chrome
   V=$(adb shell dumpsys package $PKG | grep -m1 versionName | sed 's/.*=//' | tr -d '\r')
   [ -z "$V" ] && { echo "::warning::Android $OS has no $PKG"; continue; }
   RUN="android${OS}-chrome${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
@@ -58,7 +59,7 @@ print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.ar
     if [ $i -eq 25 ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; go; fi
   done
   adb exec-out screencap -p > "/tmp/lab/$RUN.end.png"
-  adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|am_kill|FATAL|chromium.*(crash|error)|Process .*chrome.* died" | tail -25 > "/tmp/lab/$RUN.logcat.txt"
+  adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller: (kill|reap)|am_kill|FATAL|Fatal signal|chromium.*(crash|error)|(Killing|Force stopping|Process|START u0|installP).*chrom|AndroidRuntime" | tail -60 > "/tmp/lab/$RUN.logcat.txt"
   kill $SRV; wait $SRV 2>/dev/null
   python3 lab/summary.py "$LOG" "$MEM" | tee -a "$GITHUB_STEP_SUMMARY"
   [ -s "/tmp/lab/$RUN.logcat.txt" ] && head -8 "/tmp/lab/$RUN.logcat.txt"

@@ -5,10 +5,11 @@ TARGET=$1; QUERY=${2:-}; TAG=${3:-}
 V=$(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString)
 RUN="mac-safari${V}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl; mkdir -p /tmp/lab
 osascript -e 'quit app "Safari"' >/dev/null 2>&1; sleep 1; pkill -9 -x Safari; pkill -9 -f com.apple.WebKit; sleep 1
+for d in -g com.apple.WebKit.GPU com.apple.Safari; do defaults write $d WebKitAllowWebGPUOnVMs -bool YES; done # WebKit keeps graphics off in virtual machines otherwise
 rm -rf ~/Library/Containers/com.apple.Safari/Data/Library/WebKit ~/Library/Containers/com.apple.Safari/Data/Library/Caches ~/Library/Safari/LastSession.plist 2>/dev/null
 node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 & SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
-URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; echo "== $RUN  $URL"
+URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; [ "$TARGET" = enginetest ] && URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY"; echo "== $RUN  $URL"
 open -a Safari "$URL"
 for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
   sleep 1; grep -q '"kind":"done"' "$LOG" 2>/dev/null && break

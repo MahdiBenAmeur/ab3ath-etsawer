@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><title>graphics engine test</title><script src="/lab/early.js"></script></head>
+<body style="font:16px system-ui"><pre id="out">running</pre>
+<script>
+/* Runs the app's own graphics engine (engine/gpu.js) in a worker, the way the app does, against the answers of the original
+ * networks, and times it. ?app=gpu : which copy of the app. ?half=0 : full precision only. */
+(function () {
+  var L = window.__lab, app = L.q.app || 'gpu', base = location.origin + '/' + app + '/';
+  function say(kind, d) { L.log(kind, d); document.getElementById('out').textContent += '\n' + kind + ' ' + (typeof d === 'string' ? d : JSON.stringify(d)); }
+  var code = '(' + function (base, reps) {
+    importScripts(base + 'engine/gpu.js');
+    var say = function (kind, data) { postMessage({ kind: kind, data: data }); };
+    var err = function (data, rows, want) { var diff = 0, all = 0, per = data.length / rows; for (var r = 0; r < rows; r++) want.rows[r].forEach(function (v, i) { var d = data[r * per + i * want.step] - v; diff += d * d; all += v * v; }); return Math.sqrt(diff / all); };
+    var names = ['scrfd', 'yolox_nano', 'r50', 'osnet_ain'];
+    (async function () {
+      var plan = await (await fetch(base + 'models/gpu.json')).json(), files = {};
+      await Promise.all(names.map(async function (n) { files[n] = { onnx: await (await fetch(base + 'models/' + n + '.onnx')).arrayBuffer() }; if (plan[n].pack) files[n].pack = await (await fetch(base + 'models/' + n + '.q8')).arrayBuffer(); }));
+      var bad = 0;
+      for (var half of [true, false]) {
+        var t = performance.now(), g;
+        try { g = await Gpu.start(plan, files, { half: half }); } catch (e) { say('gpu-failed', { half: half, why: String(e && e.message || e).slice(0, 1500) }); bad++; continue; }
+        say('gpu-ready', { half: g.half, ms: Math.round(performance.now() - t), made: g.madeMs, bytes: g.bytes });
+        for (var n of names) {
+          var net = g.nets[n], rows = plan[n].check.rows.length;
+          try {
+            var out = await g.run([{ net: n, input: Gpu.testPicture(net.inW, net.inH, rows), n: rows }], true), e1 = err(out[0], rows, plan[n].check);
+            say('gpu-check', { half: g.half, net: n, error: +e1.toPrecision(3) }); if (!(e1 < 0.1)) bad++;
+            for (var k of n === 'r50' || n === 'osnet_ain' ? [1, 2, 4] : [1]) {
+              var pic = Gpu.testPicture(net.inW, net.inH, k), list = [];
+              for (var i = 0; i < reps; i++) { var a = performance.now(); await g.run([{ net: n, input: pic, n: k }]); list.push(performance.now() - a); }
+              list.sort(function (x, y) { return x - y; });
+              say('gpu-time', { half: g.half, net: n, pictures: k, ms: +list[reps >> 1].toFixed(1), best: +list[0].toFixed(1) });
+            }
+          } catch (e) { say('gpu-failed', { half: g.half, net: n, why: String(e && e.message || e).slice(0, 1500) }); bad++; }
+        }
+        if (g.device) g.device.destroy();
+      }
+      say('done', { ok: !bad, why: bad ? bad + ' problems' : 'all networks right', loads: 1 });
+    })().catch(function (e) { say('done', { ok: false, why: String(e && (e.stack || e.message) || e), loads: 1 }); });
+  } + ')(' + JSON.stringify(base) + ', ' + (L.q.reps || 15) + ')';
+  if (!navigator.gpu) { say('done', { ok: false, why: 'no WebGPU in this browser' }); return; }
+  var w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+  w.onmessage = function (e) { say(e.data.kind, e.data.data); };
+  w.onerror = function (e) { say('done', { ok: false, why: 'worker: ' + e.message }); };
+  setTimeout(function () { say('done', { ok: false, why: 'timed out' }); }, 200000);
+})();
+</script></body></html>

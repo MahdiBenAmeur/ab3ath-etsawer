@@ -1,17 +1,10 @@
 {
  "refs": {
   "live": "15c47e0",
-  "next": "c44898457ea2fbf5e49f6782cb024b8d4a5dc1d5"
+  "next": "8ce6c9297b717fce515c1bb3975999c9886cca39",
+  "gpu": "9b2b015986ebfdfac78dd754baa9df4a56b11c5a"
  },
  "ios": [
-  {
-   "os": "macos-15",
-   "runs": "18.5|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;26.2|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;26.0|iPhone 12 Pro|next|n=8&ext=jpg&hold=20"
-  },
-  {
-   "os": "macos-26",
-   "runs": "26.5|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;26.4|iPhone 12 Pro|next|n=8&hold=20|heic;26.5|iPhone 12 Pro|next|n=16&ext=jpg&all=1&hold=5&lanes=1|x1;26.5|iPhone 12 Pro|next|n=16&ext=jpg&all=1&hold=5&lanes=2|x2;26.5|iPhone 12 Pro|next|n=16&ext=jpg&all=1&hold=5&lanes=4|x4;26.5|iPhone 12 Pro|next|n=4&ext=jpg&hold=60&mode=cpu&runtime=asyncify|asyncify"
-  },
   {
    "os": "xcode-27",
    "runs": "27.2|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;27.1|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;27.0|iPhone 12 Pro|next|n=8&ext=jpg&hold=20"
@@ -19,59 +12,39 @@
  ],
  "mac": [
   {
-   "os": "macos-15",
-   "runs": "next|n=8&ext=jpg&hold=20"
-  },
-  {
    "os": "macos-26",
-   "runs": "next|n=8&ext=jpg&hold=20;next|n=8&ext=jpg&hold=60&mode=gpu&runtime=asyncify|asyncify"
+   "runs": "enginetest|app=gpu;next|n=8&ext=jpg&hold=20;live|n=8&ext=jpg&hold=20"
   },
   {
    "os": "xcode-27",
-   "runs": "next|n=8&ext=jpg&hold=20;live|n=8&ext=jpg&hold=20"
+   "runs": "enginetest|app=gpu;next|n=8&ext=jpg&hold=20"
   }
  ],
  "android": [
   {
    "api": "26",
-   "runs": "next|n=8&ext=jpg&hold=20||chrome"
+   "runs": "next|n=8&ext=jpg&hold=20||1465706;next|n=8&ext=jpg&hold=20||chrome"
   },
   {
    "api": "28",
-   "runs": "next|n=8&ext=jpg&hold=20||chrome"
+   "runs": "next|n=8&ext=jpg&hold=20||1465706"
   },
   {
    "api": "29",
    "ram": 2048,
-   "runs": "next|n=8&ext=jpg&hold=20|2GB|chrome"
+   "runs": "next|n=8&ext=jpg&hold=20|2GB|new;next|n=8&ext=jpg&hold=20|2GB|chrome"
   },
   {
    "api": "30",
-   "runs": "next|n=8&ext=jpg&hold=20||chrome"
-  },
-  {
-   "api": "31",
-   "runs": "next|n=8&ext=jpg&hold=20||chrome"
-  },
-  {
-   "api": "33",
-   "ram": 3072,
-   "runs": "next|n=8&ext=jpg&hold=20|3GB|chrome;next|n=8&ext=jpg&hold=20|3GB|new"
+   "runs": "next|n=8&ext=jpg&hold=20||new;next|n=8&ext=jpg&hold=20||chrome"
   },
   {
    "api": "34",
-   "runs": "next|n=8&ext=jpg&hold=20||chrome"
-  },
-  {
-   "api": "35",
-   "runs": "next|n=8&ext=jpg&hold=20||chrome;next|n=16&ext=jpg&all=1&hold=5&lanes=1|x1|chrome;next|n=16&ext=jpg&all=1&hold=5&lanes=2|x2|chrome;next|n=16&ext=jpg&all=1&hold=5&lanes=4|x4|chrome"
-  },
-  {
-   "api": "36",
    "runs": "next|n=8&ext=jpg&hold=20||chrome;next|n=8&ext=jpg&hold=20||new"
   },
   {
    "api": "37.2",
+   "ram": 6144,
    "runs": "next|n=8&ext=jpg&hold=20||chrome"
   }
  ]
