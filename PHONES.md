@@ -23,8 +23,10 @@ it converts each HEIC photo to JPEG, one at a time ([WebKit source](https://gith
 can change it: the switch for it is an internal one of Safari. What helps:
 
 - Scanning starts with the first batch, and more photos can be added while it runs.
-- The person can switch the converting off in the photo picker: `•••`, Options, Format: Current (on iOS 17 and 18:
-  Options, Format: Current). The first screen says so in one line until the first unconverted photo arrives.
+- The person can switch the converting off in the photo picker. iOS 26 and 27: `•••` at the bottom left, Options, Format:
+  Current. iOS 18: the button with two switches at the bottom right (it has no word on it), Format: Current. iOS 17: Options,
+  Format: Current. "Make choosing photos much faster" on the first screen shows the taps of that iPhone, in the words of its
+  language, until the first unconverted photo arrives. Build 63.
   Once is enough: the iPhone remembers it, also after Safari was closed.
 - ab3ath reads HEIC as it is, and makes full-size JPEG copies for sending in the background, those of the
   person on the screen first, because not every phone can open HEIC.
@@ -39,8 +41,7 @@ the check mark until the page has them):
 | iOS 18.6 | 0.8 to 1.2 s per photo | 0.5 to 0.7 s |
 
 On a real iPhone with iOS 27.2 it did far more: about 100 photos took 8 seconds with "Current" and 30 seconds
-without (timed by hand, once each way). Its owner did not find the `•••` at first, so since build 62 the line on the first
-screen says where it is: at the bottom left of the photos.
+without (timed by hand, once each way). Its owner did not find the `•••` at first, so since build 62 the first screen says where it is.
 
 The rest of the wait is Safari copying the photos one after another, which no web page can speed up. What a web page can do is
 to ask for it only once:
@@ -57,6 +58,9 @@ found in them, their JPEG copies and what was named, hidden and sent in the brow
 - "Start over", new photos, or 24 hours delete it. If nobody comes back, Chrome 122 and newer empty that folder themselves
   after a day (it is a [storage bucket](https://developer.mozilla.org/docs/Web/API/StorageBucketManager/open) with an end
   date), and Safari does after [seven days of use without a visit](https://webkit.org/tracking-prevention/).
+- Checked in real Chromiums: page killed, then the whole browser killed, on Android 11, 13 and 16. Everything was back 1 to 3
+  seconds after opening ab3ath again (once after 30), with "Sent" where it belongs, and could be sent again. Chrome 109 and
+  older on Android came back empty.
 - Private tabs in Safari have no such folder, and a full phone has no room. Then ab3ath works as before.
 
 ## Browsers that cannot send
@@ -101,6 +105,8 @@ screen, and the button opens a browser that can. Sorting the photos works in the
 - **Chrome 91 says that a person cancelled** when they pick an app under "More" in its share list, although the photos
   arrive. Build 62 counts them as sent when the person was away in another app.
 - **A closed page meant choosing every photo again.** Build 62 keeps them, see above.
+- **Chrome before 105 and Safari before 15.4** showed tiny words on the first screen and an invisible "Sent" next to people who
+  had their photos: these browsers do not know `svh` and `:has()`. Seen on Android 12 with Chrome 91. Build 63.
 - **Chrome older than 91** cannot run the scanner. It says that the browser needs an update.
 
 ## How it is tested
@@ -165,3 +171,4 @@ All on 24 December 2026.
 - Round 21, more than 10 photos for one person, sent to an app that opens them: Android 8 to 15. Build 60 on iOS 27.1,
   8 photos: fine, 759 MB at most. The real picker on iOS 27.2: 1.09 s per photo converted, 0.47 s with "Current".
 - Round 22, Android 12 (Chrome 91) and 16 the same; iOS 18.6 from the real picker to the share sheet, 6 HEIC photos saved.
+- Round 23, build 62, pages and browsers killed on purpose, see "When the phone closes the page".

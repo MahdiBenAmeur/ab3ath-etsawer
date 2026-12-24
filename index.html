@@ -88,10 +88,10 @@
   </script>
   <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-800-solid.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="engine/scanner.js?v=62">
-  <link rel="modulepreload" href="engine/group.js?v=62">
+  <link rel="modulepreload" href="engine/scanner.js?v=63">
+  <link rel="modulepreload" href="engine/group.js?v=63">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=62">
+  <link rel="stylesheet" href="styles.css?v=63">
 </head>
 <body class="on-blue">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -207,6 +207,20 @@
   <p class="small" id="ps-hint">Tap a photo to leave it out. Press and hold to see it bigger.</p>
 </div>
 
+<!-- the setting of the iPhone's photo picker that makes choosing much faster (app.js fills in the steps, they differ per iOS) -->
+<div class="sheet-root" id="sheet-faster" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fa-title">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-scroll">
+      <h2 class="sheet-title" id="fa-title">Choose photos much faster</h2>
+      <p class="small">Your iPhone converts every photo before ab3ath gets it. Switch that off once and it stays off. On one iPhone, 100 photos took 8 seconds instead of 30.</p>
+      <ol class="steps" id="fa-steps"></ol>
+      <button class="btn" id="fa-pick" type="button">Choose photos</button>
+    </div>
+  </div>
+</div>
+
 <!-- settings -->
 <div class="sheet-root" id="sheet-settings" hidden>
   <div class="scrim" data-close></div>
@@ -269,6 +283,6 @@
     <p>ab3ath needs JavaScript. <a style="color:#fff" href="how-it-works.html">How it works</a> · <a style="color:#fff" href="privacy.html">Privacy, terms and credits</a></p>
   </div>
 </noscript>
-<script type="module" src="app.js?v=62"></script>
+<script type="module" src="app.js?v=63"></script>
 </body>
 </html>
