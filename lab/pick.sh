@@ -7,14 +7,14 @@ RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" --arg d "$DEV" '[.runt
 DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
 if [ ! -e /tmp/robot/ready ]; then # build the robot once
-  rm -rf /tmp/robot; cp -r lab/robot /tmp/robot; T=$(date +%s)
-  ( cd /tmp/robot && curl -sSL -o x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q x.zip && ./xcodegen/bin/xcodegen generate &&
+  T=$(date +%s); ( bash lab/robot/project.sh && cd /tmp/robot &&
     xcodebuild build-for-testing -project Robot.xcodeproj -scheme Robot -destination 'generic/platform=iOS Simulator' -derivedDataPath out > build.txt 2>&1 && touch ready ) || { grep -E "error|warning: |FAILED" /tmp/robot/build.txt | head -40; cp /tmp/robot/build.txt /tmp/lab/robot-build.txt; }
   echo "robot built in $(( $(date +%s) - T )) s"
 fi
 [ -e /tmp/robot/ready ] || exit 0
 UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER does not run on $DEV"; exit 0; }
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
+ls /tmp/lab-photos/library/*.heic > /dev/null 2>&1 || for f in /tmp/lab-photos/library/*.jpg; do sips -s format heic -s formatOptions 60 "$f" --out "${f%.jpg}.heic" > /dev/null; done
 xcrun simctl addmedia "$UDID" /tmp/lab-photos/library/*."$KIND"; sleep 5
 node lab/server.mjs --photos /tmp/lab-photos/jpg --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1

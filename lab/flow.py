@@ -394,7 +394,10 @@ async def t_cannotsend(b):
                 cdp = await p.ctx.new_cdp_session(p.pg); went = []
                 cdp.on('Page.frameRequestedNavigation', lambda e: went.append(e['url'])); await cdp.send('Page.enable')
                 await p.pg.locator('#pick').click(); await p.pg.wait_for_timeout(500)
+                went += await p.js("() => [...document.querySelectorAll('iframe')].map(f => f.src)") # (in a frame when the app might not know such links)
                 check('with a link Android understands', went and went[0].startswith('intent://') and ';scheme=http;' in went[0] and went[0].endswith(';end') and (wants or 'BROWSABLE;end') in went[0], went)
+                await p.pg.wait_for_timeout(2600); toast = (await p.info())['toast']; check('and a word when nothing happens', 'Did not open?' in toast, toast)
+                check('the page stays', await p.js("() => !!window.__ab3ath && location.href.startsWith('http')"))
             await p.pick(p.files('meetup', 3), '#pick-hint button'); await p.done(); i = await p.info()
             check('choosing anyway works', i['ok'] == 3)
             await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(300)

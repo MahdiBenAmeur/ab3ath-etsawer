@@ -1,7 +1,7 @@
 #!/bin/bash
 # lab/android.sh <API level> <memory MB> <runs>   runs: target|query|tag|browser;...   browser: chrome (the one that came with
 # this Android, never updated), new (today's Chromium), a Chromium revision number (1465706 = version 138, the last for Android 8 and 9),
-# firefox, or webview (the browser inside other apps, such as Instagram). Boots an Android phone, opens the app, lets it drive itself, records it.
+# firefox, or webview (the browser inside other apps, such as Instagram; webview-closed: an app that does not open other apps). Boots an Android phone, opens the app, lets it drive itself, records it.
 set -u
 API=$1; RAM=$2; RUNS=$3
 export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
@@ -34,6 +34,7 @@ if [[ "$RUNS" == *"|new"* || -n "$REV" ]]; then
   unzip -l /tmp/chromium.zip 2>/dev/null | grep -i apk || curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=AndroidDesktop_x64/$N/" | grep -o '<Key>[^<]*'
   mkdir -p /tmp/chromium && unzip -q -o /tmp/chromium.zip -d /tmp/chromium && APK=$(find /tmp/chromium -iname '*ChromePublic*.apk' | head -1) && adb install -r -g "$APK" 2>&1 | tail -1
 fi
+[[ "$RUNS" == *"|webview"* ]] && bash lab/inapp/build.sh
 if [[ "$RUNS" == *"|firefox"* ]]; then
   FF=$(curl -s https://product-details.mozilla.org/1.0/mobile_versions.json | jq -r .version)
   curl -s -o /tmp/firefox.apk "https://ftp.mozilla.org/pub/fenix/releases/$FF/android/fenix-$FF-android-x86_64/fenix-$FF.multi.android-x86_64.apk"; adb install -r -g /tmp/firefox.apk 2>&1 | tail -1
@@ -50,11 +51,13 @@ for r in "${LIST[@]}"; do
   BROWSER=chrome; ON="-n com.android.chrome/com.google.android.apps.chrome.Main"; PKG=com.android.chrome
   case "${WHICH:-chrome}" in
     chrome) ;;
-    webview) BROWSER=webview; PKG=org.chromium.webview_shell; ON="-n $PKG/.WebViewBrowserActivity";;
-    firefox) BROWSER=firefox; PKG=org.mozilla.firefox; ON="-p $PKG";;
+    webview) BROWSER=webview; PKG=lab.inapp; ON="-n $PKG/.Main --ez opens true";;
+    webview-closed) BROWSER=webview; PKG=lab.inapp; ON="-n $PKG/.Main --ez opens false";;
+    firefox) BROWSER=firefox; PKG=org.mozilla.firefox; ON="-n $PKG/org.mozilla.fenix.IntentReceiverActivity --ez performancetest true"; adb shell dumpsys battery unplug; adb shell dumpsys battery set usb 1;; # (no welcome screens)
     *) PKG=org.chromium.chrome; ON="-n $PKG/com.google.android.apps.chrome.Main";;
   esac
   V=$(adb shell dumpsys package $PKG | grep -m1 versionName | sed 's/.*=//' | tr -d '\r')
+  [ -n "$V" ] && [ $BROWSER = webview ] && V=$(adb shell dumpsys webviewupdate | grep -m1 -oE 'Current WebView package.*' | grep -oE '[0-9]+\.[0-9.]+' | head -1)
   [ -z "$V" ] && { echo "::warning::Android $OS has no $PKG"; continue; }
   RUN="android${OS}-$BROWSER${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
   if [ "$TARGET" = trace ] || [ "$TARGET" = desk ]; then # what does this browser do, second by second? QUERY is the whole address. TAG: ...nosw, ...loose, ...noquic

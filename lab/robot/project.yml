@@ -15,6 +15,11 @@ targets:
     platform: iOS
     sources: [Robot]
     dependencies: [{ target: Host }]
+  InApp: # the browser inside other apps
+    type: application
+    platform: iOS
+    sources: [InApp]
+    info: { path: InApp/Info.plist, properties: { UILaunchScreen: {}, NSAppTransportSecurity: { NSAllowsArbitraryLoads: true } } }
 schemes:
   Robot:
     build: { targets: { Host: all, Robot: [test] } }

@@ -24,13 +24,18 @@ bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
 URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; copytest) URL="http://localhost:8080/lab/copies.html?lab=$RUN&$QUERY";; esac
 NUDGE=30; [ "$(uname -m)" = x86_64 ] && { NUDGE=170; URL="$URL&wait=560"; LAB_TIMEOUT=700; } # Intel Macs are slow: opening the page twice looks like a crash
 echo "== $RUN  $URL"; touch /tmp/lab-start
-xcrun simctl openurl "$UDID" "$URL"
+show() { xcrun simctl openurl "$UDID" "$URL"; }
+if [[ "$QUERY" == *inapp=1* ]]; then # not Safari: the browser inside another app
+  [ -d /tmp/inapp/Debug-iphonesimulator/InApp.app ] || { bash lab/robot/project.sh; xcodebuild build -project /tmp/robot/Robot.xcodeproj -target InApp -sdk iphonesimulator -configuration Debug SYMROOT=/tmp/inapp OBJROOT=/tmp/inapp/o ONLY_ACTIVE_ARCH=NO > /tmp/lab/inapp-build.txt 2>&1 || grep -E "error" /tmp/lab/inapp-build.txt | head; }
+  xcrun simctl install "$UDID" /tmp/inapp/Debug-iphonesimulator/InApp.app; show() { xcrun simctl launch --terminate-running-process "$UDID" lab.photos.InApp "$URL"; }
+fi
+show
 for i in $(seq 1 ${LAB_TIMEOUT:-360}); do
   sleep 1
   if grep -q '"kind":"done"' "$LOG" 2>/dev/null; then break; fi
   if [ $i -eq 25 ] || [ $i -eq 90 ] || [ $i -eq 200 ]; then xcrun simctl io "$UDID" screenshot "/tmp/lab/$RUN.$i.png" >/dev/null 2>&1; fi
   # Safari sometimes needs a second nudge right after the first boot
-  if [ $i -eq $NUDGE ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; xcrun simctl openurl "$UDID" "$URL"; fi
+  if [ $i -eq $NUDGE ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; show; fi
 done
 xcrun simctl io "$UDID" screenshot "/tmp/lab/$RUN.end.png" >/dev/null 2>&1
 kill $MW $SRV 2>/dev/null; wait $MW $SRV 2>/dev/null

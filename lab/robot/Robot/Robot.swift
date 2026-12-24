@@ -259,7 +259,8 @@ final class Robot: XCTestCase {
         return things().filter { $0.kind == .button && $0.frame.midX > s.width * 0.75 && $0.frame.midY < s.height * 0.25 && $0.frame.width > 10 }.max { $0.frame.midX < $1.frame.midX }
     }
 
-    func pick(_ title: String, count: Int, format name: String? = nil) {
+    /// Picks some of the photos on the screen, starting at one of them. (A photo that was picked before comes faster the next time.)
+    func pick(_ title: String, count: Int, from first: Int = 0, format name: String? = nil) {
         guard Date().timeIntervalSince(started) < allowed else { say("no time left", ["run": title]); return }
         say("run", ["name": title])
         guard openPicker(title) else { return }
@@ -267,8 +268,9 @@ final class Robot: XCTestCase {
         let cells = photos()
         look(title + "-grid", names: cells.isEmpty)
         if cells.isEmpty { say("no photos"); openPage(again: true); return }
-        for f in cells.prefix(count) { press(f) }
-        say("chosen", ["cells": cells.count, "chosen": min(count, cells.count)])
+        let mine = cells.dropFirst(first).prefix(count)
+        for f in mine { press(f) }
+        say("chosen", ["cells": cells.count, "chosen": mine.count, "from": first])
         look(title + "-chosen", names: true)
         let before = got()
         var add = find(["Add", "Done", "Choose", "Confirm", "Select", "Add Photos", "checkmark"], wait: 3)
@@ -292,14 +294,16 @@ final class Robot: XCTestCase {
 
     func testPicking() {
         guard openPage() else { return }
-        explore()
-        pick("automatic", count: labCount)
-        pick("automatic-again", count: labCount)
-        pick("current", count: labCount, format: "Current")
-        pick("remembered", count: labCount)
+        settingsWay = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? "menu" : "button" // found out by explore()
+        let half = labCount / 2 // two halves, so that both ways get photos nobody has picked before
+        pick("automatic", count: half)
+        pick("current", count: half, from: half, format: "Current")
+        if got() < 2 { settingsWay = nil; explore(); pick("current", count: half, from: half, format: "Current") }
+        pick("remembered", count: half)
         openPage(again: true)
-        pick("restarted", count: labCount)
-        pick("automatic-set", count: labCount, format: "Automatic")
+        pick("restarted", count: half, from: half)
+        pick("automatic-set", count: half, from: half, format: "Automatic")
+        pick("automatic-again", count: half, from: half)
         say("finished", ["seconds": Date().timeIntervalSince(started)])
     }
 }
