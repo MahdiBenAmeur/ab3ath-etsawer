@@ -99,6 +99,12 @@ screen, and the button opens a browser that can. Sorting the photos works in the
   ([source](https://github.com/chromium/chromium/blob/main/components/browser_ui/webshare/android/java/src/org/chromium/components/browser_ui/webshare/ShareServiceImpl.java)).
   Build 60 sends 10 per tap there, says how many are left, and the next tap goes on with those. A robot sent everything to
   a small app that opens every photo it gets: all of them arrive in two taps on Android 8 to 15; build 58 sent nothing.
+- **On Android, Send failed for good when the photos were big.** Chrome also refuses more than 50 MB at once
+  ([navigator_share.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/modules/webshare/navigator_share.cc)),
+  while its `canShare` says yes. Build 63 answered "Sharing did not work. Try again." every time to seven photos of 12 MB.
+  Build 64 counts the megabytes too: four go, then three. One photo over 50 MB cannot be sent from there at all; it goes last and ab3ath says so.
+- **Send did nothing, once, on Android 14.** Chrome could not read a photo back ("Failed to receive blob" in the phone's log) and
+  reports that like a person who changed their mind. Build 64 asks for another tap.
 - **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
   iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
   below 16 MB, WhatsApp's limit for one photo.
@@ -176,3 +182,5 @@ All on 24 December 2026.
   8 photos: fine, 759 MB at most. The real picker on iOS 27.2: 1.09 s per photo converted, 0.47 s with "Current".
 - Round 22, Android 12 (Chrome 91) and 16 the same; iOS 18.6 from the real picker to the share sheet, 6 HEIC photos saved.
 - Round 23, build 62, pages and browsers killed on purpose, see "When the phone closes the page".
+- Rounds 24 and 25, the new graphics engine (build 65 to be) on iOS 18.6, 26.1 and 27.2 and on Android 8, 9, 12, 14 and 16: all scan, on the CPU,
+  as these have no graphics chip. The share that failed by itself on Android 14 turned up here, and with it the 50 MB limit.
