@@ -456,7 +456,9 @@ function pickHint() {
     return;
   }
   $('pick-hint').hidden = !(IOS && iosVersion >= 17) || local.get('asTheyAre', false);
-  $('pick-hint').replaceChildren('Faster: in the picker tap ', ...(iosVersion >= 26 ? [b('•••'), ', '] : []), b(OPTIONS), ', ', b(CURRENT));
+  // where the ••• is has to be said: people looked for it on this page. (Mirrored in languages written from the right)
+  const where = /^(ar|he|ur)/.test(navigator.language) ? 'at the bottom' : 'bottom left';
+  $('pick-hint').replaceChildren(...(iosVersion >= 26 ? ['Faster: in the picker ', b('•••'), ` (${where}), `] : ['Faster: in the picker tap ']), b(OPTIONS), ', ', b(CURRENT));
 }
 /** What came out of the picker, for the report. */
 function tookPhotos(files) {
