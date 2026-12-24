@@ -1,56 +1,15 @@
 /* iPhone originals (HEIC) as JPEG, for sending. The page (Copies in app.js) hands over one photo at a time.
  *
- * Full size, high quality, the photo's own colours. The copies go to disk, in the browser's private folder for this site, until
- * the next batch: a hundred of them would be too much for a phone's memory.
+ * Full size, high quality, the photo's own colours. The page passes the copies on to engine/keep.js, which puts them on the
+ * disk: a hundred of them would be too much for a phone's memory.
  *
- * Messages in:  { id, file, small }  make a copy (small: this phone has run out of memory doing it, so at half the size)
- *               { empty }            the batch is gone
- *               { tidy }             throw away what earlier visits left, then answer
- * Messages out: { id, file, ms, ours } or { id, error }, or { tidied } (ours: written by engine/jpeg.js, not by the browser) */
+ * Messages in:  { id, file, small }        make a copy (small: this phone has run out of memory doing it, so at half the size)
+ * Messages out: { id, file, ms, ours } or { id, error } (ours: written by engine/jpeg.js, not by the browser) */
 'use strict';
 importScripts('heic.js' + self.location.search);
 
 const QUALITY = 0.92, LESS = 0.8, MOST = 16e6; // WhatsApp takes photos of up to 16 MB (https://faq.whatsapp.com/425247423114725)
 const now = () => performance.now();
-
-/* ---------- disk ---------- */
-const MINE = 'copies-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-let root = null, folder = null; // null: this browser has no disk for us (private tabs), then the copies stay in memory
-
-/** Folders of pages that are gone. A page that is still open holds a lock with the name of its folder. */
-async function tidy() {
-  root = root || await navigator.storage.getDirectory();
-  const open = new Set((await navigator.locks.query()).held.map((l) => l.name));
-  const names = [];
-  for await (const name of root.keys()) if (name.startsWith('copies-') && !open.has(name)) names.push(name);
-  for (const name of names) await root.removeEntry(name, { recursive: true }).catch(() => {}); // another page may be at it too
-}
-async function openFolder() {
-  await new Promise((held, no) => { navigator.locks.request(MINE, () => { held(); return new Promise(() => {}); }).catch(no); });
-  await tidy();
-  folder = await root.getDirectoryHandle(MINE, { create: true });
-}
-let opened = null;
-
-/** The copy as a file on disk, or the copy itself where that does not work. */
-async function toDisk(blob, name) {
-  opened = opened || openFolder().catch(() => {});
-  await opened;
-  if (!folder) return blob;
-  let out = null;
-  try {
-    const entry = await folder.getFileHandle(name, { create: true }), bytes = new Uint8Array(await blob.arrayBuffer());
-    out = await entry.createSyncAccessHandle();
-    out.truncate(0);
-    const written = out.write(bytes, { at: 0 });
-    out.flush(); out.close(); out = null;
-    const file = await entry.getFile();
-    return written === bytes.length && file.size === written ? file : blob;
-  } catch (_) {
-    if (out) try { out.close(); } catch (e) { /* it was closed */ }
-    return blob;
-  }
-}
 
 /* ---------- picture ---------- */
 /* iPhones have a largest canvas: 67 megapixels, 17 before iOS 18. The first size that works is kept for the photos after it. */
@@ -145,19 +104,12 @@ async function copy(m) {
     const old = info && await info.notes(), notes = old && newNotes(old);
     if (notes) blob = new Blob([blob.slice(0, 2), notes, blob.slice(2)], { type: 'image/jpeg' });
   } catch (_) { /* a photo without notes is still a photo */ }
-  return toDisk(blob, `${m.id}.jpg`);
+  return blob;
 }
 
 let queue = Promise.resolve();
 onmessage = ({ data: m }) => {
   queue = queue.then(async () => {
-    if (m.tidy) { await tidy().catch(() => {}); postMessage({ tidied: true }); return; }
-    if (m.empty) {
-      const names = [];
-      if (folder) for await (const name of folder.keys()) names.push(name);
-      for (const name of names) await folder.removeEntry(name);
-      return;
-    }
     const t = now();
     try { const file = await copy(m); postMessage({ id: m.id, file, ms: Math.round(now() - t), ours }); } catch (e) { postMessage({ id: m.id, error: String((e && e.message) || e) }); }
   }).catch(() => {});

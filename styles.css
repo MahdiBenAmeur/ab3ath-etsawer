@@ -99,6 +99,7 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .topbar .link { color: var(--ink-2); font-weight: 400; }
 
 .screens { flex: 1; }
+.returning .screens, .returning .dock { visibility: hidden; } /* see the head of index.html */
 .screen { padding: 0 var(--gutter) calc(var(--dock-h) + env(safe-area-inset-bottom, 0px) + 24px); }
 .screen.entering > * { animation: rise 280ms var(--ease-out) both; }
 .screen.entering > *:nth-child(2) { animation-delay: 30ms; }
@@ -180,6 +181,9 @@ html:has(body.on-blue) { background: var(--blue); }
 }
 /* the shortest ones (SE, small Androids): one row of friends, so what ab3ath does is not hidden behind the button */
 @media (max-height: 630px) { .marquee.rev { display: none; } }
+/* photos from before are offered: that needs the room more than what the person knows already */
+.offers .lede, .offers .marquee.rev, .offers #install-tip { display: none; }
+@media (max-height: 630px) { .offers .marquee { display: none; } }
 
 .faces { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .faces .person-mini { display: grid; justify-items: center; gap: 6px; width: 56px; font-size: 12px; color: var(--ink-2); text-align: center; border: 0; background: none; padding: 0; }
@@ -260,6 +264,8 @@ html:has(body.on-blue) { background: var(--blue); }
 #screen-scan, #screen-results { color: #fff; }
 #results-sub { color: rgba(255, 255, 255, 0.78); }
 .add { display: block; margin: 0 0 14px; color: #fff; font-weight: 600; }
+.links { display: flex; justify-content: space-between; gap: 16px; margin: 0; }
+#start-over { color: rgba(255, 255, 255, 0.78); font-weight: 400; }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .row {
   display: flex; flex-wrap: wrap; align-items: center;
@@ -405,8 +411,8 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border: 0; bo
 /* toast */
 .toast {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 128px); z-index: 40;
-  max-width: calc(100vw - 48px); padding: 11px 16px; border-radius: 12px;
-  background: var(--ink); color: #fff; font-size: 14px;
+  width: max-content; max-width: min(100vw - 48px, 420px); padding: 11px 16px; border-radius: 12px; /* (max-content: half the screen is left of it, and it would make do with the other half) */
+  background: var(--ink); color: #fff; font-size: 14px; line-height: 1.4; text-wrap: balance;
   transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
   transition: transform 260ms var(--ease-out), opacity 180ms ease;
 }
