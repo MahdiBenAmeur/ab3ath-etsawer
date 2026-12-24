@@ -43,6 +43,23 @@ for r in "${LIST[@]}"; do
   V=$(adb shell dumpsys package $PKG | grep -m1 versionName | sed 's/.*=//' | tr -d '\r')
   [ -z "$V" ] && { echo "::warning::Android $OS has no $PKG"; continue; }
   RUN="android${OS}-chrome${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
+  if [ "$TARGET" = trace ] || [ "$TARGET" = desk ]; then # what does this browser do, second by second? QUERY is the whole address. TAG: ...nosw, ...loose
+    node -e 'process.exit(typeof WebSocket === "undefined" ? 1 : 0)' || { [ -d /tmp/ws ] || npm i --silent --prefix /tmp/ws ws > /dev/null 2>&1; export WS_FROM=/tmp/ws; }
+    node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 > /tmp/lab/$RUN.server.txt 2>&1 & SRV=$!
+    case "$TAG" in *nosw*) export NO_SW=1;; *) unset NO_SW;; esac; case "$TAG" in *loose*) export PAUSE=0;; *) export PAUSE=1;; esac
+    if [ "$TARGET" = desk ]; then # the same version of Chrome on the computer (Playwright 1.53 comes with 138)
+      npx -y playwright@1.53.0 install --with-deps chromium > /tmp/lab/desk.txt 2>&1; rm -rf /tmp/desk
+      "$(ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux/chrome | head -1)" --headless=new --no-sandbox --remote-debugging-port=9222 --user-data-dir=/tmp/desk about:blank > /dev/null 2>&1 & DESK=$!; sleep 4
+    else
+      adb shell pm clear $PKG > /dev/null; adb shell am set-debug-app --persistent $PKG; adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
+      adb shell "am start -a android.intent.action.VIEW -n $PKG/com.google.android.apps.chrome.Main -d 'http://localhost:8080/lab/nothing'" > /dev/null 2>&1; sleep 7
+      adb forward tcp:9222 localabstract:chrome_devtools_remote > /dev/null
+    fi
+    timeout 170 node lab/cdp.mjs 9222 "$QUERY" 130 > "/tmp/lab/$RUN.trace.txt" 2>&1
+    { echo "== $RUN"; grep -E "SCREEN|READY|SERVICE WORKER|silent|FAILED|STILL|ERROR| [+-] " "/tmp/lab/$RUN.trace.txt" | cut -c1-200 | head -60; } | tee -a "$GITHUB_STEP_SUMMARY"
+    if [ "$TARGET" = desk ]; then kill $DESK; else adb logcat -d 2>/dev/null | grep -iE "chrom|serviceworker" | tail -200 > "/tmp/lab/$RUN.logcat.txt"; adb forward --remove tcp:9222 > /dev/null; fi
+    kill $SRV; wait $SRV 2>/dev/null; continue
+  fi
   node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 & SRV=$!
   adb shell pm clear $PKG > /dev/null; adb shell am set-debug-app --persistent $PKG
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1

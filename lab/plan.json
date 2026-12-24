@@ -4,13 +4,24 @@
   "next": "63ea9100aaf25830452a240fb98c51e83bd9bd22",
   "gpu": "b3748aa454b8cbd795c3a89b14cda91a7e245242"
  },
- "ios": [
+ "ios": [],
+ "mac": [],
+ "android": [
   {
-   "os": "macos-15-intel",
-   "runs": "17.5|iPhone 12 Pro|next|n=8|a;17.5|iPhone 12 Pro|live|n=8|b;17.5|iPhone 12 Pro|next|n=8&hold=5|c"
+   "api": "26",
+   "ram": 4096,
+   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live|1465706;trace|http://localhost:8080/next/|next|1465706;trace|http://localhost:8080/next/|next-loose|1465706;trace|http://localhost:8080/next/|next-nosw|1465706;desk|http://localhost:8080/next/|next|1465706"
+  },
+  {
+   "api": "28",
+   "ram": 4096,
+   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live|1465706;trace|http://localhost:8080/next/|next|1465706;trace|http://localhost:8080/next/|next-loose|1465706;trace|http://localhost:8080/next/|next-nosw|1465706"
+  },
+  {
+   "api": "34",
+   "ram": 4096,
+   "runs": "trace|http://localhost:8080/next/|next|1465706;trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live|1465706"
   }
  ],
- "mac": [],
- "android": [],
  "pick": []
 }
