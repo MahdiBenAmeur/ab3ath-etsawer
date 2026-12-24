@@ -15,6 +15,9 @@ DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | 
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
 UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER does not run on $DEV"; exit 0; }
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
+# a phone that has just been made is busy with itself for minutes; on an Intel Mac that alone can stop a page. Wait for it to calm down
+CALM=60; [ "$(uname -m)" = x86_64 ] && CALM=300
+for i in $(seq 0 5 $CALM); do L=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$L" -lt 5 ] && break; sleep 5; done; echo "calm after $i s, load $L"
 node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
@@ -33,7 +36,7 @@ xcrun simctl io "$UDID" screenshot "/tmp/lab/$RUN.end.png" >/dev/null 2>&1
 kill $MW $SRV 2>/dev/null; wait $MW $SRV 2>/dev/null
 bash lab/crashes.sh "$RUN"
 if ! grep -q '"kind":"done"' "$LOG" 2>/dev/null || grep -q '"kind":"RELOADED"' "$LOG" 2>/dev/null; then # why did the page die?
-  timeout 90 xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate 'process == "MobileSafari" OR process BEGINSWITH "com.apple.WebKit"' 2>/dev/null | grep -iE "terminat|crash|jetsam|unresponsive|memory (limit|pressure|warning)|exceeded|killed" | tail -60 > "/tmp/lab/$RUN.why.txt"
+  timeout 150 xcrun simctl spawn "$UDID" log show --last 14m --style compact --predicate 'process == "MobileSafari" OR process BEGINSWITH "com.apple.WebKit"' 2>/dev/null | grep -iE "terminat|crash|jetsam|unresponsive|memory (limit|pressure|warning)|exceeded|killed" | tail -60 > "/tmp/lab/$RUN.why.txt"
 fi
 xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
 python3 lab/summary.py "$LOG" "$MEM" | tee -a "$GITHUB_STEP_SUMMARY"
