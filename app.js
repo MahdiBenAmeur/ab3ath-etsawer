@@ -169,8 +169,7 @@ S.engine = new Scanner({
     finished: finishScan,
     avatar: onAvatarFace,
     giveUp() {
-      toast(S.engine.offline ? 'No connection yet. ab3ath needs it the first time, to get ready.'
-        : S.instances.length ? 'The scanner keeps stopping on this phone. These are the photos it could check.' : 'The scanner could not start on this phone.');
+      toast(S.instances.length ? 'The scanner keeps stopping on this phone. These are the photos it could check.' : 'The scanner could not start on this phone.');
       dropUnscanned();
     },
   },
@@ -186,22 +185,23 @@ function syncModel() {
   loadPeople().then(relearnPeople);
 }
 
+const NO_CONNECTION = 'No connection. It continues when you are back online.';
 function renderEngine() {
   const line = $('engine-line'), text = $('engine-text');
   line.dataset.state = S.engine.state;
   const arc = line.querySelector('.arc');
   if (S.engine.state === 'loading') {
     arc.style.setProperty('--off', String(100 - Math.max(4, S.engine.pct * 0.9)));
-    text.textContent = S.engine.pct < 100 ? `Getting ready  ${S.engine.pct}%` : 'Almost ready';
+    text.textContent = S.engine.offline ? NO_CONNECTION : S.engine.pct < 100 ? `Getting ready  ${S.engine.pct}%` : 'Almost ready';
   } else if (S.engine.state === 'ready') {
     arc.style.setProperty('--off', '0');
     text.textContent = 'Ready. Nothing leaves your phone.';
   } else {
     arc.style.setProperty('--off', '100');
-    text.textContent = S.engine.offline ? 'No connection. It continues when you are back online.'
+    text.textContent = S.engine.offline ? NO_CONNECTION
       : WEBKIT ? 'ab3ath could not start here. Update iOS and try again.' : 'ab3ath could not start here. Update Chrome, then open it there.';
   }
-  renderScanTitle();
+  if (S.scan.running) { renderScanTitle(); updateScanCount(); }
 }
 
 /* ---------------- screens ---------------- */
@@ -314,6 +314,7 @@ function renderScanTitle() {
   if (!S.scan.running) return;
   const e = S.engine;
   $('scan-title').textContent = e.state === 'ready' ? 'Finding people'
+    : e.offline ? 'No connection'
     : S.scan.done > S.scan.startIndex ? 'One moment' // a scanner stopped and a new one is starting
       : e.pct > 0 && e.pct < 100 ? `Getting ready ${e.pct}%` : 'Getting ready';
 }
@@ -325,7 +326,8 @@ function updateScanCount() {
   // time left from the real pace since the scanner got the first photo (not counting the wait to get ready)
   const done = S.scan.done - S.scan.startIndex, left = S.scan.total - S.scan.done;
   let eta = '';
-  if (S.engine.fedAt && done >= 3 && left > 0) {
+  if (S.engine.offline && S.engine.state !== 'ready') eta = 'Your photos wait here. It continues when you are back online.';
+  else if (S.engine.fedAt && done >= 3 && left > 0) {
     const s = Math.ceil(((performance.now() - S.engine.fedAt) / done) * left / 1000);
     eta = s <= 3 ? 'Almost done' : s < 60 ? `About ${s} s left` : `About ${Math.ceil(s / 60)} min left`;
   }

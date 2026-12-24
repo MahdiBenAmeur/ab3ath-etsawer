@@ -92,9 +92,10 @@ export class Scanner {
   begin() {
     while (this.crew.length) this.dismiss(this.crew[0]);
     this.state = 'loading';
+    this.offline = false;   // no connection: loading waits for it
     this.pct = 0;
     this.kit = null;
-    if (!this.running) this.flight.set('start');
+    this.flight.set(this.running ? 'scan' : 'start');
     this.hire();
     this.on.state();
   }
@@ -192,7 +193,7 @@ export class Scanner {
   heard(lane, m) {
     lane.quiet = 0;
     if (m.type === 'loading') {
-      if (this.state === 'loading') { this.pct = m.total ? Math.round((m.got / m.total) * 100) : 0; this.on.state(); }
+      if (this.state === 'loading') { this.pct = m.total ? Math.round((m.got / m.total) * 100) : 0; this.offline = !!m.offline; this.on.state(); }
     } else if (m.type === 'step') {
       lane.step = m.step;
     } else if (m.type === 'ready') {
@@ -275,14 +276,16 @@ export class Scanner {
     this.state = 'error';
     this.error = why;
     this.offline = !!offline;
+    this.waited = 0;
     this.flight.clear();
     this.on.state();
-    if (this.running) { this.stop(); this.on.giveUp(why); }
+    if (this.running && !offline) { this.stop(); this.on.giveUp(why); } // without a connection the photos wait here
   }
   /** Nobody should sit in front of a scanner that stopped answering. Counted only while the page is on screen (a locked
    *  phone pauses everything, and that is fine). */
   tick() {
     if (document.hidden) return;
+    if (this.state === 'error' && this.offline && ++this.waited > 15) this.begin();
     for (const lane of [...this.crew]) {
       lane.quiet++;
       if (lane.ready) {

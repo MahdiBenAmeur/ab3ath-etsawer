@@ -160,7 +160,9 @@ function inlineWeights(model, weights) {
 const SAVED_MODELS = 'ab3ath-models-v6', SAVED_RUNTIME = 'ab3ath-runtime-v2'; // the names in sw.js
 const PATIENCE = 8000; // ms without a single byte, then the rest of the file is asked for again
 let heard = 0;         // bytes that came in, all files together
+let offline = false;   // nothing has come in for a while. What did is kept, and it goes on by itself
 const within = (ms, work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ms); })]).finally(() => clearTimeout(t)); };
+const pause = (ms) => new Promise((r) => { const go = () => { clearTimeout(t); removeEventListener('online', go); r(); }, t = setTimeout(go, ms); addEventListener('online', go); });
 
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page. */
@@ -187,15 +189,18 @@ async function fetchModel(url, onBytes) {
         if (done) break;
         if (got + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
         out.set(value, got);
-        got += value.length; heard += value.length;
+        got += value.length; heard += value.length; offline = false;
         onBytes(got, size);
       }
-      if (got < size) { wrong++; throw new Error('too short'); }
+      if (got < size) { if (res.status !== 206) wrong++; throw new Error('too short'); }
     } catch (e) {
       stop.abort();
       misses = heard === before ? misses + 1 : 0; // slow is fine, as long as something comes in
-      if (misses > 3 || wrong > 3) throw new Error(`download: ${name}: ${e && e.message || e}`);
-      await new Promise((r) => setTimeout(r, 700 * misses * misses));
+      const answered = /^(HTTP|too )/.test(e && e.message);
+      if (answered && (misses > 3 || wrong > 3)) throw new Error(`download: ${name}: ${e.message}`);
+      if (!answered && misses > 2) offline = true;
+      onBytes(got, size); // tells the page we are still here
+      await pause(Math.min(6000, 700 * misses * misses));
     }
   }
   if (store) store.put(url, new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } })).catch(() => {});
@@ -272,7 +277,7 @@ async function init({ base, opts, kit }) {
   const report = () => {
     let got = 0, total = 0;
     for (const p of Object.values(progress)) { got += p[0]; total += p[1]; }
-    postMessage({ type: 'loading', got, total });
+    postMessage({ type: 'loading', got, total, offline });
   };
   const coming = {};
   for (const [k, f] of Object.entries(files)) {

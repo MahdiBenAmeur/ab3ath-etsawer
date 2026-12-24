@@ -39,16 +39,18 @@ async function heicInfo(file) {
   const props = boxes(...meta.iprp), list = boxes(...props.ipco).all, [links] = props.ipma;
   const photo = d.getUint8(meta.pitm[0]) ? d.getUint32(meta.pitm[0] + 4) : d.getUint16(meta.pitm[0] + 4);
   const longIds = d.getUint8(links) > 0, wide = d.getUint8(links + 3) & 1;
-  let w = 0, h = 0, turned = false;
+  let w = 0, h = 0, cut = null, turned = false;
   for (let p = links + 8, n = d.getUint32(links + 4); n > 0 && !w; n--) {
     const id = longIds ? d.getUint32(p) : d.getUint16(p); p += longIds ? 4 : 2;
     for (let k = d.getUint8(p++); k > 0; k--, p += wide ? 2 : 1) {
       const prop = id === photo && list[(wide ? d.getUint16(p) & 0x7fff : d.getUint8(p) & 0x7f) - 1];
       if (prop && prop[0] === 'ispe') { w = d.getUint32(prop[1] + 4); h = d.getUint32(prop[1] + 8); }
+      if (prop && prop[0] === 'clap') cut = [0, 8].map((q) => d.getUint32(prop[1] + q) / d.getUint32(prop[1] + q + 4)); // sizes in here are even; the odd line is cut off
       if (prop && prop[0] === 'irot') turned = !!(d.getUint8(prop[1]) & 1); // in quarter turns
     }
   }
   if (!w || !h) return null;
+  if (cut && cut[0] >= 1 && cut[0] <= w && cut[1] >= 1 && cut[1] <= h) [w, h] = cut.map(Math.round);
 
   async function notes() {
     if (!meta.iinf || !meta.iloc) return null;
