@@ -11,13 +11,14 @@
  * The page that works on a night holds a lock with the name of its folder, so another tab leaves it alone.
  *
  * Messages in:  { open: id, bytes }            a new night, and how large its photos are
- *               { photo: n, file }, { copy: n, file }, { note }   keep these
+ *               { photo: n, file, back }, { copy: n, file }, { note }   keep these. back: say when it is on disk
  *               { drop }, { remove: id }       it is over, or another one is
  *               { load: id }                   → { night } or { night: null }, and this page goes on with it
  *               { find, load }                 → { found: { id, photos } or null, taken }, and what is too old is thrown away (taken:
  *                                                another open page has one). load: go on with it right away, → { night } as well
  *               { again }                      the page was away and is back (Safari takes the lock from a page it puts aside)
  * Also out:     { copied: n, night, file }     that copy, now on disk instead of in memory
+ *               { kept: n, night, file }       that photo, on disk (file: null: it is not)
  *               { full: why }                  no more photos are kept, the rest is
  *               { off: why }                   there is no disk for us (private tabs), or it broke: nothing is kept */
 'use strict';
@@ -178,17 +179,20 @@ async function handle(m) {
     if (!(await navigator.locks.query()).held.some((l) => l.name === name)) unlock = await lock(name, 100) || unlock;
   } else if (m.photo || m.copy) {
     const n = m.photo || m.copy, name = (m.photo ? 'p' : 'c') + n, bytes = !full && await m.file.arrayBuffer().catch(() => null);
-    if (!bytes) return; // (it cannot be read: the scanner will say so)
+    const back = (file) => { if (m.back) postMessage({ kept: n, night: folder.name.slice(6), file }); };
+    if (!bytes) { back(null); return; } // (it cannot be read: the scanner will say so)
     const size = bytes.byteLength;
     let entry;
     try { entry = await put(name, bytes); } catch (e) {
       full = true;
       await folder.removeEntry(name).catch(() => {});
       postMessage({ full: String((e && e.message) || e) });
+      back(null);
       return;
     }
     if (bytes.transfer) bytes.transfer(0); // gives the memory back now, not some time later
     await note(m.photo ? { kept: n, size } : { copy: n, size });
+    if (m.back) back(await entry.getFile());
     if (m.copy) postMessage({ copied: n, night: folder.name.slice(6), file: await entry.getFile() });
   } else if (m.note) {
     if (m.note.rest) Object.assign(m.note.rest, { v: VERSION, at: Date.now() });
