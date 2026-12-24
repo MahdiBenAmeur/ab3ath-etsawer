@@ -137,6 +137,7 @@ html:has(body.on-blue) { background: var(--blue); }
   font-family: "Inter Hero", var(--font); font-weight: 800; line-height: 0.9; letter-spacing: -0.055em;
   /* "everyone" is the longest word: size the type so it always fits the screen */
   font-size: min(calc((100vw - 2 * var(--gutter)) / 4.3), 88px, 9.4vh);
+  font-size: min(calc((100vw - 2 * var(--gutter)) / 4.3), 88px, 9.4svh); /* phones measure vh with their bars folded away: too large, and the words below end up behind the button */
 }
 .hero span { display: block; }
 .hero .o { color: transparent; -webkit-text-stroke: 1.5px #fff; }
@@ -165,6 +166,7 @@ html:has(body.on-blue) { background: var(--blue); }
 #screen-home .tip b { color: #fff; }
 #screen-home .tip .i.inline { color: #fff; }
 #screen-home .tip-x { color: rgba(255, 255, 255, 0.8); }
+#screen-home .tip .link { min-height: 44px; margin-bottom: -12px; padding: 0; color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) { .track, .track.run { animation: none; } }
 /* short phones (SE, mini): tighten the rhythm so it all clears the button */
 @media (max-height: 720px) {
@@ -176,6 +178,8 @@ html:has(body.on-blue) { background: var(--blue); }
   .chip-p .av { width: 34px; height: 34px; }
   #screen-home .lede { margin-top: 16px; font-size: 15px; }
 }
+/* the shortest ones (SE, small Androids): one row of friends, so what ab3ath does is not hidden behind the button */
+@media (max-height: 630px) { .marquee.rev { display: none; } }
 
 .faces { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .faces .person-mini { display: grid; justify-items: center; gap: 6px; width: 56px; font-size: 12px; color: var(--ink-2); text-align: center; border: 0; background: none; padding: 0; }
@@ -214,6 +218,12 @@ html:has(body.on-blue) { background: var(--blue); }
 .foot-line { display: flex; justify-content: center; align-items: center; gap: 16px; min-height: 36px; margin: 6px 0 0; color: var(--ink-2); font-size: 13px; text-align: center; }
 .foot-line .link { min-height: 36px; font-size: 13px; }
 .engine-line[data-state="error"] { color: var(--red); }
+.foot-line:has(+ .hint:not([hidden])) { min-height: 28px; }
+.hint { display: block; min-height: 0; margin: 0; }
+.hint b { font-weight: 600; }
+.hint .link { display: block; margin: 0 auto; }
+.engine-line[hidden] + .hint { margin-top: 10px; }
+.on-blue .hint b, .on-blue .hint .link { color: #fff; }
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) { opacity: 0.88; }
   .link:hover { opacity: 0.7; }

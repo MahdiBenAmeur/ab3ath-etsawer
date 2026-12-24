@@ -85,9 +85,9 @@
   </script>
   <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-800-solid.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="engine/scanner.js?v=61">
-  <link rel="modulepreload" href="engine/group.js?v=61">
-  <link rel="stylesheet" href="styles.css?v=61">
+  <link rel="modulepreload" href="engine/scanner.js?v=62">
+  <link rel="modulepreload" href="engine/group.js?v=62">
+  <link rel="stylesheet" href="styles.css?v=62">
 </head>
 <body class="on-blue">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -126,7 +126,7 @@
       <p class="lede">Pick tonight's photos. ab3ath finds who is in each one, even turned away from the camera. You tap Send.</p>
 
       <div class="tip" id="install-tip" hidden>
-        <p>Add it to your Home Screen: tap <svg class="i inline" aria-label="Share"><use href="#i-share"/></svg> then <b>Add to Home Screen</b>. It opens like an app and remembers your people for longer.</p>
+        <p id="install-how">Add it to your Home Screen: tap <svg class="i inline" aria-label="Share"><use href="#i-share"/></svg> then <b>Add to Home Screen</b>. It opens like an app and remembers your people for longer.</p>
         <button class="tip-x" id="install-tip-x" type="button" aria-label="Dismiss tip"><svg class="i"><use href="#i-x"/></svg></button>
       </div>
     </section>
@@ -159,6 +159,7 @@
     <div class="dock-inner" data-for="home">
       <button class="btn" id="pick" type="button">Choose photos</button>
       <p class="foot-line engine-line" id="engine-line" data-state="loading"><span class="arc" hidden></span><span id="engine-text">Getting ready</span></p>
+      <p class="foot-line hint" id="pick-hint" hidden></p>
     </div>
     <div class="dock-inner" data-for="scan" hidden>
       <button class="btn quiet" id="stop-scan" type="button">Stop</button>
@@ -174,8 +175,8 @@
 <!-- accept is exactly image/*. Naming formats next to it (.heic) makes Safari on a Mac convert every photo to HEIC first
      (before 26.4, https://bugs.webkit.org/show_bug.cgi?id=303803), and older Androids open the file browser instead of
      the photo picker. On iPhones it changes nothing: their picker converts every photo to JPEG, one at a time, and the page
-     gets nothing before the last one is done. Only the person can switch that off: Options, Format, Current. Then the photos
-     come as they are (HEIC) and app.js makes JPEG copies for sending. -->
+     gets nothing before the last one is done. Only the person can switch that off: Options, Format, Current (#pick-hint says
+     so). Then the photos come as they are (HEIC) and app.js makes JPEG copies for sending. -->
 <input type="file" id="picker" class="file-input" accept="image/*" multiple tabindex="-1" aria-hidden="true">
 
 <!-- one person, opened in place under their line -->
@@ -209,7 +210,7 @@
       <div class="list">
         <label class="list-row"><span>Send photos with nobody in them to everyone</span><input type="checkbox" class="switch" id="st-noface"></label>
         <label class="list-row"><span>Photos per WhatsApp share</span>
-          <select id="st-batch"><option value="0">All at once</option><option value="30">30</option><option value="10">10</option></select>
+          <select id="st-batch"><option value="30">30</option><option value="10">10</option><option value="0">All at once</option></select>
         </label>
       </div>
 
@@ -259,6 +260,6 @@
     <p>ab3ath needs JavaScript. <a style="color:#fff" href="how-it-works.html">How it works</a> · <a style="color:#fff" href="privacy.html">Privacy, terms and credits</a></p>
   </div>
 </noscript>
-<script type="module" src="app.js?v=61"></script>
+<script type="module" src="app.js?v=62"></script>
 </body>
 </html>

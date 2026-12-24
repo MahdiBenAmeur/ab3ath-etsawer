@@ -17,10 +17,10 @@ wrong on them: `PHONES.md`.
 
 | Step | Model | Size | Licence |
 |---|---|---|---|
-| Find faces + 5 landmarks | SCRFD-500m, InsightFace `det_500m` (buffalo_s), outputs merged into one | 2.5 MB | InsightFace: non-commercial use only |
+| Find faces + 5 landmarks | SCRFD-500m, InsightFace `det_500m` (buffalo_s), outputs merged into one, int8 per channel | 0.8 MB | InsightFace: non-commercial use only |
 | Face fingerprint (512 numbers), phones scanning on the GPU | ArcFace ResNet-50, InsightFace `w600k_r50` (buffalo_l), weights shipped as int8 per channel, rebuilt to fp32 on the phone | 44 MB | InsightFace: non-commercial use only |
 | Face fingerprint (512 numbers), phones scanning on the CPU | ArcFace MobileFaceNet, InsightFace `w600k_mbf` (buffalo_s), same packing | 3.5 MB | InsightFace: non-commercial use only |
-| Find people | YOLOX-nano (Megvii) | 3.5 MB | Apache-2.0 |
+| Find people | YOLOX-nano (Megvii), int8 per channel | 1.1 MB | Apache-2.0 |
 | Body and outfit fingerprint (512 numbers) | OSNet-AIN x1.0, MSMT17 weights (torchreid, ONNX export by mprib), int8 per channel | 2.3 MB | MIT |
 
 Each face is paired with the body it sits on: every face-body pair is scored on how well the face
@@ -64,6 +64,7 @@ whole night runs once at the end and is cached afterwards.
 - `engine/worker.js`: decoding and models, off the main thread
 - `engine/oldphone.js`: what iPhones before iOS 16.4 are missing
 - `engine/group.js`: who is who
+- `engine/copies.js`, `engine/heic.js`, `engine/jpeg.js`: JPEG copies of iPhone photos (HEIC) for sending
 - `bench.html`: developer bench (timings per stage, grouping contact sheet)
 - `PHONES.md`: which phones and browsers work, how that is tested, and the log of that work
 - `OVERNIGHT.md`, `NIGHT.md`: work logs (night 1: engine and design; night 2: matching accuracy)
