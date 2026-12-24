@@ -509,7 +509,7 @@ function pickHint() {
   const steps = [
     ...(iosVersion >= 26 ? [['Choose photos below, then tap ', dots(), ` ${at('left')}`], ['Tap ', b(OPTIONS)]]
       : iosVersion === 18 ? [['Choose photos below, then tap ', switches(), ` ${at('right')}`]]
-      : [['Choose photos below, then tap ', b(OPTIONS), ' at the bottom']]),
+      : [['Choose photos below, then tap ', b(OPTIONS), ` ${at('left')}`]]),
     ['Scroll to the last list and tap ', b(CURRENT)],
     ['Close it at the top and pick your photos'],
   ];

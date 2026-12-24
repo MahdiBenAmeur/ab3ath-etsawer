@@ -24,8 +24,8 @@ can change it: the switch for it is an internal one of Safari. What helps:
 
 - Scanning starts with the first batch, and more photos can be added while it runs.
 - The person can switch the converting off in the photo picker. iOS 26 and 27: `•••` at the bottom left, Options, Format:
-  Current. iOS 18: the button with two switches at the bottom right (it has no word on it), Format: Current. iOS 17: Options,
-  Format: Current. "Make choosing photos much faster" on the first screen shows the taps of that iPhone, in the words of its
+  Current. iOS 18: the button with two switches at the bottom right (it has no word on it), Format: Current. iOS 17: Options
+  at the bottom left, Format: Current. "Make choosing photos much faster" on the first screen shows the taps of that iPhone, in the words of its
   language, until the first unconverted photo arrives. Build 63.
   Once is enough: the iPhone remembers it, also after Safari was closed.
 - ab3ath reads HEIC as it is, and makes full-size JPEG copies for sending in the background, those of the
@@ -64,7 +64,8 @@ found in them, their JPEG copies and what was named, hidden and sent in the brow
 - Checked in Safari on iOS 27.2 (simulator): Safari closed, opened again, all 8 photos and faces were back, and the share sheet
   took 5 of them (31 MB) from the phone's own copy. Killing only the page left that Safari on a white screen before it asked
   for ab3ath at all.
-- And as an iPhone 12 Pro with iOS 26.2 (simulator): page killed, everything back after 6 seconds; Safari closed, after 12.
+- The same on an iPhone 12 Pro with iOS 26.2 (page killed: back after 6 seconds; Safari closed: 12), an iPhone 12 Pro with
+  iOS 17.5 (6 and 10) and an iPhone 16 with iOS 18.6 (8 and 13). All simulators.
 - Private tabs in Safari have no such folder, and a full phone has no room. Then ab3ath works as before.
 
 ## Browsers that cannot send
