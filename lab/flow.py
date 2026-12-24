@@ -6,7 +6,7 @@ Normal use:   first (first visit), pick (file picker), name, send, more (add mor
               during (add photos in the middle of a scan)
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
-              gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages), lost and stuck (the app's own files), rest (memory given back)
+              gpufail, gpuwrong (graphics chip miscounts), offline, second (a visit without a connection), library (its server is not there), badwifi (pauses, breaks and login pages), lost and stuck (the app's own files), rest (memory given back)
 Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgone, chiplost, chiphang, chipwrong, chipaway
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page), ownjpeg. This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
@@ -477,6 +477,57 @@ async def t_offline(b):
         check('no error', not p.errs, p.errs)
 
 
+async def t_second(b):
+    print('first visit, then a second one without a connection')
+    class App(SimpleHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'; gone = False; asked = []
+        def __init__(self, *a, **k): super().__init__(*a, directory=os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), **k)
+        def log_message(self, *a): pass
+        def do_GET(self):
+            App.asked.append(self.path)
+            if App.gone: self.close_connection = True; self.connection.close(); return
+            super().do_GET()
+    server = ThreadingHTTPServer(('127.0.0.1', 0), App); server.daemon_threads = True; server.handle_error = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    global URL
+    old, URL = URL, f'http://localhost:{server.server_port}/'
+    try:
+        async with Phone(b) as p:
+            await p.open('?mode=cpu'); began = await p.js("() => !!navigator.serviceWorker && !!navigator.serviceWorker.controller")
+            check('the first start does not wait for the service worker', not began)
+            await p.pg.wait_for_function("navigator.serviceWorker.controller && window.__ab3ath.S.engine.settled", timeout=90000)
+            for _ in range(60):
+                names = await p.js("async () => { const out = []; for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) out.push(n.replace('ab3ath-', '') + ' ' + r.url.split('/').pop()); return out; }")
+                if sum('shell' in n for n in names) >= 22: break
+                await p.pg.wait_for_timeout(250)
+            check('everything is saved on the phone', sum('shell' in n for n in names) >= 22 and sum('runtime' in n for n in names) >= 2 and sum('models' in n for n in names) >= 7, [len(names)] + [n for n in names if 'shell' not in n])
+            App.gone = True; App.asked.clear(); t = time.time()
+            await p.open('?mode=cpu'); i = await p.info(); await p.shot('second')
+            check('opens without a connection', i['stats'], [f'{time.time() - t:.1f} s', i['text'], App.asked])
+            await p.pg.wait_for_function('window.__ab3ath.S.engine.crew.filter(l => l.ready).length === %d' % LANES, timeout=60000)
+            looks = await p.js("async () => { await document.fonts.ready; return [getComputedStyle(document.body).backgroundColor, [...document.fonts].filter(f => f.status === 'loaded').length, [...document.images].filter(m => m.src && m.complete && !m.naturalWidth).length]; }")
+            check('with its letters and faces', looks[1] >= 2 and looks[2] == 0, looks)
+            await p.pick(p.files('meetup')); await p.done(); i = await p.info()
+            check('and checks photos', i['ok'] == 7 and len(i['main']) == 6, i['title'])
+            check('no errors', not p.errs, p.errs)
+    finally: URL = old; server.shutdown()
+
+
+async def t_library(b):
+    print('the server of the runtime does not answer, or is not there')
+    for how in ('never answers', 'is blocked'):
+        async with Phone(b, service_workers='block') as p:
+            seen = []
+            async def jsdelivr(route):
+                seen.append('jsdelivr')
+                if how == 'is blocked': await route.abort()
+            async def unpkg(route): seen.append('unpkg'); await route.continue_()
+            await p.ctx.route('https://cdn.jsdelivr.net/**', jsdelivr); await p.ctx.route('https://unpkg.com/**', unpkg)
+            t = time.time(); await p.open('?mode=cpu'); i = await p.info(); s = time.time() - t
+            check('starts when the first one ' + how, i['stats'] and s < (25 if how == 'never answers' else 12), [f'{s:.1f} s', Counter(seen)])
+            if how == 'is blocked': await p.pick(p.files('meetup')); await p.done(); i = await p.info(); check('and checks photos', i['ok'] == 7 and len(i['main']) == 6, i['title'])
+
+
 async def opened(b, routes, wait=40, fast=False):
     """Opens the app with a hand in the way of some of its files. routes: pattern -> what to do with the nth request."""
     def on(fn, count):
@@ -526,6 +577,9 @@ async def t_stuck(b):
     check('says that the browser is too old', texts and 'too old' in texts[-1], texts)
 
 
+FACES, PEOPLE = (['scrfd.onnx'], ['yolox_nano.onnx']) if not os.path.exists(os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), 'models', 'faces.q8')) else (['faces.onnx', 'faces.q8'], ['people.onnx', 'people.q8'])
+
+
 class BadWifi(SimpleHTTPRequestHandler):
     """The app on a party's wifi: one file pauses for ever after 512 KB, one breaks off, one is answered by a login page."""
     protocol_version = 'HTTP/1.1'
@@ -538,7 +592,7 @@ class BadWifi(SimpleHTTPRequestHandler):
         with open(full, 'rb') as f: data = f.read()
         start = int((self.headers.get('Range') or 'bytes=0-')[6:].split('-')[0]); part = data[start:]
         if '/models/' in path: self.asked.append((name, start))
-        if name == 'yolox_nano.onnx' and first:
+        if name == PEOPLE[-1] and first:
             part = b'<html>Welcome to the wifi. Please sign in.</html>'; self.send_response(200); self.send_header('Content-Type', 'text/html')
         else:
             self.send_response(206 if start else 200); self.send_header('Content-Type', self.guess_type(full))
@@ -546,7 +600,7 @@ class BadWifi(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', str(len(part))); self.end_headers()
         try:
             if name == 'mbf.q8' and first: self.wfile.write(part[:524288]); self.wfile.flush(); time.sleep(45); self.close_connection = True; return
-            if name == 'scrfd.onnx' and first: self.wfile.write(part[:1000000]); self.wfile.flush(); self.close_connection = True; self.connection.close(); return
+            if name == FACES[-1] and first: self.wfile.write(part[:400000]); self.wfile.flush(); self.close_connection = True; self.connection.close(); return
             self.wfile.write(part)
         except OSError: pass
 
@@ -554,21 +608,21 @@ class BadWifi(SimpleHTTPRequestHandler):
 async def t_badwifi(b):
     print('bad wifi on the first visit')
     BadWifi.asked = []
-    server = ThreadingHTTPServer(('127.0.0.1', 8791), BadWifi); server.daemon_threads = True; server.handle_error = lambda *a: None
+    server = ThreadingHTTPServer(('127.0.0.1', 0), BadWifi); server.daemon_threads = True; server.handle_error = lambda *a: None
     threading.Thread(target=server.serve_forever, daemon=True).start()
     global URL
-    old, URL = URL, 'http://localhost:8791/'
+    old, URL = URL, f'http://localhost:{server.server_port}/'
     try:
         async with Phone(b) as p:
             t = time.time(); await p.open('?mode=cpu'); i = await p.info(); s = time.time() - t
             asked = BadWifi.asked
             check('starts anyway', i['stats'], i['log'] if not i['stats'] else f'{s:.0f} s')
             check('a pause costs seconds, not a minute', s < 40, f'{s:.0f} s')
-            check('goes on from where it stopped', ('mbf.q8', 524288) in asked and Counter(n for n, _ in asked)['scrfd.onnx'] == 2, asked) # (WebKit forgets what came before a break)
-            check('a login page is not a model', Counter(n for n, _ in asked)['yolox_nano.onnx'] == 2)
+            check('goes on from where it stopped', ('mbf.q8', 524288) in asked and Counter(n for n, _ in asked)[FACES[-1]] == 2, asked) # (WebKit forgets what came before a break)
+            check('a login page is not a model', Counter(n for n, _ in asked)[PEOPLE[-1]] == 2)
             await p.pg.wait_for_timeout(1500)
             kept = await p.js("""async () => { const o = {}; for (const c of await caches.keys()) if (!/shell/.test(c)) { const s = await caches.open(c); for (const r of await s.keys()) o[r.url.split('/').pop()] = (await (await s.match(r)).arrayBuffer()).byteLength; } return o; }""")
-            check('saved on the phone', kept.get('mbf.q8') == 3500824 and kept.get('yolox_nano.onnx') == 3659407 and any(k.endswith('.wasm') for k in kept), kept)
+            check('saved on the phone', kept.get('mbf.q8') == 3500824 and kept.get(PEOPLE[-1]) in (3659407, 1024904) and any(k.endswith('.wasm') for k in kept), kept)
             n = len(asked); await p.open('?mode=cpu'); i = await p.info()
             check('the next visit downloads nothing', len(asked) == n, asked[n:])
             await p.pick(p.files('meetup')); await p.done(); i = await p.info(); check('and works', i['ok'] == 7 and len(i['main']) == 6)

@@ -33,8 +33,11 @@ if [[ "$RUNS" == *"|new"* || -n "$REV" ]]; then
   unzip -l /tmp/chromium.zip 2>/dev/null | grep -i apk || curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=AndroidDesktop_x64/$N/" | grep -o '<Key>[^<]*'
   mkdir -p /tmp/chromium && unzip -q -o /tmp/chromium.zip -d /tmp/chromium && APK=$(find /tmp/chromium -iname '*ChromePublic*.apk' | head -1) && adb install -r -g "$APK" 2>&1 | tail -1
 fi
-echo 'chrome --disable-fre --no-default-browser-check --no-first-run --disable-notifications' > /tmp/flags; adb push /tmp/flags /data/local/tmp/chrome-command-line >/dev/null; adb push /tmp/flags /data/local/tmp/chromium-command-line >/dev/null
-adb shell chmod 644 /data/local/tmp/chrome-command-line /data/local/tmp/chromium-command-line
+flags() { # what Chrome is started with
+  echo "chrome --disable-fre --no-default-browser-check --no-first-run --disable-notifications $*" > /tmp/flags
+  for f in chrome chromium; do adb push /tmp/flags /data/local/tmp/$f-command-line > /dev/null; adb shell chmod 644 /data/local/tmp/$f-command-line; done
+}
+flags
 
 IFS=';' read -ra LIST <<< "$RUNS"
 for r in "${LIST[@]}"; do
@@ -43,7 +46,8 @@ for r in "${LIST[@]}"; do
   V=$(adb shell dumpsys package $PKG | grep -m1 versionName | sed 's/.*=//' | tr -d '\r')
   [ -z "$V" ] && { echo "::warning::Android $OS has no $PKG"; continue; }
   RUN="android${OS}-chrome${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
-  if [ "$TARGET" = trace ] || [ "$TARGET" = desk ]; then # what does this browser do, second by second? QUERY is the whole address. TAG: ...nosw, ...loose
+  if [ "$TARGET" = trace ] || [ "$TARGET" = desk ]; then # what does this browser do, second by second? QUERY is the whole address. TAG: ...nosw, ...loose, ...noquic
+    case "$TAG" in *noquic*) flags --disable-quic;; *) flags;; esac
     node -e 'process.exit(typeof WebSocket === "undefined" ? 1 : 0)' || { [ -d /tmp/ws ] || npm i --silent --prefix /tmp/ws ws > /dev/null 2>&1; export WS_FROM=/tmp/ws; }
     node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 > /tmp/lab/$RUN.server.txt 2>&1 & SRV=$!
     case "$TAG" in *nosw*) export NO_SW=1;; *) unset NO_SW;; esac; case "$TAG" in *loose*) export PAUSE=0;; *) export PAUSE=1;; esac

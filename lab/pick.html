@@ -13,13 +13,26 @@ document.getElementById('b').onclick = function () { asked = Date.now(); log('as
 ['blur', 'focus', 'pagehide', 'pageshow', 'resize'].forEach(function (k) { addEventListener(k, function () { log('event', k); }); });
 document.addEventListener('visibilitychange', function () { log('event', 'visibility ' + document.visibilityState); });
 f.addEventListener('cancel', function () { log('event', 'cancel'); });
+/* How a JPEG is built: its parts in order. Did the phone just make it, or did the camera? */
+async function parts(file) {
+  var b = new Uint8Array(await file.slice(0, 400000).arrayBuffer()), p = 2, out = [], text = function (at, n) { return String.fromCharCode.apply(null, b.subarray(at, at + n)).replace(/[^ -~]/g, '.'); };
+  if (b[0] !== 255 || b[1] !== 216) return 'not a JPEG: ' + text(4, 8);
+  while (p < b.length - 4 && b[p] === 255) {
+    var m = b[p + 1], n = b[p + 2] * 256 + b[p + 3];
+    if (m === 218) { out.push('SOS'); break; }
+    out.push(m.toString(16).toUpperCase() + (m >= 224 && m < 240 ? ':' + text(p + 4, m === 226 ? 4 : 6) : m === 219 ? ':' + Array.from(b.subarray(p + 5, p + 9)).join('/') : m >= 192 && m < 195 ? ':' + b[p + 11].toString(16) : '') + '(' + n + ')');
+    p += 2 + n;
+  }
+  var head = text(0, 6000), soft = head.match(/(Apple|iPhone|Photos|ImageIO|HEIF|Pillow|sips)[ -~]{0,20}/g);
+  return out.join(' ') + ' | ' + (soft || []).slice(0, 5).join(',');
+}
 f.addEventListener('change', async function () {
   var at = Date.now(), files = Array.from(f.files); n++;
   o.textContent = 'got ' + files.length + ' photos, pick ' + n + '\n' + files.slice(0, 6).map(function (x) { return x.name + ' ' + x.type + ' ' + Math.round(x.size / 1000) + ' KB'; }).join('\n');
   await log('picked', { n: files.length, asked: asked, at: at, files: files.map(function (x) { return [x.name, x.type, x.size, x.lastModified]; }) });
   f.value = '';
   for (var i = 0; i < 2 && i < files.length; i++) {
-    var r = { name: files[i].name }, ways = { full: undefined, small: { resizeWidth: 1280 } };
+    var r = { name: files[i].name, built: await parts(files[i]).catch(String) }, ways = { full: undefined, small: { resizeWidth: 1280 } };
     for (var k in ways) { var t = performance.now(); try { var b = ways[k] ? await createImageBitmap(files[i], ways[k]) : await createImageBitmap(files[i]); r[k] = [b.width + 'x' + b.height, Math.round(performance.now() - t)]; b.close(); } catch (e) { r[k] = String(e); } }
     await log('opened', r);
   }

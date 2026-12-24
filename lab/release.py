@@ -2,7 +2,7 @@
 import os, re, sys
 root, v = sys.argv[1], int(sys.argv[2])
 read = lambda f: open(f'{root}/{f}', encoding='utf-8', newline='').read()
-for path, pattern, count in (('app.js', r"(const BUILD = ')\d+", 1), ('app.js', r"(\.js\?v=)\d+", 2), ('index.html', r"(\?v=)\d+", 2), ('sw.js', r"(const V = ')\d+", 1)):
+for path, pattern, count in (('app.js', r"(const BUILD = ')\d+", 1), ('app.js', r"(\.js\?v=)\d+", 2), ('index.html', r"(\?v=)\d+", 4), ('sw.js', r"(const V = ')\d+", 1)):
     s, n = re.subn(pattern, lambda m: m.group(1) + str(v), read(path))
     assert n == count, f'{path}: {pattern} found {n} times, expected {count}'
     open(f'{root}/{path}', 'w', encoding='utf-8', newline='').write(s)
