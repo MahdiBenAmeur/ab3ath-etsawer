@@ -34,10 +34,26 @@ the check mark until the page has them):
 
 | | Converted (what everybody gets at first) | Current |
 |---|---|---|
+| iOS 27.2 | 1.1 s per photo | 0.5 s |
 | iOS 26.5 | 1.0 to 1.1 s per photo | 0.5 to 0.7 s |
 | iOS 18.6 | 0.8 to 1.2 s per photo | 0.5 to 0.7 s |
 
-The rest of the wait is Safari copying the photos one after another, which no web page can speed up.
+The rest of the wait is Safari copying the photos one after another, which no web page can speed up. What a web page can do is
+to ask for it only once:
+
+## When the phone closes the page
+
+Phones close pages without asking when another app needs the memory, most often while their person is in WhatsApp. Before
+build 62 every photo had to be chosen again, with the whole wait for Safari. Now `engine/keep.js` keeps the photos, what was
+found in them, their JPEG copies and what was named, hidden and sent in the browser's private folder on the phone (OPFS).
+
+- In the same tab, ab3ath goes on by itself, also in the middle of a scan. After three closed pages in a row it asks first.
+- In a new tab, or as the app on the Home Screen, it goes on by itself within an hour if somebody still has to get photos.
+  Later than that, the first screen offers it: "Your 52 photos are still here."
+- "Start over", new photos, or 24 hours delete it. If nobody comes back, Chrome 122 and newer empty that folder themselves
+  after a day (it is a [storage bucket](https://developer.mozilla.org/docs/Web/API/StorageBucketManager/open) with an end
+  date), and Safari does after [seven days of use without a visit](https://webkit.org/tracking-prevention/).
+- Private tabs in Safari have no such folder, and a full phone has no room. Then ab3ath works as before.
 
 ## Browsers that cannot send
 

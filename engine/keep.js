@@ -1,0 +1,215 @@
+/* The night, on the phone's own disk: the photos that were chosen, what was found in them, and what the person did with them.
+ *
+ * Phones close pages without asking when another app needs the memory, most often the very app the photos are sent with. Without
+ * this, the person would come back to an empty page, choose every photo again, and wait again until Safari hands them over.
+ *
+ * One folder per night, in the browser's private folder for this site:
+ *   p7      photo 7, as it was chosen
+ *   c7      its JPEG copy, for an iPhone original (engine/copies.js makes those)
+ *   notes   everything else, one note after the other. The newest note about a thing counts. When the phone closes the page in
+ *           the middle of a note, all the ones before it are whole
+ * The page that works on a night holds a lock with the name of its folder, so another tab leaves it alone.
+ *
+ * Messages in:  { open: id, bytes }            a new night, and how large its photos are
+ *               { photo: n, file }, { copy: n, file }, { note }   keep these
+ *               { drop }, { remove: id }       it is over, or another one is
+ *               { load: id }                   → { night } or { night: null }, and this page goes on with it
+ *               { find, load }                 → { found: { id, photos } or null, taken }, and what is too old is thrown away (taken:
+ *                                                another open page has one). load: go on with it right away, → { night } as well
+ *               { again }                      the page was away and is back (Safari takes the lock from a page it puts aside)
+ * Also out:     { copied: n, night, file }     that copy, now on disk instead of in memory
+ *               { full: why }                  no more photos are kept, the rest is
+ *               { off: why }                   there is no disk for us (private tabs), or it broke: nothing is kept */
+'use strict';
+
+const VERSION = 1;          // of the notes. Raise it when a change makes old notes useless
+const HOURS = 24;           // how long a night waits for somebody to come back
+const OURS = /^(night|copies)-/; // (copies-: before build 62)
+const utf8 = new TextEncoder(), text = new TextDecoder(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let root = null, until = 0, folder = null, end = 0, unlock = null;
+
+/* ---------- disk ---------- */
+/** The browser's private folder for us. Chrome empties this one by itself when the time is over, also if nobody ever comes back
+ *  (https://developer.mozilla.org/docs/Web/API/StorageBucketManager/open). Safari does so after a week without a visit. */
+async function disk() {
+  const ends = Date.now() + HOURS * 36e5;
+  if (!root || (until && ends - until > 36e5)) { // somebody is still here: a little longer
+    const own = navigator.storageBuckets && await navigator.storageBuckets.open('nights', { expires: ends }).catch(() => null);
+    if (own) until = ends;
+    if (!root) root = (own && await own.getDirectory().catch(() => null)) || await navigator.storage.getDirectory();
+  }
+  return root;
+}
+/** Writes a file of this night. at: behind what is good of it already. */
+async function put(name, bytes, at = 0) {
+  const entry = await folder.getFileHandle(name, { create: true });
+  let out = null;
+  for (let i = 0; !out; i++) {
+    try { out = await entry.createSyncAccessHandle(); } catch (e) { if (i > 20 || !/NoModification|InvalidState/.test(e.name)) throw e; await wait(100); } // the page before still has it
+  }
+  try {
+    await out.truncate(at);
+    if (await out.write(bytes, { at }) !== bytes.byteLength) throw new Error('the disk is full');
+  } finally { await out.close(); }
+  return entry;
+}
+
+/* ---------- notes ---------- */
+/** A plain thing that may hold lists of numbers and pictures, as bytes: two lengths, the text, the numbers and pictures. */
+async function pack(x) {
+  const parts = [];
+  let size = 0;
+  const keep = (mark, part, bytes) => { mark.at = [size, bytes]; size += bytes; parts.push(part); return mark; };
+  const words = utf8.encode(JSON.stringify(x, (k, v) => (v instanceof Blob ? keep({ $: 'Blob', type: v.type }, v, v.size)
+    : ArrayBuffer.isView(v) ? keep({ $: v.constructor.name }, v, v.byteLength) : v)));
+  const out = new Uint8Array(8 + words.length + size), head = new DataView(out.buffer);
+  head.setUint32(0, words.length); head.setUint32(4, size);
+  out.set(words, 8);
+  let at = 8 + words.length;
+  for (const p of parts) {
+    const b = p instanceof Blob ? new Uint8Array(await p.arrayBuffer()) : new Uint8Array(p.buffer, p.byteOffset, p.byteLength);
+    out.set(b, at); at += b.length;
+  }
+  return out;
+}
+/** All whole notes of a night, put together. null: there are none, or they are too old. */
+async function read(name) {
+  const dir = await root.getDirectoryHandle(name), buf = await (await (await dir.getFileHandle('notes')).getFile()).arrayBuffer(), head = new DataView(buf);
+  const out = { rest: null, model: null, sizes: new Map(), copies: new Map(), seen: new Map(), end: 0 };
+  while (out.end + 8 <= buf.byteLength) {
+    const from = out.end + 8, data = from + head.getUint32(out.end), to = data + head.getUint32(out.end + 4);
+    if (to > buf.byteLength) break;
+    const back = (k, v) => {
+      if (!v || !v.$) return v;
+      const bytes = buf.slice(data + v.at[0], data + v.at[0] + v.at[1]);
+      return v.$ === 'Blob' ? new Blob([bytes], { type: v.type }) : new self[v.$](bytes);
+    };
+    const x = JSON.parse(text.decode(new Uint8Array(buf, from, data - from)), back);
+    if (x.kept) out.sizes.set(x.kept, x.size);
+    else if (x.copy) out.copies.set(x.copy, x.size);
+    else if (x.seen) { out.seen.set(x.seen, x); out.model = x.model; }
+    else if (x.rest) out.rest = x.rest;
+    out.end = to;
+  }
+  const old = !out.rest || out.rest.v !== VERSION || !out.sizes.size || Date.now() - out.rest.at > HOURS * 36e5;
+  return old ? null : out;
+}
+async function note(x) {
+  const bytes = await pack(x);
+  await put('notes', bytes, end); // (from there on: without a note that was cut off)
+  end += bytes.length;
+}
+
+/* ---------- nights ---------- */
+/** Waits at most this long for the page that has it. (After a reload, the page before may need a moment to go.) */
+function lock(name, ms) {
+  return new Promise((done) => {
+    const over = new AbortController(), timer = setTimeout(() => over.abort(), ms);
+    navigator.locks.request(name, { signal: over.signal }, () => { clearTimeout(timer); return new Promise((release) => done(release)); }).catch(() => done(null));
+  });
+}
+async function open(id) {
+  const name = 'night-' + id;
+  unlock = await lock(name, 2500);
+  if (!unlock) throw new Error('another page has it');
+  folder = await root.getDirectoryHandle(name, { create: true });
+  end = 0;
+}
+async function close() {
+  const name = folder && folder.name, free = unlock;
+  folder = unlock = null;
+  if (name) await remove(name);
+  if (free) free();
+}
+async function remove(name, dir = root) {
+  for (let i = 0; i < 6; i++) try { await dir.removeEntry(name, { recursive: true }); return; } catch (e) { if (e.name === 'NotFoundError') return; await wait(250); } // (a page that is going may still write)
+}
+
+/** The newest night that no open page works on. The others are thrown away. */
+async function find() {
+  const held = new Set((await navigator.locks.query()).held.map((l) => l.name)), names = [], over = [];
+  let best = null, taken = false;
+  for await (const name of root.keys()) if (OURS.test(name)) { if (held.has(name)) taken = true; else names.push(name); }
+  for (const name of names) {
+    const n = name.startsWith('night-') && await read(name).catch(() => null);
+    if (n && (!best || n.rest.at > best.at)) { if (best) over.push(best.name); best = { name, id: name.slice(6), at: n.rest.at, photos: n.sizes.size }; } else over.push(name);
+  }
+  for (const name of over) await remove(name);
+  if (until) { // left from before this browser had a place that empties itself
+    const plain = await navigator.storage.getDirectory(), old = [];
+    for await (const name of plain.keys()) if (OURS.test(name) && !held.has(name)) old.push(name);
+    for (const name of old) await remove(name, plain);
+  }
+  return { found: best, taken };
+}
+async function load(id) {
+  const name = 'night-' + id, free = await lock(name, 2500), n = free && await read(name).catch(() => null);
+  if (!n) { if (free) free(); return null; }
+  unlock = free; end = n.end;
+  folder = await root.getDirectoryHandle(name);
+  const file = async (what, size) => { const f = await (await folder.getFileHandle(what)).getFile(); return f.size === size ? f : null; };
+  const photos = await Promise.all(n.rest.photos.map(async ([num, called, type, error]) => {
+    const it = n.sizes.has(num) && await file('p' + num, n.sizes.get(num)).catch(() => null), seen = n.seen.get(num);
+    return it && { id: num, file: new File([it], called, { type }), error, seen: seen && seen.model === n.model ? seen : null,
+      copy: n.copies.has(num) ? await file('c' + num, n.copies.get(num)).catch(() => null) : null };
+  }));
+  return { id, rest: n.rest, model: n.model, photos: photos.filter(Boolean) }; // (without the ones the page was closed on before they were written)
+}
+
+/* ---------- messages ---------- */
+let full = false;
+async function handle(m) {
+  await disk();
+  if (m.open) {
+    // (Safari before 17 does not say how much there is, and asks the person at 1 GB)
+    const { quota = 7e8, usage = 0 } = navigator.storage.estimate ? await navigator.storage.estimate() : {};
+    if (quota - usage < m.bytes * 1.5) throw new Error('not enough room');
+    full = false;
+    await open(m.open);
+  } else if (m.drop) await close();
+  else if (m.remove) { if (folder && folder.name === 'night-' + m.remove) await close(); else await remove('night-' + m.remove); }
+  else if (m.find) {
+    const { found, taken } = await find();
+    postMessage({ ask: m.ask, found, taken, night: m.load && found ? await load(found.id) : null });
+  } else if (m.load) postMessage({ ask: m.ask, night: await load(m.load).catch(() => null) });
+  else if (!folder) return;
+  else if (m.again) {
+    const { name } = folder;
+    if (!(await navigator.locks.query()).held.some((l) => l.name === name)) unlock = await lock(name, 100) || unlock;
+  } else if (m.photo || m.copy) {
+    const n = m.photo || m.copy, name = (m.photo ? 'p' : 'c') + n, bytes = !full && await m.file.arrayBuffer().catch(() => null);
+    if (!bytes) return; // (it cannot be read: the scanner will say so)
+    const size = bytes.byteLength;
+    let entry;
+    try { entry = await put(name, bytes); } catch (e) {
+      full = true;
+      await folder.removeEntry(name).catch(() => {});
+      postMessage({ full: String((e && e.message) || e) });
+      return;
+    }
+    if (bytes.transfer) bytes.transfer(0); // gives the memory back now, not some time later
+    await note(m.photo ? { kept: n, size } : { copy: n, size });
+    if (m.copy) postMessage({ copied: n, night: folder.name.slice(6), file: await entry.getFile() });
+  } else if (m.note) {
+    if (m.note.rest) Object.assign(m.note.rest, { v: VERSION, at: Date.now() });
+    await note(m.note);
+  }
+}
+
+const soon = [], later = []; // notes are small and go first, the photos after them
+let busy = false, off = false;
+onmessage = async ({ data }) => {
+  if (data.drop) later.length = 0;
+  (data.photo || data.copy ? later : soon).push(data);
+  if (busy) return;
+  busy = true;
+  for (let m; (m = soon.shift() || later.shift());) {
+    if (off) { if (m.ask) postMessage({ ask: m.ask }); continue; }
+    try { await handle(m); } catch (e) {
+      off = true;
+      if (folder) await folder.removeEntry('notes').catch(() => {}); // what is there now no longer fits the screen. (The photos stay as long as the page: it may be using them)
+      postMessage({ ask: m.ask, off: String((e && e.message) || e) });
+    }
+  }
+  busy = false;
+};

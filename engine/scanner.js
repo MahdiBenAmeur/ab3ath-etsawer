@@ -141,6 +141,14 @@ export class Scanner {
   }
   wake() { if (this.state === 'resting') this.begin(); }
 
+  /** Photos that were read before the page was closed, with this face model. What is added now belongs to the same batch. */
+  resume(photos, model) {
+    for (const p of photos) { p.scan = 'done'; p.lane = null; p.tries = 0; }
+    this.photos = photos;
+    this.model = photos.length ? model : null;
+    this.state = 'resting';
+  }
+
   /* ---------- photos ---------- */
   /** More photos, also in the middle of a scan. */
   add(photos) {

@@ -80,14 +80,17 @@
       }
     }, true);
     setTimeout(again, 30000);
+    try { // the phone closed this page and opens it again: no first screen for a moment, app.js goes on where it was (Night.start)
+      if (sessionStorage.getItem('ab3ath:night') || Date.now() - localStorage.getItem('ab3ath:kept') < 36e5) { document.documentElement.className = 'returning'; setTimeout(function () { document.documentElement.className = ''; }, 4000); }
+    } catch (_) { /* no storage */ }
     if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); }; // Chrome before 86
   })();
   </script>
   <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-800-solid.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="modulepreload" href="engine/scanner.js?v=62">
-  <link rel="modulepreload" href="engine/group.js?v=62">
-  <link rel="stylesheet" href="styles.css?v=62">
+  <link rel="modulepreload" href="engine/scanner.js?v=63">
+  <link rel="modulepreload" href="engine/group.js?v=63">
+  <link rel="stylesheet" href="styles.css?v=63">
 </head>
 <body class="on-blue">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -125,6 +128,11 @@
       <div class="marquee rev" aria-hidden="true"><div class="track" id="mq2"></div></div>
       <p class="lede">Pick tonight's photos. ab3ath finds who is in each one, even turned away from the camera. You tap Send.</p>
 
+      <div class="tip" id="kept" hidden>
+        <p><span id="kept-text"></span><br><button class="link" id="go-on" type="button">Go on with them</button></p>
+        <button class="tip-x" id="kept-x" type="button" aria-label="Delete them from ab3ath"><svg class="i"><use href="#i-x"/></svg></button>
+      </div>
+
       <div class="tip" id="install-tip" hidden>
         <p id="install-how">Add it to your Home Screen: tap <svg class="i inline" aria-label="Share"><use href="#i-share"/></svg> then <b>Add to Home Screen</b>. It opens like an app and remembers your people for longer.</p>
         <button class="tip-x" id="install-tip-x" type="button" aria-label="Dismiss tip"><svg class="i"><use href="#i-x"/></svg></button>
@@ -145,7 +153,7 @@
     <section class="screen" id="screen-results" aria-labelledby="results-title" hidden>
       <h1 class="headline" id="results-title">People</h1>
       <p class="small" id="results-sub"></p>
-      <button class="link add" id="add-more" type="button">+ Add more photos</button>
+      <p class="links"><button class="link add" id="add-more" type="button">+ Add more photos</button><button class="link add" id="start-over" type="button">Start over</button></p>
       <ul class="rows" id="people-list"></ul>
       <details class="others" id="others" hidden>
         <summary><span id="others-label">More people</span><svg class="i"><use href="#i-chevron"/></svg></summary>
@@ -260,6 +268,6 @@
     <p>ab3ath needs JavaScript. <a style="color:#fff" href="how-it-works.html">How it works</a> · <a style="color:#fff" href="privacy.html">Privacy, terms and credits</a></p>
   </div>
 </noscript>
-<script type="module" src="app.js?v=62"></script>
+<script type="module" src="app.js?v=63"></script>
 </body>
 </html>

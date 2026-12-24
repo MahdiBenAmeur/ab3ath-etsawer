@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=62';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=62';
+import { groupPeople, PROFILES } from './engine/group.js?v=63';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=63';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '62';
+const BUILD = '63';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -207,7 +207,7 @@ function renderEngine() {
 }
 
 /* ---------------- screens ---------------- */
-function go(screen) {
+function go(screen, atOnce = reduceMotion()) {
   if (S.screen === screen) return;
   const from = $('screen-' + S.screen);
   const to = $('screen-' + screen);
@@ -229,7 +229,7 @@ function go(screen) {
       setTimeout(() => to.classList.remove('entering'), 600);
     }
   };
-  if (reduceMotion()) return swap();
+  if (atOnce) return swap();
   let swapped = false;
   const once = () => { if (!swapped) { swapped = true; swap(); } };
   from.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out' }).onfinish = once;
@@ -254,6 +254,159 @@ function openElsewhere() { // https://developer.chrome.com/docs/android/intents
   if (chrome) location.href = link; else { const f = h('iframe', { src: link, hidden: '' }); document.body.append(f); setTimeout(() => f.remove(), 3000); }
   setTimeout(() => { if (!document.hidden) toast(`Did not open? Open the menu of this ${chrome ? 'browser' : 'app'}, then ${chrome ? 'Share, then Chrome' : 'Open in browser'}.`); }, 2500);
 }
+
+/* ---------------- the night stays on the phone ---------------- */
+/* Phones close pages without asking when another app needs the memory, most often while their person is in WhatsApp. Then every photo
+ * would have to be chosen again, with the wait for Safari. So engine/keep.js keeps a copy of the photos, what was found in them and
+ * what was done with them, for a day at most. ab3ath goes on by itself in the same tab, and in a new one when somebody comes back
+ * within the hour and has photos left to send. Otherwise the first screen offers it. */
+const Night = {
+  id: '', found: null, worker: null, off: false, timer: 0, asked: 0, waiting: new Map(),
+  falls: 0, // how often in a row the phone closed the page in the middle of this night's work
+  /** The night of this tab. It is still known after the phone closed the page. */
+  get mine() { try { return sessionStorage.getItem('ab3ath:night') || ''; } catch (_) { return ''; } },
+  set mine(id) { try { if (id) sessionStorage.setItem('ab3ath:night', id); else sessionStorage.removeItem('ab3ath:night'); } catch (_) { /* no storage */ } },
+
+  tell(m) {
+    if (this.off) return;
+    if (!this.worker) {
+      this.worker = new Worker('engine/keep.js?v=' + BUILD);
+      this.worker.onmessage = ({ data: a }) => {
+        if (a.off) this.stop(a.off);
+        if (a.full) logEvent('No more photos are kept: ' + a.full);
+        const p = a.copied && a.night === this.id && S.photos.find((x) => x.id === a.copied);
+        if (p) p.shareFile = forSending(p.id, a.file, 'image/jpeg'); // the one on disk: the one in memory can go
+        this.answer(a.ask, a);
+      };
+      this.worker.onerror = (e) => { if (e.preventDefault) e.preventDefault(); this.stop((e && e.message) || 'it stopped'); };
+    }
+    this.worker.postMessage(m);
+  },
+  /** No answer is a no. */
+  ask(m) {
+    if (this.off) return Promise.resolve({});
+    const ask = ++this.asked;
+    return new Promise((done) => { this.waiting.set(ask, done); setTimeout(() => this.answer(ask, {}), 10000); this.tell({ ...m, ask }); });
+  },
+  answer(ask, a) { const done = this.waiting.get(ask); this.waiting.delete(ask); if (done) done(a); },
+  stop(why) {
+    this.off = true;
+    this.id = this.mine = '';
+    local.set('kept', 1); // the next visit tidies up
+    logEvent('Photos are not kept: ' + why);
+    for (const ask of [...this.waiting.keys()]) this.answer(ask, {});
+  },
+
+  /** These are on the screen now: keep them. */
+  add(photos) {
+    if (this.off) return;
+    if (!this.id) {
+      this.id = this.mine = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      this.falls = 0;
+      this.tell({ open: this.id, bytes: photos.reduce((s, p) => s + p.file.size, 0) });
+    }
+    this.write(); // the list first, then the photos
+    for (const p of photos) this.tell({ photo: p.id, file: p.file });
+  },
+  note(note) { if (this.id) this.tell({ note }); },
+  /** When somebody was last here with photos left to send. (1: there are photos, but everybody has theirs) */
+  touch() { if (this.id) local.set('kept', S.groups.length && !S.scan.running && mainGroups().every((g) => sendState(g).done) ? 1 : Date.now()); },
+  /** Something changed. */
+  save() { if (this.id && !this.timer) this.timer = setTimeout(() => this.write(), 500); },
+  write() {
+    clearTimeout(this.timer); this.timer = 0;
+    this.touch();
+    const lists = (map) => [...map].map(([k, set]) => [k, [...set]]);
+    this.note({ rest: { falls: this.falls, nextPhoto: S.nextPhoto, nextInst: S.nextInst, photos: S.photos.map((p) => [p.id, p.file.name, p.file.type, p.error]),
+      names: [...S.names], merges: S.merges, hidden: [...S.hidden], excluded: lists(S.excluded), sent: lists(S.sent) } });
+  },
+  /** New photos, or "start over": nothing of it stays. */
+  drop() {
+    clearTimeout(this.timer); this.timer = 0;
+    if (this.id) this.tell({ drop: true });
+    if (this.found) this.tell({ remove: this.found.id });
+    this.id = this.mine = ''; this.found = null;
+    local.del('kept');
+    this.offer(false);
+  },
+
+  /** At the start: the night to go on with, if there is one. (The head of index.html knows this rule too) */
+  start() { return this.mine ? this.ask({ load: this.mine }) : Date.now() - local.get('kept', 0) < 36e5 ? this.ask({ find: true, load: true }) : null; },
+  /** crash: the phone closed the page in the middle of work. */
+  async back(asked, crash) {
+    const { night } = await asked, here = !!this.mine;
+    if (!night || !night.photos.length) { this.mine = ''; if (night) this.tell({ drop: true }); return false; }
+    this.falls = night.rest.falls + (crash ? 1 : 0);
+    if (crash && this.falls > 3) { // not again and again. The person can still ask for it
+      this.found = { id: night.id, photos: night.photos.length, night, why: 'Your phone closed the page to save memory. ' };
+      this.mine = '';
+      return false;
+    }
+    await this.show(night);
+    const lost = night.rest.photos.length - night.photos.length;
+    logEvent(`Back with ${night.photos.length} photos${lost ? `, ${lost} were not kept` : ''}`);
+    if (lost) toast(`Your phone closed the page. ${plural(lost, 'photo was', 'photos were')} not kept: add ${lost === 1 ? 'it' : 'them'} again.`);
+    else if (crash) toast(crash.phase === 'copy' ? 'Your phone closed the page to save memory. Your photos are still here.' : 'Your phone closed the page to save memory. ab3ath goes on in a lighter mode.');
+    else if (!here) toast('Your photos are still here.');
+    return true;
+  },
+  /** One from another tab, or from before the browser was closed: the first screen offers it. */
+  async look() {
+    if (!this.found) {
+      const { found, taken } = await this.ask({ find: true });
+      if (this.id) return; // photos were chosen in the meantime
+      this.found = found || null;
+      if (!found && !taken) local.del('kept');
+    }
+    if (!this.found) return;
+    $('kept-text').textContent = `${this.found.why || ''}Your ${plural(this.found.photos, 'photo is', 'photos are')} still here.`;
+    this.offer(true);
+  },
+  offer(on) { $('kept').hidden = !on; $('screen-home').classList.toggle('offers', on); },
+  async goOn() {
+    const { id, night = (await this.ask({ load: id })).night } = this.found || {};
+    this.offer(false);
+    this.found = null;
+    if (night && night.photos.length && !this.id) await this.show(night); else if (id) toast('These photos are gone. Choose them again.');
+  },
+  async show({ id, rest, model, photos }) {
+    this.id = this.mine = id;
+    resetPhotos();
+    S.nextPhoto = rest.nextPhoto; S.nextInst = rest.nextInst;
+    S.names = new Map(rest.names); S.merges = rest.merges; S.hidden = new Set(rest.hidden);
+    S.excluded = new Map(rest.excluded.map(([k, list]) => [k, new Set(list)])); S.sent = new Map(rest.sent.map(([k, list]) => [k, new Set(list)]));
+    for (const { id: n, file, copy, error, seen } of photos) {
+      const p = asPhoto(n, file);
+      if (copy) p.shareFile = forSending(n, copy, 'image/jpeg');
+      p.error = error;
+      if (seen) {
+        p.thumbUrl = URL.createObjectURL(seen.thumb); p.count = seen.people.length;
+        for (const { avatar, ...it } of seen.people) { S.instances.push({ ...it, photoId: n, avatarUrl: URL.createObjectURL(avatar) }); S.nextInst = Math.max(S.nextInst, it.id + 1); }
+      }
+      S.photos.push(p);
+    }
+    if (model) { S.faceModel = model; local.set('faceModel', model); }
+    await loadPeople();
+    const left = S.photos.filter((p) => !p.thumbUrl && !p.error);
+    S.engine.resume(S.photos.filter((p) => p.thumbUrl || p.error), model);
+    this.write();
+    if (left.length) { // the phone closed the page in the middle of the scan
+      startScan(left, S.photos.length - left.length);
+      $('scan-grid').prepend(...S.photos.filter((p) => p.thumbUrl).map((p) => h('div', { class: 't' }, h('img', { src: p.thumbUrl, alt: '' }))));
+      for (const it of S.instances) if (it.face) addLive(it);
+      return;
+    }
+    inPhotoOrder();
+    regroup();
+    renderResults(true);
+    go('results', true);
+    Copies.next();
+  },
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (Night.timer) Night.write(); else Night.touch(); } });
+window.addEventListener('pageshow', (e) => { if (e.persisted && Night.id) Night.tell({ again: true }); });
+$('go-on').addEventListener('click', () => Night.goOn());
+$('kept-x').addEventListener('click', () => Night.drop());
 
 /* ---------------- picking and scanning ---------------- */
 function pickPhotos() {
@@ -318,26 +471,31 @@ function extFor(type) { return type === 'image/png' ? 'png' : /hei[cf]/.test(typ
 const forSending = (id, file, type) => new File([file], `photo-${String(id).padStart(3, '0')}.${extFor(type)}`, { type });
 const isHeic = (file) => /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name);
 
+const asPhoto = (id, file) => ({ id, file, shareFile: isHeic(file) && Copies.careful() !== 'off' ? null : forSending(id, file, file.type || 'image/jpeg'), thumbUrl: '', count: 0, error: null }); // null: Copies makes one
+
 /** Scans these photos: a new batch, more for the one on screen, or more in the middle of a scan. */
 function scanFiles(files) {
-  const during = S.scan.running;
-  const fresh = !during && S.screen !== 'results';
+  const fresh = !S.scan.running && S.screen !== 'results';
   if (fresh) resetBatch(false);
-  const first = S.photos.length;
-  const added = files.map((file) => {
-    const id = S.nextPhoto++;
-    return { id, file, shareFile: isHeic(file) && Copies.careful() !== 'off' ? null : forSending(id, file, file.type || 'image/jpeg'), thumbUrl: '', count: 0, error: null }; // null: Copies makes one
-  });
+  const first = S.photos.length, added = files.map((file) => asPhoto(S.nextPhoto++, file));
   S.photos.push(...added);
-  if (!during) S.scan = { running: true, done: first, startIndex: first, t0: performance.now(), stage: {} };
+  logEvent(S.scan.running ? `${files.length} more photos` : `Scanning ${files.length} photos`);
+  startScan(added, first);
+  Night.add(added);
+}
+/** first: how many of the batch were checked before. */
+function startScan(added, first) {
+  const during = S.scan.running;
+  if (!during) {
+    S.scan = { running: true, done: first, startIndex: first, t0: performance.now(), stage: {} };
+    $('scan-grid').replaceChildren(); $('live-people').replaceChildren(); S.live = [];
+  }
   S.scan.total = S.photos.length;
   keepAwake(true);
-  if (!during) { $('scan-grid').replaceChildren(); $('live-people').replaceChildren(); S.live = []; }
   addTiles(added);
   updateScanCount();
   renderScanTitle();
   go('scan');
-  logEvent(during ? `${files.length} more photos` : `Scanning ${files.length} photos`);
   S.engine.add(added);
 }
 
@@ -404,7 +562,7 @@ function onPhoto(photo, m) {
     photo.error = m.error;
     logEvent(`Photo ${photo.id} could not be read: ${m.error}`);
   } else {
-    const r = m.result;
+    const r = m.result, people = [];
     photo.thumbUrl = URL.createObjectURL(r.thumb);
     photo.count = r.instances.length;
     for (const k in r.timing) S.scan.stage[k] = (S.scan.stage[k] || 0) + r.timing[k];
@@ -415,8 +573,10 @@ function onPhoto(photo, m) {
         size: inst.face ? inst.face.box[2] : inst.body.box[3] * 0.25,
       };
       S.instances.push(it);
+      people.push({ id: it.id, face: it.face, body: it.body, size: it.size, avatar: inst.avatar });
       if (it.face) addLive(it);
     }
+    Night.note({ seen: photo.id, model: S.engine.model, thumb: r.thumb, people });
     if (tile) tile.append(h('img', { src: photo.thumbUrl, alt: '' }));
   }
   if (tile) tile.classList.remove('pending');
@@ -497,6 +657,7 @@ function finishScan() {
   const ms = performance.now() - S.scan.t0;
   const n = S.scan.total - S.scan.startIndex;
   S.scan.lastMs = ms; S.scan.lastN = n;
+  Night.falls = 0;
   logEvent(`Scanned ${n} photos in ${(ms / 1000).toFixed(1)} s (${Math.round(ms / Math.max(1, n))} ms per photo)`);
   inPhotoOrder();
   regroup();
@@ -617,6 +778,7 @@ const onceGroups = () => S.groups.filter(isOnce).sort((a, b) => b.photos.size - 
 
 /* ---------------- results ---------------- */
 function renderResults(animate) {
+  Night.save();
   if (inlineAnchor != null) { rowsStale = true; return; } // someone is typing a name in a row: rebuilding would drop it
   const main = mainGroups(), once = onceGroups();
   const noPeople = S.photos.filter((p) => !p.count && !p.error).length, bad = S.photos.filter((p) => p.error).length;
@@ -732,7 +894,6 @@ const Copies = {
       const w = this.worker = new Worker('engine/copies.js?v=' + BUILD);
       w.onmessage = ({ data: m }) => { if (w === this.worker && this.now && this.now.id === m.id) this.done(this.now, m); };
       w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); if (w === this.worker) this.stuck((e && e.message) || 'it stopped'); };
-      local.set('copiesLeft', true); // on disk, to be tidied up after the page is closed
     }
     if (!noted) flight.set('copy');
     this.now = p;
@@ -756,6 +917,7 @@ const Copies = {
     if (S.photos.includes(p)) {
       if (why) { this.failed++; logEvent(`No JPEG copy of photo ${p.id}: ${why}. It goes out as it is`); } else { this.made++; this.ms += m.ms; this.ours = m.ours; }
       p.shareFile = why ? forSending(p.id, p.file, p.file.type || 'image/heic') : forSending(p.id, m.file, 'image/jpeg');
+      if (!why && Night.id) Night.tell({ copy: p.id, file: m.file });
     }
     this.show();
     setTimeout(() => this.next()); // not from here: with hundreds of them the stack would grow
@@ -800,7 +962,6 @@ const Copies = {
     this.unwant();
     clearTimeout(this.timer);
     if (this.now) { this.now = null; this.worker.terminate(); this.worker = null; } // it was busy with a photo nobody needs any more
-    if (this.worker) this.worker.postMessage({ empty: true });
     this.made = this.failed = this.ms = 0;
   },
   /* A page that dies of too little memory while making copies: smaller ones the next time, then none (the originals are sent). */
@@ -834,16 +995,20 @@ function shareGroup(g, btn) {
   }
   shareBusy = true;
   if (btn) btn.classList.add('busy');
-  const t0 = performance.now();
-  return navigator.share({ files }).then(() => {
+  const t0 = performance.now(), remaining = pool.length - slice.length;
+  const went = () => {
     markSent(g, slice.map((p) => p.id), !left.length);
-    const remaining = pool.length - slice.length;
     logEvent(`Shared ${who}: ${slice.length} photos, ${remaining} left (${Math.round(performance.now() - t0)} ms)`);
     if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${Math.min(perShare(), remaining)}.`);
     else { justSent.add(g.anchor); $('toast').classList.remove('show'); } // ("tap Send for the next ones" is over)
     return remaining === 0;
-  }).catch((e) => {
-    if (e && e.name === 'AbortError') logEvent(`Share cancelled: ${who}`);
+  };
+  return navigator.share({ files }).then(went).catch((e) => {
+    if (e && e.name === 'AbortError') {
+      logEvent(`Share cancelled: ${who}`);
+      // Chrome of 2021 says so too when somebody taps More in its own list, and opens the phone's list after that
+      if (/Android.* Chrome\/[789]\d\./.test(navigator.userAgent)) wentAway(30).then((yes) => { if (yes) { went(); refreshRows(); if (SA.active && saCurrent() === g && !remaining) { SA.i++; saAdvance(); } renderSendAll(); } });
+    }
     else if (e && e.name === 'NotAllowedError' && slice.length > 10 && !IOS) { // one more browser with that limit
       shareMost = 10; local.set('shareMost', 10);
       logEvent(`${slice.length} photos refused, 10 at a time from now on`);
@@ -856,6 +1021,15 @@ function shareGroup(g, btn) {
     if (btn) btn.classList.remove('busy');
     refreshRows();
     if (panelOpen) fillPersonSheet();
+  });
+}
+
+/** Does another app come to the front within this many seconds? */
+function wentAway(seconds) {
+  return new Promise((done) => {
+    const end = (yes) => { document.removeEventListener('visibilitychange', on); clearTimeout(timer); done(yes); };
+    const on = () => { if (document.hidden) end(true); }, timer = setTimeout(end, seconds * 1000, false);
+    document.addEventListener('visibilitychange', on);
   });
 }
 
@@ -1341,14 +1515,16 @@ $('st-strict').addEventListener('input', (e) => {
   saveSettings();
   if (S.instances.length) { regroup(); refreshRows(); }
 });
-$('st-reset').addEventListener('click', () => {
+$('start-over').addEventListener('click', startOver);
+$('st-reset').addEventListener('click', startOver);
+function startOver() {
   if (S.photos.length && !confirm('Clear these photos and start over? Saved people stay.')) return;
   resetBatch(true);
   if (SA.active) saStop();
   closePerson();
   closeSheet('sheet-settings');
   go('home');
-});
+}
 $('st-copy').addEventListener('click', async () => {
   const text = reportText();
   try { await navigator.clipboard.writeText(text); toast('Report copied. Paste it in the chat.'); return; } catch (_) { /* try the old way */ }
@@ -1366,12 +1542,16 @@ function resetBatch(log) {
   S.scan.running = false;
   S.engine.clear();
   Copies.clear();
+  Night.drop();
   syncModel();
+  resetPhotos();
+  if (log) logEvent('Started over');
+}
+function resetPhotos() {
   for (const p of S.photos) if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
   for (const i of S.instances) URL.revokeObjectURL(i.avatarUrl);
   S.photos = []; S.instances = []; S.groups = []; S.byInstance = new Map();
   S.names.clear(); S.merges = []; S.hidden.clear(); S.excluded.clear(); S.sent.clear(); S.live = [];
-  if (log) logEvent('Started over');
 }
 
 function reportText() {
@@ -1390,7 +1570,7 @@ function reportText() {
     `Found: ${S.instances.filter((i) => i.face).length} faces, ${S.instances.filter((i) => i.body).length} bodies, ${n} people sightings, ${S.groups.length} groups`,
     `Matching: ${(STRICT[S.settings.strict] || STRICT[2]).label}`,
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
-    `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
+    `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}. These photos: ${Night.off ? 'not kept' : Night.id ? 'kept' : 'none'}`,
     `Can share files: ${CAN_SEND ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made${Copies.ours ? ' (by the app, this browser cannot save pictures)' : ''}, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
     `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
@@ -1520,23 +1700,25 @@ function startServiceWorker() {
 (async function boot() {
   try { sessionStorage.removeItem('ab3ath:again'); } catch (_) { /* no storage */ } // see the head of index.html
   local.del('forceWasm'); // builds before 57
+  const night = Night.start();
   const crash = await S.engine.prepare();
   if (crash && crash.phase === 'copy') Copies.tooMuch();
-  if (crash && /scan|copy/.test(crash.phase)) toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
-  S.engine.begin();
+  const back = night && await Night.back(night, crash).catch((e) => { logEvent('Could not go on: ' + (e && e.message)); Night.drop(); resetPhotos(); return false; });
+  if (!back) {
+    if (crash && /scan|copy/.test(crash.phase) && !Night.found) toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
+    S.engine.begin();
+  }
+  document.documentElement.classList.remove('returning'); // see the head of index.html
   if (navigator.serviceWorker && navigator.serviceWorker.controller) startServiceWorker(); // is there a new version?
-  await loadPeople();
+  if (!back) await loadPeople();
   renderHomePeople();
+  if (back) return;
   $('screen-home').classList.add('entering');
   setTimeout(() => $('screen-home').classList.remove('entering'), 700);
   pickHint();
   demo.start();
-  if (local.get('copiesLeft', false)) { // copies of the last visit
-    local.del('copiesLeft');
-    const w = new Worker('engine/copies.js?v=' + BUILD);
-    w.onmessage = w.onerror = () => w.terminate();
-    w.postMessage({ tidy: true });
-  }
+  if (Night.found || local.get('kept', false) || local.get('copiesLeft', false)) Night.look(); // (copiesLeft: builds before 62)
+  local.del('copiesLeft');
 })();
 
 // exposed for testing in the browser console
