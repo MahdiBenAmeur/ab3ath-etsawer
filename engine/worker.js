@@ -586,7 +586,7 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
   side = Math.min(side, w, h);
   const x = Math.min(Math.max(0, cx - side / 2), w - side), y = Math.min(Math.max(0, cy - side / 2), h - side);
   const c = canvas(size, size);
-  c.getContext('2d').drawImage(work, x, y, side, side, 0, 0, size, size);
+  c.getContext('2d', { willReadFrequently: true }).drawImage(work, x, y, side, side, 0, 0, size, size); // not on the graphics chip: it would only go there and straight back
   return toPicture(c, 0.82);
 }
 
@@ -594,26 +594,83 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
 let sideBySide = false;
 async function decode(file) {
+  const t = now(), size = await jpegSize(file).catch(() => null);
+  if (size) {
+    const frame = await openReduced(file, size).catch(() => null);
+    if (frame) return workingCopy(frame, t);
+  }
   let mine = false;
   if (sideBySide && navigator.locks) {
-    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file); }); }
+    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file, size); }); }
     catch (e) { if (mine) throw e; } // no locks on this page: go ahead without
   }
-  return openOne(file);
+  return openOne(file, size);
 }
-async function openOne(file) {
-  const t = now();
+const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent); // and every browser on an iPhone
+async function openOne(file, size) {
+  const t = now(), how = {};
+  /* Safari unpacks a photo above 5 megapixels at a half, a quarter or an eighth of its size, but only when it is asked for a small
+   * picture straight away (WebKit's BitmapImageDescriptor.cpp). A 24 megapixel photo then takes 6 MB of memory instead of 98. */
+  const long = size ? Math.max(size.w, size.h) : 0;
+  if (SAFARI && long > WORK_MAX) how.resizeWidth = Math.round(size.w * WORK_MAX / long); // it works out the height itself
   // respect the photo's EXIF rotation, or portrait shots are analysed sideways (faces lying down)
   let bmp;
-  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch (_) { bmp = await createImageBitmap(file); }
-  const w0 = bmp.width, h0 = bmp.height;
-  const s = Math.min(1, WORK_MAX / Math.max(w0, h0));
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image', ...how }); }
+  catch (_) { bmp = await createImageBitmap(file, how).catch(() => createImageBitmap(file)); } // older browsers turn it without being told, and do not know the word
+  return workingCopy(bmp, t);
+}
+function workingCopy(bmp, t) {
+  const w0 = bmp.displayWidth || bmp.width, h0 = bmp.displayHeight || bmp.height;
+  const long = Math.max(w0, h0), s = long > WORK_MAX + 1 ? WORK_MAX / long : 1; // + 1: browsers round up
   const w = Math.round(w0 * s), h = Math.round(h0 * s);
   const work = canvas(w, h);
   work.getContext('2d', { willReadFrequently: readFast }).drawImage(bmp, 0, 0, w, h);
   bmp.close();
   return { work, w, h, ms: now() - t };
+}
+
+/* Chrome can unpack a big JPEG at 1/8, 2/8 or 3/8 of its size: up to three times faster, and a 200 megapixel photo takes 12 MB
+ * of memory instead of 800. Browsers that do not know how a frame is turned are left out: a photo could come out sideways. */
+const REDUCES = typeof ImageDecoder === 'function' && typeof VideoFrame === 'function' && 'rotation' in VideoFrame.prototype;
+async function openReduced(file, size) {
+  const eighths = Math.ceil(8 * WORK_MAX / Math.max(size.w, size.h));
+  if (!REDUCES || eighths > 3) return null;
+  const [w, h] = size.turned ? [size.h, size.w] : [size.w, size.h]; // as stored
+  const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(w * eighths / 8), desiredHeight: Math.ceil(h * eighths / 8) });
+  try {
+    const { image } = await d.decode();
+    if (image.displayWidth > image.displayHeight === size.w > size.h) return image;
+    image.close(); return null; // not turned upright: open it the usual way
+  } finally { d.close(); }
+}
+/** How many pixels a JPEG has once it is upright, from its first bytes. null: not a JPEG, or an odd one. */
+async function jpegSize(file) {
+  let from = 0, d = new DataView(await file.slice(0, 1 << 17).arrayBuffer()), turned = false;
+  if (d.byteLength < 12 || d.getUint16(0) !== 0xffd8) return null;
+  for (let p = 2, parts = 0; parts < 300; parts++) {
+    if (p + 10 > from + d.byteLength) { // some cameras put megabytes of notes before the picture
+      from = p; d = new DataView(await file.slice(p, p + (1 << 16)).arrayBuffer());
+      if (d.byteLength < 10) return null;
+    }
+    const q = p - from, kind = d.getUint8(q + 1);
+    if (d.getUint8(q) !== 0xff) return null;
+    if (kind === 0xe1) turned = turned || exifTurned(d, q + 4);
+    if (kind >= 0xc0 && kind <= 0xcf && kind !== 0xc4 && kind !== 0xc8 && kind !== 0xcc) {
+      const h = d.getUint16(q + 5), w = d.getUint16(q + 7);
+      return w && h ? (turned ? { w: h, h: w, turned } : { w, h, turned }) : null;
+    }
+    p += 2 + d.getUint16(q + 2);
+  }
+  return null;
+}
+/** Does the camera's note (EXIF) at this place say that the photo lies on its side? */
+function exifTurned(d, at) {
+  try {
+    if (d.getUint32(at) !== 0x45786966) return false; // "Exif"
+    const t = at + 6, little = d.getUint16(t) === 0x4949, list = t + d.getUint32(t + 4, little);
+    for (let i = 0, n = d.getUint16(list, little); i < n; i++) if (d.getUint16(list + 2 + 12 * i, little) === 0x112) return d.getUint16(list + 10 + 12 * i, little) >= 5;
+  } catch (_) { /* cut short or damaged: treat it as upright */ }
+  return false;
 }
 
 /* ---------- GPU mode: photos are opened next door ----------
@@ -760,7 +817,7 @@ async function build(work, w, h, faces, people, t) {
     });
   }
   const tc = canvas(Math.round(w * Math.min(1, THUMB_MAX / Math.max(w, h))), Math.round(h * Math.min(1, THUMB_MAX / Math.max(w, h))));
-  tc.getContext('2d').drawImage(work, 0, 0, tc.width, tc.height);
+  tc.getContext('2d', { willReadFrequently: true }).drawImage(work, 0, 0, tc.width, tc.height);
   const thumb = await toPicture(tc, 0.78);
   t.crops = now() - t0;
   return { w, h, thumb, instances, timing: t };
