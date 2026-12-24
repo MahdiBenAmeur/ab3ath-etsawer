@@ -12,6 +12,7 @@ emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -no-audio 
 timeout 120 adb wait-for-device
 for i in $(seq 1 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb root > /dev/null 2>&1; sleep 4; timeout 60 adb wait-for-device
+for i in $(seq 1 90); do adb shell pm path android 2>/dev/null | grep -q package: && break; sleep 2; done # Android 17 says it has started long before it has
 OS=$(adb shell getprop ro.build.version.release | tr -d '\r')
 echo "Android $OS (API $API), $(adb shell cat /proc/meminfo | head -1 | tr -d '\r')"
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
@@ -38,7 +39,7 @@ for r in "${LIST[@]}"; do
   adb shell pm clear $PKG > /dev/null; adb shell am set-debug-app --persistent $PKG
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
   adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
-  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; echo "== $RUN  $URL"
+  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
   go() { adb shell "am start -a android.intent.action.VIEW -n $PKG/com.google.android.apps.chrome.Main -d '$URL'" > /dev/null 2>&1; }
   go; T0=$(date +%s)
   for i in $(seq 1 ${LAB_TIMEOUT:-300}); do

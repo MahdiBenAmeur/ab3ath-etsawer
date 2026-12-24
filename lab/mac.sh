@@ -9,7 +9,7 @@ for d in -g com.apple.WebKit.GPU com.apple.Safari; do defaults write $d WebKitAl
 rm -rf ~/Library/Containers/com.apple.Safari/Data/Library/WebKit ~/Library/Containers/com.apple.Safari/Data/Library/Caches ~/Library/Safari/LastSession.plist 2>/dev/null
 node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 & SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
-URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; [ "$TARGET" = enginetest ] && URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY"; echo "== $RUN  $URL"
+URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
 open -a Safari "$URL"
 for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
   sleep 1; grep -q '"kind":"done"' "$LOG" 2>/dev/null && break

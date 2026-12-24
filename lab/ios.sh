@@ -4,7 +4,13 @@ set -u
 VER=$1; DEV=$2; TARGET=$3; QUERY=${4:-}; TAG=${5:-}
 RUN="ios${VER}-$(echo "$DEV" | tr -d ' ()')-${TARGET}${TAG:+-$TAG}"
 LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl; mkdir -p /tmp/lab
-RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+".")))][0].identifier // empty')
+runtime() { xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+".")))][0].identifier // empty'; }
+RT=$(runtime)
+if [ -z "$RT" ]; then # an older iOS than this machine came with: Apple still has it
+  echo "fetching iOS $VER"; df -h / | tail -1; T=$(date +%s)
+  xcodebuild -downloadPlatform iOS -buildVersion "$VER" > "/tmp/lab/fetch-$VER.txt" 2>&1 || xcrun simctl runtime add "iOS $VER" >> "/tmp/lab/fetch-$VER.txt" 2>&1
+  tr '\r' '\n' < "/tmp/lab/fetch-$VER.txt" | tail -2; echo "took $(( $(date +%s) - T )) s"; for i in $(seq 1 20); do RT=$(runtime); [ -n "$RT" ] && break; sleep 3; done
+fi
 DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
 UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER does not run on $DEV"; exit 0; }
@@ -12,7 +18,7 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
 node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
-URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"
+URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; esac
 echo "== $RUN  $URL"
 xcrun simctl openurl "$UDID" "$URL"
 for i in $(seq 1 ${LAB_TIMEOUT:-360}); do

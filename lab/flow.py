@@ -5,10 +5,12 @@
 Normal use:   first (first visit), pick (file picker), name, send, more (add more photos), settings
               during (add photos in the middle of a scan)
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
-              memory (room for one scanner only), badphoto (one photo always kills it), gpufail, gpuwrong (graphics chip
-              miscounts), offline
+              memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
+              gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages)
 """
-import asyncio, json, os, sys, time
+import asyncio, json, os, sys, threading, time
+from collections import Counter
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.async_api import async_playwright
 
 ARGS = sys.argv[1:]
@@ -190,6 +192,17 @@ async def t_memory(b):
         check('no photo counted twice', i['dup'] == 0)
 
 
+async def t_nosave(b):
+    print('the browser cannot save small pictures')
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, 'async function toPicture(c, quality) {', "async function toPicture(c, quality) {\n  c.convertToBlob = async () => { throw new DOMException('The encoding operation (either encoded or decoding) failed.', 'EncodingError'); };")
+        await p.open('?mode=cpu'); await p.pick(p.files('meetup')); await p.done(); i = await p.info(); await p.shot('nosave')
+        check('all photos checked', i['ok'] == 7 and i['bad'] == 0 and len(i['main']) == 6, i['log'][-4:])
+        seen = await p.js("""async () => { const S = window.__ab3ath.S; const size = (u) => new Promise((ok) => { const m = new Image(); m.onload = () => ok(m.naturalWidth + 'x' + m.naturalHeight); m.onerror = () => ok('broken'); m.src = u; });
+            return [...await Promise.all(S.photos.map(x => size(x.thumbUrl))), ...[...document.querySelectorAll('#people-list img')].map(m => m.complete && m.naturalWidth ? 'ok' : 'broken')]; }""")
+        check('the pictures show anyway', len(seen) >= 13 and 'broken' not in seen, seen)
+
+
 async def t_badphoto(b):
     print('one photo always kills the scanner')
     async with Phone(b, service_workers='block') as p:
@@ -259,6 +272,56 @@ async def t_offline(b):
         await p.ctx.unroute('**/models/**')
         await p.js("() => window.dispatchEvent(new Event('online'))"); await p.ready(); i = await p.info()
         check('goes on when back online', i['stats'], i['text'])
+
+
+class BadWifi(SimpleHTTPRequestHandler):
+    """The app on a party's wifi: one file pauses for ever after 512 KB, one breaks off, one is answered by a login page."""
+    protocol_version = 'HTTP/1.1'
+    asked = []
+    def log_message(self, *a): pass
+    def do_GET(self):
+        path = self.path.split('?')[0]; name = path.split('/')[-1]; full = os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), path.lstrip('/') or 'index.html')
+        if not os.path.isfile(full): self.send_error(404); return
+        first = name not in [a[0] for a in self.asked]
+        with open(full, 'rb') as f: data = f.read()
+        start = int((self.headers.get('Range') or 'bytes=0-')[6:].split('-')[0]); part = data[start:]
+        if '/models/' in path: self.asked.append((name, start))
+        if name == 'yolox_nano.onnx' and first:
+            part = b'<html>Welcome to the wifi. Please sign in.</html>'; self.send_response(200); self.send_header('Content-Type', 'text/html')
+        else:
+            self.send_response(206 if start else 200); self.send_header('Content-Type', self.guess_type(full))
+            if start: self.send_header('Content-Range', f'bytes {start}-{len(data) - 1}/{len(data)}')
+        self.send_header('Content-Length', str(len(part))); self.end_headers()
+        try:
+            if name == 'mbf.q8' and first: self.wfile.write(part[:524288]); self.wfile.flush(); time.sleep(45); self.close_connection = True; return
+            if name == 'scrfd.onnx' and first: self.wfile.write(part[:1000000]); self.wfile.flush(); self.close_connection = True; self.connection.close(); return
+            self.wfile.write(part)
+        except OSError: pass
+
+
+async def t_badwifi(b):
+    print('bad wifi on the first visit')
+    BadWifi.asked = []
+    server = ThreadingHTTPServer(('127.0.0.1', 8791), BadWifi); server.daemon_threads = True; server.handle_error = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    global URL
+    old, URL = URL, 'http://localhost:8791/'
+    try:
+        async with Phone(b) as p:
+            t = time.time(); await p.open('?mode=cpu'); i = await p.info(); s = time.time() - t
+            asked = BadWifi.asked
+            check('starts anyway', i['stats'], i['log'] if not i['stats'] else f'{s:.0f} s')
+            check('a pause costs seconds, not a minute', s < 40, f'{s:.0f} s')
+            check('goes on from where it stopped', ('mbf.q8', 524288) in asked and Counter(n for n, _ in asked)['scrfd.onnx'] == 2, asked) # (WebKit forgets what came before a break)
+            check('a login page is not a model', Counter(n for n, _ in asked)['yolox_nano.onnx'] == 2)
+            await p.pg.wait_for_timeout(1500)
+            kept = await p.js("""async () => { const o = {}; for (const c of await caches.keys()) if (!/shell/.test(c)) { const s = await caches.open(c); for (const r of await s.keys()) o[r.url.split('/').pop()] = (await (await s.match(r)).arrayBuffer()).byteLength; } return o; }""")
+            check('saved on the phone', kept.get('mbf.q8') == 3500824 and kept.get('yolox_nano.onnx') == 3659407 and any(k.endswith('.wasm') for k in kept), kept)
+            n = len(asked); await p.open('?mode=cpu'); i = await p.info()
+            check('the next visit downloads nothing', len(asked) == n, asked[n:])
+            await p.pick(p.files('meetup')); await p.done(); i = await p.info(); check('and works', i['ok'] == 7 and len(i['main']) == 6)
+    finally:
+        URL = old; server.shutdown()
 
 
 async def main():

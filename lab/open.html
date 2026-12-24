@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><title>opening photos test</title><script src="/lab/early.js"></script></head>
+<body style="font:14px system-ui"><pre id="out">running</pre>
+<script>
+/* How the app opens photos (engine/worker.js), timed and compared: plain (full size first), small (asks for a small picture),
+ * reduced (Chrome's own decoder). ?app=next : which copy. ?ways=plain,small : only these. ?files=24mp,48mp : only these. ?reps=5 */
+(function () {
+  var L = window.__lab, q = L.q, base = location.origin + '/' + (q.app || 'next') + '/';
+  function say(kind, d) { L.log(kind, d); document.getElementById('out').textContent += '\n' + kind + ' ' + (typeof d === 'string' ? d : JSON.stringify(d)); }
+  function done(ok, why) { say('done', { ok: ok, why: why, loads: 1 }); }
+  if (typeof OffscreenCanvas === 'undefined') return done(true, 'no OffscreenCanvas here: the page itself opens the photos');
+  fetch(base + 'engine/worker.js').then(function (r) { return r.text(); }).then(function (src) {
+    var part = src.slice(src.indexOf('const SAFARI = '), src.indexOf('/* ---------- GPU mode: photos are opened next door'));
+    var code = 'const WORK_MAX = 1280, readFast = true, now = () => performance.now(), canvas = (w, h) => new OffscreenCanvas(w, h);\n' + part + '\n(' + function (base, only, files, reps) {
+      (async function () {
+        var list = (await (await fetch(base + 'lab/odd.json')).json()).filter(function (f) { return !files || files.indexOf(f.replace(/\.jpg$/, '')) >= 0; }), bad = 0;
+        for (var name of list) {
+          var blob = await (await fetch(base + 'lab/odd/' + name)).blob(), f = new File([blob], name, { type: 'image/jpeg' }), out = { file: name }, size = null, first = null;
+          try { size = await jpegSize(f); } catch (e) { out.size = 'threw ' + e; }
+          if (size) out.size = size.w + 'x' + size.h + (size.turned ? ' turned' : '');
+          var ways = { plain: function () { return openOne(f, null); }, small: function () { return openOne(f, size); }, reduced: async function () { var t = now(), i = size && await openReduced(f, size); if (!i) throw 'not used'; return workingCopy(i, t); } };
+          for (var k of only || Object.keys(ways)) {
+            try {
+              var t = [], r = null;
+              for (var i = 0; i < reps; i++) { var s = now(); r = await ways[k](); r.work.getContext('2d').getImageData(0, 0, 1, 1); t.push(now() - s); }
+              t.sort(function (x, y) { return x - y; });
+              var d = r.work.getContext('2d').getImageData(0, 0, r.w, 640).data, diff = null; // the first 640 rows: a one-row difference in height does not matter
+              if (!first) first = { d: d, w: r.w, h: r.h }; else if (first.w === r.w && Math.abs(first.h - r.h) < 2) { var sum = 0; for (var i = 0; i < d.length; i++) sum += Math.abs(d[i] - first.d[i]); diff = +(sum / d.length).toFixed(2); } else { diff = 'other size'; bad++; }
+              out[k] = [r.w + 'x' + r.h, Math.round(t[reps >> 1]), diff]; if (typeof diff === 'number' && diff > 6) bad++;
+            } catch (x) { out[k] = String(x && x.message || x).slice(0, 80); }
+          }
+          postMessage({ kind: 'open', data: out });
+        }
+        postMessage({ kind: 'done', data: { ok: !bad, why: bad ? bad + ' differ' : 'all alike', loads: 1 } });
+      })().catch(function (e) { postMessage({ kind: 'done', data: { ok: false, why: String(e && (e.stack || e.message) || e), loads: 1 } }); });
+    } + ')(' + JSON.stringify(location.origin + '/') + ', ' + JSON.stringify(q.ways ? q.ways.split(',') : null) + ', ' + JSON.stringify(q.files ? q.files.split(',') : null) + ', ' + (q.reps || 5) + ')';
+    var w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    w.onmessage = function (e) { say(e.data.kind, e.data.data); };
+    w.onerror = function (e) { done(false, 'worker: ' + e.message); };
+  }).catch(function (e) { done(false, String(e)); });
+  setTimeout(function () { done(false, 'timed out'); }, 280000);
+})();
+</script></body></html>

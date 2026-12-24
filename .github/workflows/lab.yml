@@ -28,6 +28,7 @@ jobs:
         with: { path: /tmp/lab-photos, key: lab-photos-v1, enableCrossOsArchive: true }
       - if: steps.c.outputs.cache-hit != 'true'
         run: python3 lab/photos.py /tmp/lab-photos
+      - run: sudo apt-get install -y -q python3-pil > /dev/null && python3 lab/odd.py /tmp/lab-photos/odd /tmp/lab-photos/jpg/00.jpg
       - uses: actions/upload-artifact@v4
         with: { name: photos, path: /tmp/lab-photos, retention-days: 3 }
   ios:
