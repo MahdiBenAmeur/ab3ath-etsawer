@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=63';
-import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=63';
+import { groupPeople, PROFILES } from './engine/group.js?v=64';
+import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=64';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '63';
+const BUILD = '64';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -245,6 +245,19 @@ const CAN_SEND = (() => { try { return navigator.canShare({ files: [new File(['.
  *  another app (https://faq.whatsapp.com/425247423114725), and iPhones leave an app out of the list when there is too much for it. */
 let shareMost = local.get('shareMost', 0) || (/Android|Chrom(e|ium)\//.test(navigator.userAgent) ? 10 : Infinity);
 const perShare = () => Math.min(S.settings.batch || Infinity, shareMost);
+/** ...nor more than 50 MB together (kMaxSharedFileBytes in Chromium's navigator_share.cc), though its canShare says yes. */
+const SHARE_BYTES = /Android|Chrom(e|ium)\//.test(navigator.userAgent) ? 50 * 1048576 : Infinity;
+/** The ones of these photos that go in the next share, in their order. One too big for any share goes last, alone. */
+function carry(photos) {
+  const some = [], most = perShare();
+  let room = SHARE_BYTES;
+  for (const p of photos) {
+    if (some.length >= most) break;
+    const size = p.shareFile ? p.shareFile.size : 2 * p.file.size; // (no copy yet: a JPEG is about twice its HEIC)
+    if (size <= room) { some.push(p); room -= size; }
+  }
+  return some.length ? some : photos.slice(0, 1);
+}
 const ELSEWHERE = CAN_SEND || !/Android/.test(navigator.userAgent) ? null : /; wv\)/.test(navigator.userAgent) ? 'your browser' : 'Chrome';
 function openElsewhere() { // https://developer.chrome.com/docs/android/intents
   const chrome = ELSEWHERE === 'Chrome';
@@ -775,8 +788,8 @@ function markSent(g, ids, again) {
 function sendState(g) {
   const all = photosFor(g);
   const sent = sentSetFor(g);
-  const left = all.filter((p) => !sent.has(p.id)).length;
-  return { total: all.length, left, done: all.length > 0 && left === 0, partial: left > 0 && left < all.length };
+  const open = all.filter((p) => !sent.has(p.id)), left = open.length;
+  return { total: all.length, left, next: carry(open.length ? open : all).length, done: all.length > 0 && left === 0, partial: left > 0 && left < all.length };
 }
 /** Who is listed (tested on hand-checked photos, see NIGHT.md). A subject: a clear face at least SUBJECT of the
  *  biggest face in its photo (someone with no clear face anywhere: a sighting that big in a photo of at most CROWD faces).
@@ -997,7 +1010,7 @@ function shareGroup(g, btn) {
   const sentSet = sentSetFor(g);
   const left = all.filter((p) => !sentSet.has(p.id));
   const pool = left.length ? left : all; // everything sent already: send it all again
-  const slice = pool.slice(0, perShare());
+  const slice = carry(pool);
   const who = g.name || 'this person';
   if (!CAN_SEND) {
     toast(ELSEWHERE || IOS ? `This browser cannot send photos. Open ab3ath in ${ELSEWHERE || 'Safari'}.` : 'This browser cannot send photos. Open ab3ath on your phone to send them.');
@@ -1013,16 +1026,20 @@ function shareGroup(g, btn) {
   }
   shareBusy = true;
   if (btn) btn.classList.add('busy');
-  const t0 = performance.now(), remaining = pool.length - slice.length;
+  const t0 = performance.now(), rest = pool.filter((p) => !slice.includes(p)), remaining = rest.length;
   const went = () => {
     markSent(g, slice.map((p) => p.id), !left.length);
     logEvent(`Shared ${who}: ${slice.length} photos, ${remaining} left (${Math.round(performance.now() - t0)} ms)`);
-    if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${Math.min(perShare(), remaining)}.`);
+    if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${carry(rest).length}.`);
     else { justSent.add(g.anchor); $('toast').classList.remove('show'); } // ("tap Send for the next ones" is over)
     return remaining === 0;
   };
   return navigator.share({ files }).then(went).catch((e) => {
-    if (e && e.name === 'AbortError') {
+    if (e && e.name === 'AbortError' && /failed/i.test(e.message)) { // not the person: Chrome could not read a photo back. It can the next time
+      logEvent(`Share failed: ${who}: ${e.message}`);
+      toast('Your browser could not pass the photos on. Tap Send again.');
+    }
+    else if (e && e.name === 'AbortError') {
       logEvent(`Share cancelled: ${who}`);
       // Chrome of 2021 says so too when somebody taps More in its own list, and opens the phone's list after that
       if (/Android.* Chrome\/[789]\d\./.test(navigator.userAgent)) wentAway(30).then((yes) => { if (yes) { went(); refreshRows(); if (SA.active && saCurrent() === g && !remaining) { SA.i++; saAdvance(); } renderSendAll(); } });
@@ -1031,6 +1048,10 @@ function shareGroup(g, btn) {
       shareMost = 10; local.set('shareMost', 10);
       logEvent(`${slice.length} photos refused, 10 at a time from now on`);
       toast('This browser takes 10 photos at a time. Tap Send again.');
+    }
+    else if (e && e.name === 'NotAllowedError' && slice.length === 1 && files[0].size > SHARE_BYTES) {
+      logEvent(`Photo ${slice[0].id} is too big to share: ${Math.round(files[0].size / 1048576)} MB`);
+      toast('This photo is too big for this browser to send.');
     }
     else { logEvent(`Share failed: ${who}: ${e && e.name} ${e && e.message}`); toast('Sharing did not work. Try again.'); }
     return false;
@@ -1267,7 +1288,7 @@ function sendLabel(g) {
   if (pct != null) return `Getting ready ${pct}%`;
   if (!st.total) return 'Nothing selected';
   if (st.done) return `Sent. Send ${st.total} again`;
-  if (st.left > perShare()) return st.partial ? `Send the next ${perShare()}` : `Send the first ${perShare()} of ${st.total}`;
+  if (st.left > st.next) return st.partial ? `Send the next ${st.next}` : `Send the first ${st.next} of ${st.total}`;
   return st.partial ? `Send the other ${st.left}` : `Send ${plural(st.total, 'photo', 'photos')}`;
 }
 function updateSheetSend(g) {
@@ -1458,7 +1479,7 @@ function renderSendAll() {
   btn.classList.toggle('next', !!g);
   const pct = Copies.progress(g), st = g && sendState(g);
   btn.querySelector('span').textContent = pct != null ? `Getting ready ${pct}%`
-    : g ? `Send ${st.partial ? `${Math.min(st.left, perShare())} more ` : ''}to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
+    : g ? `Send ${st.partial ? `${st.next} more ` : ''}to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
   $('sa-line').hidden = !!g;
   $('sa-skip').hidden = !g;
   $('sa-stop').hidden = !g;
