@@ -278,8 +278,8 @@ html:has(body.on-blue) { background: var(--blue); }
 .row .badge { display: inline-flex; align-items: center; gap: 3px; margin-right: 8px; }
 .row .badge .i { width: 13px; height: 13px; }
 .pill {
-  flex: none; height: 60px; padding: 0 0 0 14px; border: 0; background: none; text-align: right;
-  color: var(--blue); font-weight: 700; font-size: 15px;
+  flex: none; min-width: 54px; height: 60px; padding: 0 0 0 14px; border: 0; background: none; text-align: right;
+  color: var(--blue); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; /* "40%" while their photos get ready */
 }
 .pill:active { opacity: 0.5; }
 .pill.busy { opacity: 0.4; }

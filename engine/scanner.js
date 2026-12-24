@@ -82,7 +82,7 @@ export class Scanner {
     await this.choose();
     if (crash) {
       this.log(`Last time the phone closed the page (${crash.phase}, ${crash.way})`);
-      if (crash.way === this.way) {
+      if (crash.phase !== 'copy' && crash.way === this.way) {
         this.lanes = Math.min(this.lanes, crash.running || 1); // down from what really ran, not from what was planned
         this.stepDown('The phone closed the page', 14);
       }
@@ -316,7 +316,8 @@ class Flight {
     window.addEventListener('pagehide', () => this.update(true));
     window.addEventListener('pageshow', () => this.update());
   }
-  /** 'start' the scanner, 'pick' photos, 'scan' them, and 'after': the seconds after the work, when Safari 26 used to die */
+  /** 'start' the scanner, 'pick' photos, 'scan' them, 'after': the seconds after the work, when Safari 26 used to die, and
+   *  'copy': making JPEG copies (app.js), which has nothing to do with the way of scanning */
   set(phase) {
     clearTimeout(this.timer);
     this.note = { phase };
