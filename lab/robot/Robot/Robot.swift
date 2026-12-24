@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import Vision
 
 /// Picks photos in the iPhone's real photo picker, the way a person does, and writes down what it sees.
 final class Robot: XCTestCase {
@@ -57,6 +58,7 @@ final class Robot: XCTestCase {
         for t in things() where !t.label.isEmpty || !t.id.isEmpty {
             text += "\(t.kind.rawValue) '\(t.label)' id '\(t.id)' value '\(t.value)'\(t.chosen ? " CHOSEN" : "") \(Int(t.frame.minX)),\(Int(t.frame.minY)) \(Int(t.frame.width))x\(Int(t.frame.height))\n"
         }
+        for w in words() { text += "seen '\(w.label)' \(Int(w.frame.minX)),\(Int(w.frame.minY)) \(Int(w.frame.width))x\(Int(w.frame.height))\n" }
         try? text.write(toFile: path + ".txt", atomically: true, encoding: .utf8)
     }
 
@@ -87,6 +89,33 @@ final class Robot: XCTestCase {
             if Date() > end { return nil }
             usleep(300_000)
         }
+    }
+
+    /// The words on the screen, read from a picture of it, the way a person reads. Since iOS 26 the picker's menus have no names.
+    func words() -> [Thing] {
+        guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return [] }
+        let size = safari.frame.size
+        for level in [VNRequestTextRecognitionLevel.accurate, VNRequestTextRecognitionLevel.fast] {
+            let ask = VNRecognizeTextRequest()
+            ask.recognitionLevel = level
+            ask.usesLanguageCorrection = false
+            if ask.responds(to: Selector(("setUsesCPUOnly:"))) { ask.setValue(true, forKey: "usesCPUOnly") } // a simulator has no other
+            do {
+                try VNImageRequestHandler(cgImage: picture, options: [:]).perform([ask])
+            } catch {
+                say("cannot read", ["why": "\(error)"])
+                continue
+            }
+            var all: [Thing] = []
+            for seen in ask.results ?? [] {
+                guard let best = seen.topCandidates(1).first else { continue }
+                let b = seen.boundingBox // from 0 to 1, counted from the bottom
+                let f = CGRect(x: b.minX * size.width, y: (1 - b.maxY) * size.height, width: b.width * size.width, height: b.height * size.height)
+                all.append(Thing(kind: .staticText, label: best.string.trimmingCharacters(in: .whitespaces), id: "seen", value: "", chosen: false, frame: f))
+            }
+            if !all.isEmpty { return all }
+        }
+        return []
     }
 
     func press(_ f: CGRect) {
@@ -153,6 +182,8 @@ final class Robot: XCTestCase {
             if let t = all.last(where: { $0.label == n }) { return t }
             if let t = all.last(where: { $0.label.hasPrefix(n + ",") || $0.label.hasPrefix(n + "\n") }) { return t }
         }
+        let read = words()
+        for n in names { if let t = read.last(where: { $0.label == n }) { return t } }
         return nil
     }
     func settingsOpen() -> Bool { return row(["Most Compatible", "Format", "Photo Format"]) != nil }
@@ -173,7 +204,8 @@ final class Robot: XCTestCase {
         look(title + "-" + way, names: true)
         if settingsOpen() { return true }
         if way == "button" { return false }
-        guard let t = things().last(where: { $0.label.lowercased().contains("option") && $0.frame.width > 4 && $0.frame.height > 4 }) else { say("missing", ["labels": ["something with options"]]); return false }
+        let named = things().last(where: { $0.label.hasPrefix("Options") && $0.frame.width > 4 && $0.frame.height > 4 })
+        guard let t = named ?? words().last(where: { $0.label == "Options" || $0.label.hasPrefix("Options ") }) else { say("missing", ["labels": ["something with options"]]); return false }
         say("tap", ["label": t.label, "frame": "\(t.frame)"])
         press(t.frame)
         sleep(2)
@@ -184,12 +216,12 @@ final class Robot: XCTestCase {
     /// Looks behind each of the picker's buttons once, to learn where its settings are.
     func explore() {
         say("run", ["name": "explore"])
-        for way in ["button", "menu", "pill"] {
+        for way in ["menu", "button", "pill"] where settingsWay == nil {
             guard openPicker("explore") else { return }
-            if way == "button" { look("explore-grid", names: true) }
+            if way == "menu" { look("explore-grid", names: true) }
             let there = openSettings("explore", way)
             say("way", ["way": way, "there": there])
-            if there && settingsWay == nil { settingsWay = way }
+            if there { settingsWay = way }
             openPage(again: true)
         }
     }
@@ -208,8 +240,10 @@ final class Robot: XCTestCase {
         let s = safari.frame
         for k in 0..<5 { // back to the photos, whatever this version calls the button
             if !settingsOpen() { return true }
-            let buttons = things().filter { $0.kind == .button && $0.id != "Add" && $0.frame.width > 32 }
+            let buttons = things().filter { $0.kind == .button && $0.id != "Add" && $0.id != "Cancel" && $0.frame.width > 32 }
+            if k == 0 { look(title + "-leaving", names: true) }
             if k < 2, let b = buttons.last(where: { ["Done", "Back", "Close", "Dismiss", "Options"].contains($0.label) }) { say("tap", ["label": b.label, "id": b.id]); press(b.frame) }
+            else if k < 2, let b = words().last(where: { ["Done", "Back"].contains($0.label) }) { say("tap", ["label": b.label, "id": b.id]); press(b.frame) }
             else if k == 2, let b = corner(), b.id != "Add" { say("tap", ["label": b.label, "id": b.id]); press(b.frame) }
             else if k == 3 { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.1, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))) }
             else { press(CGRect(x: s.midX - 60, y: s.height * 0.11, width: 20, height: 20)) }
@@ -245,7 +279,7 @@ final class Robot: XCTestCase {
         let start = Date()
         var k = 0
         while got() == before && Date().timeIntervalSince(start) < 200 {
-            if k == 4 || k == 24 { look(title + "-waiting", names: k == 24) }
+            if k == 4 || k == 24 { look(title + "-waiting") } // reading the names would slow the phone down while it is being timed
             k += 1
             usleep(150_000)
         }

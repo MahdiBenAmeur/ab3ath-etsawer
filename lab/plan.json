@@ -4,24 +4,18 @@
   "next": "63ea9100aaf25830452a240fb98c51e83bd9bd22",
   "gpu": "b3748aa454b8cbd795c3a89b14cda91a7e245242"
  },
- "ios": [],
- "mac": [],
- "android": [
+ "ios": [
   {
-   "api": "26",
-   "ram": 4096,
-   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live|1465706;trace|http://localhost:8080/next/|next|1465706;trace|http://localhost:8080/next/|next-loose|1465706;trace|http://localhost:8080/next/|next-nosw|1465706;desk|http://localhost:8080/next/|next|1465706"
-  },
-  {
-   "api": "28",
-   "ram": 4096,
-   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live|1465706;trace|http://localhost:8080/next/|next|1465706;trace|http://localhost:8080/next/|next-loose|1465706;trace|http://localhost:8080/next/|next-nosw|1465706"
-  },
-  {
-   "api": "34",
-   "ram": 4096,
-   "runs": "trace|http://localhost:8080/next/|next|1465706;trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live|1465706"
+   "os": "xcode-27",
+   "runs": "27.2|iPhone 17|copytest|n=8;27.2|iPhone 17|next|ext=heic&n=8&hold=20|heic"
   }
  ],
- "pick": []
+ "mac": [],
+ "android": [],
+ "pick": [
+  {
+   "os": "xcode-27",
+   "runs": "27.2|iPhone 17|heic|12"
+  }
+ ]
 }
