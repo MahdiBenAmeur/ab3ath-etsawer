@@ -4,6 +4,7 @@
 
 Normal use:   first (first visit), pick (file picker), name, send, more (add more photos), settings
               during (add photos in the middle of a scan)
+              kept, keptscan, kepttab, keptnot (the phone closed the page: the photos are still there)
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
               gpufail, gpuwrong (graphics chip miscounts), offline, second (a visit without a connection), library (its server is not there), badwifi (pauses, breaks and login pages), lost and stuck (the app's own files), rest (memory given back)
@@ -74,9 +75,13 @@ class Phone:
         return [os.path.join(d, f) for f in sorted(os.listdir(d))][start:(start + n) if n else None]
 
     async def pick(self, paths, button='#pick'):
+        if button == '#pick' and await self.js("() => window.__ab3ath.S.screen === 'results'"): await self.over() # the photos from before are still there
         async with self.pg.expect_file_chooser() as fc:
             await self.pg.locator(button).click()
         await (await fc.value).set_files(paths)
+
+    async def over(self):
+        await self.js("() => { window.confirm = () => true; document.getElementById('start-over').click(); }"); await self.pg.wait_for_function("window.__ab3ath.S.screen === 'home'"); await self.pg.wait_for_timeout(700)
 
     async def done(self, timeout=300000):
         await self.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=timeout)
@@ -152,7 +157,8 @@ def originals(paths):
     return [{'name': f'IMG_{1000 + i}.HEIC', 'mimeType': 'image/heic', 'buffer': open(f, 'rb').read()} for i, f in enumerate(paths)]
 
 SHARES = """() => window.__ab3ath.S.photos.map(p => p.shareFile && [p.shareFile.name, p.shareFile.type, p.shareFile.size, p.file.size])"""
-FOLDERS = """async () => { const out = {}; try { const root = await navigator.storage.getDirectory(); for await (const [n, d] of root.entries()) { out[n] = 0; if (d.keys) for await (const x of d.keys()) out[n]++; } } catch (e) { out.error = String(e); } return out; }"""
+DISK = "navigator.storageBuckets ? (await navigator.storageBuckets.open('nights')).getDirectory() : navigator.storage.getDirectory()"
+FOLDERS = """async () => { const out = {}; try { const root = await (""" + DISK + """); for await (const [n, d] of root.entries()) { out[n] = 0; if (d.keys) for await (const x of d.keys()) out[n]++; } } catch (e) { out.error = String(e); } return out; }"""
 
 async def t_copies(b):
     print('originals from an iPhone: JPEG copies for sending')
@@ -169,7 +175,7 @@ async def t_copies(b):
         check('every photo has a JPEG copy', [x[0] for x in sh] == [f'photo-00{k}.jpg' for k in range(1, 8)] and all(x[1] == 'image/jpeg' and x[2] > 20000 for x in sh), sh[:2])
         size = await p.js("""async () => { const out = []; for (const x of window.__ab3ath.S.photos) { const a = await createImageBitmap(x.file), b = await createImageBitmap(x.shareFile); out.push(a.width === b.width && a.height === b.height); } return out; }""")
         check('in full size', all(size), size)
-        f = await p.js(FOLDERS); check('kept on disk, not in memory', list(f.values()) == [7], f)
+        await p.pg.wait_for_timeout(500); f = await p.js(FOLDERS); check('kept on disk, not in memory', list(f.values()) == [15], f) # the photos, their copies, the notes
         check('nothing left to do', await p.js("() => window.__ab3ath.S.engine.flight.note === null"))
         rep = await p.js('() => window.__ab3ath.reportText()'); check('in the report', 'JPEG copies: 7 made' in rep, [l for l in rep.split('\n') if 'copies' in l])
         await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(500)
@@ -177,12 +183,12 @@ async def t_copies(b):
         # the next batch, then another visit
         await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(700)
         await p.pick(originals(p.files('meetup', 3))); await p.done(); await p.pg.wait_for_function('window.__ab3ath.S.photos.length === 3 && window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000)
-        f = await p.js(FOLDERS); check('a new batch takes the place of the old one', list(f.values()) == [3], f)
+        await p.pg.wait_for_timeout(500); f = await p.js(FOLDERS); check('a new batch takes the place of the old one', list(f.values()) == [7], f)
         two = await p.ctx.new_page(); await two.goto(URL + '?mode=cpu'); await two.wait_for_timeout(4000)
-        f = await p.js(FOLDERS); check('another tab leaves them alone', list(f.values()) == [3], f); await two.close()
-        await p.js("() => localStorage.setItem('ab3ath:copiesLeft', 'true')")
+        f = await p.js(FOLDERS); check('another tab leaves them alone', list(f.values()) == [7], f); await two.close()
+        await p.over(); await p.js("async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('copies-1', { create: true }); localStorage.setItem('ab3ath:copiesLeft', 'true'); }")
         await p.open('?mode=cpu'); await p.pg.wait_for_timeout(1500)
-        f = await p.js(FOLDERS); check('the next visit tidies up', f == {}, f)
+        f = await p.js("async () => { const out = []; for await (const n of (await navigator.storage.getDirectory()).keys()) out.push(n); return out; }"); check('what older versions left is tidied up', f == [] and await p.js(FOLDERS) == {}, f)
         check('no errors', not p.errs, p.errs)
     async with Phone(b, service_workers='block') as p: # tapped before they are ready
         await patched(p, *slow(900))
@@ -392,6 +398,129 @@ async def t_install(b):
         await p.open('?mode=cpu'); check('computers: left alone', not await p.js(play) and not await p.js(tip))
 
 
+ROWS = """() => [...document.querySelectorAll('.rows [data-anchor]')].map((li) => [li.dataset.anchor, li.querySelector('.row-name').textContent, li.querySelector('.meta').textContent, li.querySelector('.pill').textContent])"""
+SIZES = """() => window.__ab3ath.S.photos.map((x) => [x.id, x.file.name, x.file.type, x.file.size, x.shareFile && x.shareFile.name])"""
+BACK = "window.__ab3ath && window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running"
+DIES = "() => { Storage.prototype.setItem = () => {}; }" # the last thing the page wrote stays, as if the phone had closed it without a word
+CARD = "() => { const k = document.getElementById('kept'); return !k.hidden && document.getElementById('kept-text').textContent; }"
+NO_DISK = '        skipped: this WebKit has no disk for pages. Real ones are tested on Macs (lab/ios.sh)'
+
+
+async def t_kept(b):
+    print('the phone closed the page while the person was in WhatsApp')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    async with Phone(b, service_workers='block') as p:
+        await p.open('?mode=cpu'); await p.pick(p.files('meetup')); await p.done()
+        await p.pg.locator('#people-list .row-name').nth(0).click(); await p.pg.wait_for_timeout(300); await p.pg.keyboard.type('Sara'); await p.pg.keyboard.press('Enter'); await p.pg.wait_for_timeout(800)
+        await p.pg.locator('#people-list .pill').nth(1).click(); await p.pg.wait_for_timeout(400)
+        await p.pg.locator('#people-list .avatar').nth(2).click(); await p.pg.wait_for_timeout(600); await p.pg.locator('#ps-grid > *').nth(0).click(); await p.pg.wait_for_timeout(300)
+        await p.pg.locator('#people-list .avatar').nth(5).click(); await p.pg.wait_for_timeout(600); await p.pg.locator('#ps-hide').click(); await p.pg.wait_for_timeout(900)
+        rows, sizes = await p.js(ROWS), await p.js(SIZES)
+        check('before', rows[0][1] == 'Sara' and rows[1][3] == 'Sent' and len(rows) >= 5, rows)
+        t = time.time(); await p.pg.reload(); await p.pg.wait_for_function(BACK, timeout=15000); s = time.time() - t; await p.pg.wait_for_timeout(500)
+        after, again = await p.js(ROWS), await p.js(SIZES); await p.shot('kept')
+        check('everything is as it was: names, what was sent, left out and hidden', after == rows, after)
+        check('the same photos', again == sizes, again[:2]); check('at once', s < 3, f'{s:.1f} s')
+        e = await p.js('() => [window.__ab3ath.S.engine.state, window.__ab3ath.S.engine.crew.length]'); check('no scanner loaded for nothing', e == ['resting', 0], e)
+        await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(500); sent = await p.js('() => window.__shared')
+        check('sending goes on', sent and len(sent[0]) == int(rows[0][2]), sent)
+        await p.pick(p.files('party', 6), '#add-more'); await p.done(); i = await p.info(); check('more photos', i['ok'] == 13 and not i['dup'], i['title'])
+        rows = await p.js(ROWS); await p.pg.wait_for_timeout(900); await p.open('?mode=cpu'); await p.pg.wait_for_function(BACK, timeout=15000); after = await p.js(ROWS); check('are kept as well', after == rows, [len(rows), len(after)])
+        # to another page and back
+        await p.pg.goto(URL + 'privacy.html'); await p.pg.go_back(); await p.pg.wait_for_function(BACK, timeout=15000); check('back from the privacy page', (await p.info())['ok'] == 13)
+        p.pg.on('dialog', lambda d: asyncio.ensure_future(d.accept())); await p.pg.locator('#start-over').click(); await p.pg.wait_for_timeout(1500)
+        f = await p.js(FOLDERS); check('start over: nothing stays', f == {} and await p.js("() => window.__ab3ath.S.screen") == 'home', f)
+        await p.pg.reload(); await p.ready(); await p.pg.wait_for_timeout(700); check('and nothing comes back', (await p.info())['screen'] == 'home' and not await p.js(CARD)); check('no errors', not p.errs, p.errs)
+
+
+async def t_keptscan(b):
+    print('the phone closed the page in the middle of a scan')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    slow = "@\n  await new Promise((r) => setTimeout(r, 400));"
+    async with Phone(b, service_workers='block') as p:
+        await p.open('?mode=cpu&lanes=2'); await p.pick(p.files('party', 12)); await p.done(); whole = await p.js(ROWS)
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, PHOTO, slow)
+        await p.open('?mode=cpu&lanes=2'); await p.pick(p.files('party', 12)); await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 5', timeout=60000)
+        done = await p.js('() => window.__ab3ath.S.scan.done'); await p.js(DIES); await p.pg.reload()
+        await p.pg.wait_for_function("window.__ab3ath && window.__ab3ath.S.screen === 'scan'", timeout=15000); await p.pg.wait_for_timeout(300)
+        first = await p.js("() => [window.__ab3ath.S.scan.startIndex, document.querySelectorAll('#scan-grid .t').length, document.querySelectorAll('#scan-grid img').length]"); await p.shot('keptscan')
+        check('goes on by itself where it was', done - 1 <= first[0] <= 11 and first[1] == 12 and first[2] >= first[0], [done, first])
+        i = await p.info(); check('says so', 'goes on in a lighter mode' in i['toast'], i['toast']); check('with half the scanners', i['way'] == 'cpu x1' or '?mode' in p.pg.url, i['way'])
+        await p.done(); i = await p.info(); rows = await p.js(ROWS)
+        check('finds the same people', i['ok'] == 12 and not i['bad'] and not i['dup'] and [r[2] for r in rows] == [r[2] for r in whole], [r[2] for r in rows]); check('no errors', not p.errs, p.errs)
+    async with Phone(b, service_workers='block') as p: # again and again
+        await patched(p, PHOTO, slow)
+        await p.open('?mode=cpu&lanes=1'); await p.pick(p.files('party', 12)); seen = []
+        for _ in range(4):
+            await p.pg.wait_for_function("window.__ab3ath.S.scan.running && window.__ab3ath.S.engine.state === 'ready'", timeout=60000); await p.pg.wait_for_timeout(700); await p.js(DIES); await p.pg.reload(); await p.pg.wait_for_function('window.__ab3ath && true'); await p.pg.wait_for_timeout(1500); seen.append((await p.info())['screen'])
+        check('not for ever', seen == ['scan', 'scan', 'scan', 'home'], seen); c = await p.js(CARD); check('then the person decides', c == 'Your phone closed the page to save memory. Your 12 photos are still here.', c); await p.shot('keptcard')
+        await p.pg.locator('#go-on').click(); await p.done(); i = await p.info(); check('and it goes on', i['ok'] == 12 and not i['dup'], i['title'])
+    async with Phone(b, service_workers='block') as p: # it comes back with another face model
+        await p.open('?mode=cpu'); await p.pick(p.files('meetup', 5)); await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 2', timeout=60000); await p.js(DIES)
+        await p.open('?mode=cpu&face=r50', ready=False); await p.done(); i = await p.info(); n = await p.js("() => [...new Set(window.__ab3ath.S.instances.filter(x => x.face).map(x => x.face.desc.length))].length")
+        check('another face model: everything is read again', i['ok'] == 5 and not i['dup'] and i['stats']['model'] == 'r50' and n == 1, [i['title'], i['stats']['model'], n])
+
+
+async def t_kepttab(b):
+    print('the browser was closed: the first screen offers the photos')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    async def tab(p, old=True, hours=2):
+        if old: await p.pg.close()
+        await p.new_page(); await p.pg.goto(URL + 'privacy.html'); await p.js("(ms) => { const k = 'ab3ath:kept', at = +localStorage.getItem(k); if (at > 1) localStorage.setItem(k, at - ms); }", hours * 36e5)
+        await p.open('?mode=cpu'); await p.pg.wait_for_timeout(900); return await p.js(CARD)
+    async with Phone(b, service_workers='block') as p:
+        await p.open('?mode=cpu'); await p.pick(p.files('meetup')); await p.done(); rows = await p.js(ROWS); await p.pg.wait_for_timeout(900); one = p.pg
+        c = await tab(p, old=False); check('not while the other tab is open', c is False, c); await p.pick(p.files('party', 4)); await p.done(); await p.pg.wait_for_timeout(900)
+        f = await p.js(FOLDERS); check('two tabs, two nights', len(f) == 2, f); await one.close()
+        c = await tab(p); check('two hours later: the newest is offered', c == 'Your 4 photos are still here.', c); f = await p.js(FOLDERS); check('the other one is gone', len(f) == 1, f)
+        await p.pg.locator('#go-on').click(); await p.pg.wait_for_function(BACK, timeout=15000); check('one tap', (await p.info())['ok'] == 4)
+        await tab(p, hours=0); i = await p.info(); check('soon after: they are on the screen again', i['screen'] == 'results' and i['ok'] == 4 and 'still here' in i['toast'] and await p.js('() => window.__ab3ath.S.engine.state') == 'resting', [i['title'], i['toast']])
+        for k in range(await p.pg.locator('.rows .pill').count()): await p.js("(k) => { document.getElementById('others').open = true; document.querySelectorAll('.rows .pill')[k].click(); }", k); await p.pg.wait_for_timeout(500)
+        await p.pg.wait_for_timeout(900); c = await tab(p, hours=0); i = await p.info(); check('everybody has their photos: only offered', i['screen'] == 'home' and c == 'Your 4 photos are still here.', [i['screen'], c])
+        c = await tab(p); await p.pg.locator('#kept-x').click(); await p.pg.wait_for_timeout(900); f = await p.js(FOLDERS); check('or away with them', c and f == {} and not await p.js(CARD), f); c = await tab(p); check('for good', c is False, c)
+        await p.pick(p.files('meetup', 3)); await p.done(); await p.pg.wait_for_timeout(900); c = await tab(p); check('three', c == 'Your 3 photos are still here.', c)
+        await p.pick(p.files('party', 5)); await p.done(); await p.pg.wait_for_timeout(1500); f = await p.js(FOLDERS); check('new photos take their place', len(f) == 1 and list(f.values()) == [6], f); check('no errors', not p.errs, p.errs)
+        ends = await p.js("async () => (navigator.storageBuckets ? await (await navigator.storageBuckets.open('nights')).expires() - Date.now() : 864e5) / 36e5"); check('Chrome deletes them by itself after a day', 23 < ends < 24.1, ends)
+        await patched(p, 'const old = !out.rest', 'const old = true || !out.rest', 'keep'); c = await tab(p); f = await p.js(FOLDERS); check('after a day they are deleted', c is False and f == {}, [c, f])
+
+
+async def t_keptnot(b):
+    print('photos that cannot be kept')
+    async def night(p, n=7): await p.open('?mode=cpu'); await p.pick(p.files('meetup', n)); await p.done(); await p.pg.wait_for_timeout(900); return await p.info()
+    kept = lambda i: [l for l in i['log'] if 'not kept' in l]
+    async with Phone(b, service_workers='block') as p: # private tabs
+        await patched(p, "  await disk();", "  throw new Error('no disk');", 'keep')
+        i = await night(p); check('no disk: works as always', i['ok'] == 7 and len(i['main']) == 6 and len(kept(i)) == 1, kept(i))
+        await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(500); check('sends', await p.js('() => window.__shared.length') == 1)
+        await p.pg.reload(); await p.ready(); i = await p.info(); check('and starts from the beginning after a reload', i['screen'] == 'home' and not p.errs, p.errs)
+    if BROWSER == 'webkit': print(NO_DISK); return
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, "  const entry = await folder.getFileHandle(name, { create: true });", "@\n  if (/^[p]3|c/.test(name)) throw new Error('the disk is full');", 'keep')
+        i = await night(p); f = await p.js(FOLDERS); check('the disk is full: goes on without', i['ok'] == 7 and list(f.values()) == [3] and len([l for l in i['log'] if 'No more photos are kept' in l]) == 1, [f, i['log']])
+        await p.js("() => { document.querySelector('.rows .pill').click(); }"); await p.pg.wait_for_timeout(900); rows = await p.js(ROWS); await p.pg.reload(); await p.pg.wait_for_function(BACK, timeout=15000); await p.pg.wait_for_timeout(400); i = await p.info(); after = await p.js(ROWS)
+        check('and brings back what there is', i['ok'] == 2 and '5 photos were not kept' in i['toast'], i['toast'])
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, "    if (m.note.rest) Object.assign(m.note.rest, { v: VERSION, at: Date.now() });", "@\n    if (m.note.rest && m.note.rest.sent.length) throw new Error('the disk broke');", 'keep')
+        await p.open('?mode=cpu'); await p.pick(originals(p.files('meetup'))); await p.done(); await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000); await p.pg.wait_for_timeout(600)
+        await p.js("() => { document.querySelector('.rows .pill').click(); }"); await p.pg.wait_for_timeout(1200); i = await p.info()
+        same = await p.js("async () => (await Promise.all(window.__ab3ath.S.photos.map(async (x) => (await createImageBitmap(x.shareFile)).width > 500))).every(Boolean)")
+        check('the disk breaks: the copies that are there can still be sent', len(kept(i)) == 1 and same, kept(i)); await p.pg.reload(); await p.ready(); await p.pg.wait_for_timeout(900); f = await p.js(FOLDERS)
+        check('and the next visit tidies up', (await p.info())['screen'] == 'home' and f == {} and not await p.js(CARD), f)
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, "  else if (!folder) return;", "  else if (!folder || m.photo > 5) return;", 'keep')
+        await night(p); await p.pg.reload(); await p.pg.wait_for_function(BACK, timeout=15000); await p.pg.wait_for_timeout(400); i = await p.info(); check('closed before all were written: says how many are missing', i['ok'] == 5 and '2 photos were not kept' in i['toast'], i['toast'])
+    async with Phone(b, service_workers='block') as p: # in the middle of a note
+        await night(p); rows = await p.js(ROWS); old = p.pg; await p.new_page(); await p.pg.goto(URL + 'privacy.html'); await old.close(); await p.pg.wait_for_timeout(500)
+        cut = await p.js("""async () => { const root = await (""" + DISK + """); for await (const [n, d] of root.entries()) { const f = await d.getFileHandle('notes'), size = (await f.getFile()).size, w = await f.createWritable({ keepExistingData: true }); await w.truncate(size - 5); await w.close(); return size; } }""")
+        await p.open('?mode=cpu'); await p.pg.wait_for_function(BACK, timeout=15000); after = await p.js(ROWS); check('a note that was cut off', cut > 1000 and after == rows, len(after))
+        await p.pg.wait_for_timeout(600); await p.pg.reload(); await p.pg.wait_for_function(BACK, timeout=15000); after = await p.js(ROWS); check('and notes after it', after == rows, len(after))
+    async with Phone(b, service_workers='block') as p: # iPhone originals: their copies are kept as well
+        await p.open('?mode=cpu'); await p.pick(originals(p.files('meetup'))); await p.done(); await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000); await p.pg.wait_for_timeout(500); sh = await p.js(SHARES)
+        await p.pg.reload(); await p.pg.wait_for_function(BACK, timeout=15000); after = await p.js(SHARES); made = await p.js("() => window.__ab3ath.reportText().includes('JPEG copies')"); check('JPEG copies are there at once', after == sh and sh[0][1] == 'image/jpeg' and not made, after[:2])
+        same = await p.js("async () => (await Promise.all(window.__ab3ath.S.photos.map(async (x) => (await createImageBitmap(x.shareFile)).width > 500))).every(Boolean)"); check('and open', same)
+
+
 async def t_badphoto(b):
     print('one photo always kills the scanner')
     async with Phone(b, service_workers='block') as p:
@@ -568,8 +697,8 @@ async def t_chipaway(b):
 async def t_gpuwrong(b):
     print('the graphics chip returns wrong numbers')
     async with Phone(b, service_workers='block') as p:
-        await p.open(); i = await p.info()
-        if str((i['stats'] or {}).get('runtime')).startswith('own'): print('        skipped: see chip'); return
+        await p.open()
+        if await p.js("async () => (await (await fetch('engine/worker.js')).text()).includes('gpu.js')"): print('        skipped: our own engine, see chipwrong'); return
     async with Phone(b, service_workers='block') as p:
         await p.pg.add_init_script(FAKE_GPU)
         async def handle(route):

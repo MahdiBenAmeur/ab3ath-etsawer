@@ -279,7 +279,14 @@ final class Robot: XCTestCase {
         say("run", ["name": title])
         guard openPicker(title) else { return }
         if name != nil && !options(title, name) { say("no options button"); look(title + "-nooptions", names: true); openPage(again: true); return }
-        let cells = photos()
+        var cells = photos()
+        if cells.isEmpty && name != nil { // iOS 27.2 names no photos any more after its settings were open. It remembers the choice: close the picker, open it again
+            look(title + "-nameless")
+            if let x = find(["Cancel", "Close"], wait: 2) { press(x.frame) } else { press(CGRect(x: 28, y: 90, width: 20, height: 20)) }
+            sleep(2)
+            guard openPicker(title) else { return }
+            cells = photos()
+        }
         look(title + "-grid", names: cells.isEmpty)
         if cells.isEmpty { say("no photos"); openPage(again: true); return }
         let mine = cells.dropFirst(first).prefix(count)
@@ -312,7 +319,8 @@ final class Robot: XCTestCase {
         look(title + "-sheet", names: true)
         let wide = safari.frame.width
         var friend: CGRect?
-        for _ in 0..<5 {
+        for turn in 0..<6 {
+            if turn == 3, let more = things().last(where: { $0.label == "More" && $0.frame.width > 4 && $0.frame.midX < wide }) { press(more.frame); sleep(3); look(title + "-more", names: true); continue }
             if let t = things().last(where: { $0.label == "A friend" && $0.frame.width > 4 && $0.frame.midX > 0 && $0.frame.midX < wide }) { friend = t.frame; break }
             let seen = words()
             if let t = seen.last(where: { $0.label.hasPrefix("A friend") }) { friend = t.frame; break }
@@ -350,6 +358,47 @@ final class Robot: XCTestCase {
         say("finished", ["seconds": Date().timeIntervalSince(started)])
     }
 
+    /// The phone closes the page, in three ways. Are the photos back each time, without choosing them again? And can they be sent?
+    func comesBack() {
+        func back(_ what: String, _ act: () -> Void) {
+            let before = told("scanned"), start = Date()
+            act()
+            while told("scanned") == before && Date().timeIntervalSince(start) < 60 { usleep(200_000) }
+            say("comes back", ["after": what, "came": told("scanned") > before, "seconds": Date().timeIntervalSince(start)])
+            sleep(2)
+            look("back-" + what, names: true)
+        }
+        safari.activate()
+        sleep(2)
+        back("page-killed") {
+            let ask = "\(labFolder)/\(labName).kill" // the Mac does it (lab/pick.sh)
+            _ = FileManager.default.createFile(atPath: ask, contents: nil, attributes: nil)
+            for _ in 0..<30 where FileManager.default.fileExists(atPath: ask) { usleep(300_000) }
+            safari.activate()
+        }
+        back("safari-closed") {
+            safari.terminate()
+            sleep(2)
+            safari.activate()
+            if let u = URL(string: labPage) { XCUIDevice.shared.system.open(u) }
+        }
+        back("other-page") {
+            guard touch(["Settings"]) else { return }
+            sleep(2)
+            guard touch(["Privacy, terms and credits", "Privacy"]) else { look("no-link", names: true); return }
+            sleep(4)
+            guard touch(["ab3ath"]) else { look("no-way-back", names: true); return }
+        }
+        let shared = told("share")
+        guard let send = things().first(where: { $0.kind == .button && $0.label.hasPrefix("Send ") && $0.label.contains("photo") }) else { say("missing", ["labels": ["Send, after coming back"]]); return }
+        press(send.frame)
+        let end = Date().addingTimeInterval(25)
+        while told("share") == shared && Date() < end { usleep(300_000) }
+        say("friend", ["got": give("again") ?? "not in the list", "after": "coming back"])
+        if let save = things().last(where: { $0.label.hasPrefix("Save") && $0.label.contains("Image") }) { press(save.frame); sleep(4); say("saved", ["label": save.label]) }
+        look("again-after", names: true)
+    }
+
     /// The real app from start to end, the way a person uses it: choose photos, see who is in them, send one person theirs.
     func useTheApp() {
         say("ready", ["came": until("ready", 200)])
@@ -368,7 +417,7 @@ final class Robot: XCTestCase {
         }
         let got = give("app")
         say("friend", ["got": got ?? "not in the list"])
-        if got != nil { say("shared", ["came": until("shared", 30)]); sleep(2); look("app-after", names: true); return }
+        if got != nil { say("shared", ["came": until("shared", 30)]); sleep(2); look("app-after", names: true); comesBack(); return }
         let sheet = things().map { $0.label }.filter { !$0.isEmpty } + words().map { $0.label }
         say("sheet", ["says": Array(sheet.filter { $0.contains("Photo") || $0.contains("Image") || $0.contains("Copy") || $0.contains("JPEG") }.prefix(12))])
         // "Save 5 Images": the phone itself has to accept them as photos
@@ -379,6 +428,7 @@ final class Robot: XCTestCase {
             look("app-saved", names: true)
         }
         say("shared", ["came": told("shared") > 0, "ended": told("share-ended") > 0])
+        comesBack()
     }
 
     func testPicking() {

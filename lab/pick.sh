@@ -23,7 +23,7 @@ ls /tmp/lab-photos/library/*.heic > /dev/null 2>&1 || for f in /tmp/lab-photos/l
 if [ "$KIND" = share ] || [ -n "$TARGET" ]; then # the app that gets the photos
   F=/tmp/friend/Debug-iphonesimulator/Friend.app
   [ -d $F ] || xcodebuild build -project /tmp/robot/Robot.xcodeproj -target Friend -sdk iphonesimulator -configuration Debug SYMROOT=/tmp/friend OBJROOT=/tmp/friend/o ONLY_ACTIVE_ARCH=NO > /tmp/lab/friend-build.txt 2>&1 || grep -E "error" /tmp/lab/friend-build.txt | head
-  xcrun simctl install "$UDID" $F && echo "the friend is there"; sleep 2
+  xcrun simctl install "$UDID" $F && echo "the friend is there"; xcrun simctl launch "$UDID" lab.photos.Friend > /dev/null; sleep 4; xcrun simctl terminate "$UDID" lab.photos.Friend; sleep 1
 fi
 node lab/server.mjs ${LAB_ROOTS:-} --photos /tmp/lab-photos/jpg --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
@@ -33,7 +33,11 @@ xcrun simctl openurl "$UDID" "$PAGE"; sleep 8
 echo "== $RUN"
 ALLOWED=900; PICK_TIMEOUT=1200; [ "$(uname -m)" = x86_64 ] && { ALLOWED=1700; PICK_TIMEOUT=2300; } # Intel Macs are slow
 TEST_RUNNER_APP=${TARGET:+1} TEST_RUNNER_SHARE=$SHARE TEST_RUNNER_ALLOWED=$ALLOWED TEST_RUNNER_OUT=/tmp/lab TEST_RUNNER_NAME=$RUN TEST_RUNNER_PAGE="$PAGE" TEST_RUNNER_PICK=$N xcodebuild test-without-building -xctestrun "$(ls /tmp/robot/out/Build/Products/*.xctestrun | head -1)" -destination "id=$UDID" -resultBundlePath "/tmp/$RUN.xcresult" > /tmp/lab/$RUN.xcodebuild.txt 2>&1 &
-XB=$!; for i in $(seq 1 ${PICK_TIMEOUT:-900}); do kill -0 $XB 2>/dev/null || break; sleep 1; done; kill $XB 2>/dev/null; wait $XB 2>/dev/null
+XB=$!; for i in $(seq 1 ${PICK_TIMEOUT:-900}); do
+  kill -0 $XB 2>/dev/null || break
+  [ -e "/tmp/lab/$RUN.kill" ] && { pkill -9 -f com.apple.WebKit.WebContent && echo "closed Safari's page"; rm -f "/tmp/lab/$RUN.kill"; } # the robot asked for it
+  sleep 1
+done; kill $XB 2>/dev/null; wait $XB 2>/dev/null
 kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
 xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
 tail -c 1500 /tmp/lab/$RUN.xcodebuild.txt | tail -8

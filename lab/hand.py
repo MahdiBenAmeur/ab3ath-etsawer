@@ -157,6 +157,25 @@ def give():
     adb('shell', 'input', 'keyevent', '4'); time.sleep(3); look('back', things()); return True
 
 
+def comes_back():
+    """The phone closes the page, or the whole browser, while the person is in another app. Are the photos back without choosing them
+    again, and can they still be sent?"""
+    who = activity().split('/')[0]
+    if who not in ('com.android.chrome', 'org.chromium.chrome'): say('no way back', screen=who); return
+    adb('root', wait=20); time.sleep(4); adb('wait-for-device', wait=30); adb('reverse', 'tcp:8080', 'tcp:8080')
+    for what, how in (('page killed', ['shell', 'pkill -9 -f sandboxed_process']), ('browser killed', ['shell', 'am', 'kill', who])):
+        before, start = len(page('scanned')), time.time()
+        adb('shell', 'input', 'keyevent', '3'); time.sleep(3); adb(*how); time.sleep(2)
+        left = adb('shell', 'pidof', who).decode().strip()
+        adb('shell', 'monkey', '-p', who, '-c', 'android.intent.category.LAUNCHER', '1'); t = time.time()
+        came = until('scanned', 60, before); s = page('scanned')[-1]['data'] if came else {}
+        say('comes back', after=what, came=came, seconds=round(time.time() - t, 1), photos=s.get('photos'), main=s.get('main'), still=left[:20]); time.sleep(2); look('back-' + what.replace(' ', '-'), things())
+        if not came: return
+    send, seen = button('send', r'^Send \d+ photos? to '); before = len(page('share'))
+    if not send: say('missing', labels=['Send, after coming back']); return
+    tap(send); until('share', 25, before); give()
+
+
 def main():
     say('run', name='app')
     if not until('ready', 150): look('not-ready', things()); say('no page'); return
@@ -175,6 +194,7 @@ def main():
         if not give(): break
         time.sleep(2); row = page('row'); say('row', says=row[-1]['data'] if row else None)
         if not row or 'left' not in row[-1]['data'][0]: break
+    comes_back()
     log = adb('logcat', '-d').decode('utf-8', 'replace').split('\n'); keep = [l for l in log if re.search(r'(?i)chrom|cr_|System\.err|AndroidRuntime: +(FATAL|java|at|Caused|Process)|chooser|DEBUG  |share', l) and 'uiautomator' not in l]
     open(f'{OUT}/{RUN}.share.log', 'w', encoding='utf-8').write('\n'.join(keep[-400:]))
     look('after', things()); say('finished')

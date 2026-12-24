@@ -8,6 +8,7 @@ import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+let lastAsked = '';
 
 const args = process.argv.slice(2);
 const opt = { root: {}, photos: '', port: 8443, http: 0, cert: '', key: '', log: '' };
@@ -64,7 +65,8 @@ function handler(req, res) {
   if (path.basename(file) === 'index.html' && url.searchParams.has('lab')) {
     body = Buffer.from(body.toString('utf8').replace('<head>', '<head><script src="/lab/early.js"></script>').replace('</body>', '<script src="/lab/autotest.js"></script></body>'));
     headers['cache-control'] = 'no-store';
-  }
+    lastAsked = url.search;
+  } else if (path.basename(file) === 'privacy.html') body = Buffer.from(body.toString('utf8').replaceAll('href="./"', `href="./${lastAsked}"`)); // the way back leads to the page that is being tested
   if (/gzip/.test(req.headers['accept-encoding'] || '') && /^(text|application\/(json|manifest))|svg/.test(headers['content-type'])) {
     body = zlib.gzipSync(body); headers['content-encoding'] = 'gzip';
   }

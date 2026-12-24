@@ -24,7 +24,7 @@ targets:
     type: application
     platform: iOS
     sources: [Friend]
-    info: { path: Friend/Info.plist, properties: { CFBundleDisplayName: A friend, UILaunchScreen: {} } }
+    info: { path: Friend/Info.plist, properties: { CFBundleDisplayName: A friend, CFBundleVersion: "1", CFBundleShortVersionString: "1.0", UILaunchScreen: {} } }
     dependencies: [{ target: FriendShare }]
   FriendShare:
     type: app-extension
@@ -35,6 +35,8 @@ targets:
       path: FriendShare/Info.plist
       properties:
         CFBundleDisplayName: A friend
+        CFBundleVersion: "1"
+        CFBundleShortVersionString: "1.0"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Share
