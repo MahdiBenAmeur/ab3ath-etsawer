@@ -58,10 +58,10 @@ jobs:
       - name: run
         env: { RUNS: "${{ matrix.runs }}", PICKS: "${{ matrix.pick }}" }
         run: |
-          IFS=';' read -ra LIST <<< "$PICKS"
-          for r in "${LIST[@]}"; do IFS='|' read -r v d k n <<< "$r"; bash lab/pick.sh "$v" "$d" "$k" "$n" || true; done
           export LAB_PHOTOS=/tmp/lab-photos/jpg LAB_ROOTS=""
           for t in $(jq -r '.refs | keys[]' lab/plan.json); do LAB_ROOTS="$LAB_ROOTS --root $t=$RUNNER_TEMP/app-$t"; done; export LAB_ROOTS
+          IFS=';' read -ra LIST <<< "$PICKS"
+          for r in "${LIST[@]}"; do IFS='|' read -r v d k n t <<< "$r"; bash lab/pick.sh "$v" "$d" "$k" "$n" "$t" || true; done
           IFS=';' read -ra LIST <<< "$RUNS"
           for r in "${LIST[@]}"; do IFS='|' read -r v d t q tag <<< "$r"; bash lab/ios.sh "$v" "$d" "$t" "$q" "$tag" || true; done
       - uses: actions/upload-artifact@v4

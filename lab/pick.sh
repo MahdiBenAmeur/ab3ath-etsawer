@@ -1,8 +1,9 @@
 #!/bin/bash
-# lab/pick.sh <iOS version> <device name> <heic|jpg> <how many> : a robot picks photos in the iPhone's real photo picker and times it.
+# lab/pick.sh <iOS version> <device name> <heic|jpg> <how many> [target] : a robot picks photos in the iPhone's real photo picker and times it.
+# With a target (next, live, gpu) it uses that version of the app from start to end, and sends one person their photos.
 set -u
-VER=$1; DEV=$2; KIND=$3; N=${4:-12}
-RUN="pick-ios${VER}-$(echo "$DEV" | tr -d ' ()')-$KIND"; LOG=/tmp/lab/$RUN.jsonl; mkdir -p /tmp/lab
+VER=$1; DEV=$2; KIND=$3; N=${4:-12}; TARGET=${5:-}
+RUN="pick-ios${VER}-$(echo "$DEV" | tr -d ' ()')-$KIND${TARGET:+-$TARGET}"; LOG=/tmp/lab/$RUN.jsonl; mkdir -p /tmp/lab
 RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" --arg d "$DEV" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | select((.supportedDeviceTypes // []) | length == 0 or any(.name==$d))][0].identifier // empty')
 DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
@@ -16,13 +17,13 @@ UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER do
 xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
 ls /tmp/lab-photos/library/*.heic > /dev/null 2>&1 || for f in /tmp/lab-photos/library/*.jpg; do sips -s format heic -s formatOptions 60 "$f" --out "${f%.jpg}.heic" > /dev/null; done
 xcrun simctl addmedia "$UDID" /tmp/lab-photos/library/*."$KIND"; sleep 5
-node lab/server.mjs --photos /tmp/lab-photos/jpg --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
+node lab/server.mjs ${LAB_ROOTS:-} --photos /tmp/lab-photos/jpg --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
-PAGE="http://localhost:8080/lab/pick.html?lab=$RUN"
+PAGE="http://localhost:8080/lab/pick.html?lab=$RUN"; [ -n "$TARGET" ] && PAGE="http://localhost:8080/$TARGET/?lab=$RUN&hand=1"
 xcrun simctl openurl "$UDID" "$PAGE"; sleep 8
 echo "== $RUN"
 ALLOWED=900; PICK_TIMEOUT=1200; [ "$(uname -m)" = x86_64 ] && { ALLOWED=1700; PICK_TIMEOUT=2300; } # Intel Macs are slow
-TEST_RUNNER_ALLOWED=$ALLOWED TEST_RUNNER_OUT=/tmp/lab TEST_RUNNER_NAME=$RUN TEST_RUNNER_PAGE="$PAGE" TEST_RUNNER_PICK=$N xcodebuild test-without-building -xctestrun "$(ls /tmp/robot/out/Build/Products/*.xctestrun | head -1)" -destination "id=$UDID" -resultBundlePath "/tmp/$RUN.xcresult" > /tmp/lab/$RUN.xcodebuild.txt 2>&1 &
+TEST_RUNNER_APP=${TARGET:+1} TEST_RUNNER_ALLOWED=$ALLOWED TEST_RUNNER_OUT=/tmp/lab TEST_RUNNER_NAME=$RUN TEST_RUNNER_PAGE="$PAGE" TEST_RUNNER_PICK=$N xcodebuild test-without-building -xctestrun "$(ls /tmp/robot/out/Build/Products/*.xctestrun | head -1)" -destination "id=$UDID" -resultBundlePath "/tmp/$RUN.xcresult" > /tmp/lab/$RUN.xcodebuild.txt 2>&1 &
 XB=$!; for i in $(seq 1 ${PICK_TIMEOUT:-900}); do kill -0 $XB 2>/dev/null || break; sleep 1; done; kill $XB 2>/dev/null; wait $XB 2>/dev/null
 kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
 xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"

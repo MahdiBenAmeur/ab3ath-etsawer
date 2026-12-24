@@ -1,7 +1,8 @@
 /* Drives the app like a person would, minus the photo picker: waits for "Ready", hands it photos, waits for the
  * results, then keeps the page open for a while (the iOS 26 crash comes seconds AFTER the work). Old syntax on purpose.
  * Options in the address: n = how many photos, ext = jpg|heic, hold = seconds to stay open at the end, wait = max seconds,
- * all = 1: wait until every scanner is ready (for timing). The app's own test switches (mode, lanes, runtime) work too. */
+ * all = 1: wait until every scanner is ready (for timing). The app's own test switches (mode, lanes, runtime) work too.
+ * hand = 1: a robot uses the app from outside (lab/hand.py, lab/robot); this only writes down what the page sees. */
 (function () {
   var LAB = window.__lab, q = LAB.q, log = LAB.log;
   var N = parseInt(q.n || '8', 10), HOLD = parseInt(q.hold || '45', 10), WAIT = parseInt(q.wait || '240', 10);
@@ -13,6 +14,39 @@
 
   // heartbeat: proves the page is alive, and shows the last thing it did before dying
   every(2000, function () { log('alive', phase + ' | ' + text('engine-text') + ' | ' + text('scan-title') + ' ' + text('scan-done') + '/' + text('scan-total')); });
+
+  if (q.hand) {
+    var asked = 0, came = 0, seen = {}, once = function (kind, data) { if (!seen[kind]) { seen[kind] = 1; log(kind, data()); } };
+    phase = 'by hand';
+    window.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button');
+      if (b && b.id === 'pick') asked = Date.now();
+      if (b) log('tapped', (b.getAttribute('aria-label') || b.textContent).replace(/\s+/g, ' ').trim().slice(0, 80));
+    }, true);
+    window.addEventListener('change', function (e) { // before the app hears it, and empties the list
+      if (e.target.id !== 'picker') return;
+      var f = Array.prototype.slice.call(e.target.files || []); came = Date.now(); seen.scanned = seen.copies = 0;
+      log('picked', { n: f.length, asked: asked, at: came, files: f.map(function (x) { return [x.name, x.type, x.size, x.lastModified]; }) });
+    }, true);
+    if (navigator.share) {
+      var share = navigator.share;
+      navigator.share = function (d) {
+        var t = Date.now(), p = share.call(navigator, d);
+        log('share', { files: (d.files || []).map(function (x) { return [x.name, x.type, x.size]; }) });
+        p.then(function () { log('shared', { ms: Date.now() - t }); }, function (err) { log('share-ended', { ms: Date.now() - t, why: String(err) }); });
+        return p;
+      };
+    }
+    every(250, function () {
+      var a = app(), S = a && a.S;
+      if (!S) return;
+      if (S.engine.state === 'ready') once('ready', function () { return S.engine.stats; });
+      if (S.screen !== 'results' || S.scan.running || !S.photos.length) return;
+      once('scanned', function () { var r = report(true, ''); r.sinceCame = Date.now() - came; return r; });
+      if (S.photos.every(function (p) { return p.shareFile; })) once('copies', function () { return { ms: Date.now() - came, sends: report(true, '').sends }; });
+    });
+    return;
+  }
 
   // a second load means the page was killed: say so, do not start the work again and again
   if (LAB.load > 2) { log('gave-up', 'page loaded ' + LAB.load + ' times'); log('done', { ok: false, why: 'reload loop', loads: LAB.load }); phase = 'stopped'; return; }

@@ -8,7 +8,7 @@
     try {
       var x = new XMLHttpRequest();
       x.open('POST', '/lab/log', true);
-      x.send(JSON.stringify({ run: LAB.run, load: LAB.load, n: n++, t: Date.now() - LAB.t0, kind: kind, data: data }));
+      x.send(JSON.stringify({ run: LAB.run, load: LAB.load, n: n++, t: Date.now() - LAB.t0, ms: Date.now(), kind: kind, data: data }));
     } catch (e) { /* nothing more to do */ }
   };
   // how many times this page has loaded in this run: 2 or more means the browser killed and reloaded it

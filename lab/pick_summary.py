@@ -7,6 +7,7 @@ picks = [r for r in page if r['kind'] == 'picked']; run = '?'
 for r in robot:
     if r['kind'] == 'run': run = r['name']
     elif r['kind'] in ('missing', 'no photos', 'no add button', 'no options button', 'no page', 'no button', 'no menu'): print(f"{run:18} {r['kind']} {r.get('labels', '')}")
+    elif r['kind'] in ('ready', 'scanned', 'sheet', 'shared', 'picker', 'back'): print(f"{run:18} {r['kind']}: {({k: v for k, v in r.items() if k not in ('kind', 'ms')})}"[:400])
     elif r['kind'] == 'way': print(f"{run:18} settings behind the {r['way']}: {r['there']}")
     elif r['kind'] == 'chosen': print(f"{run:18} chose {r['chosen']} of {r['cells']} on screen")
     elif r['kind'] == 'add':
@@ -18,4 +19,6 @@ for r in robot:
         print(f"{run:18} pressed {r['label']!r}: {d['n']} photos after {wait / 1000:.1f} s = {wait / d['n']:.0f} ms each | {kinds}, {sum(f[2] for f in d['files']) // d['n'] // 1000} KB each | file times span {(when[-1] - when[0]) / 1000:.1f} s, first {(when[0] - r['ms']) / 1000:.1f} s after the press")
 for r in page:
     if r['kind'] == 'opened': print('opened', json.dumps(r['data']))
+for r in page: # the real app (hand=1)
+    if r['kind'] in ('share', 'shared', 'share-ended', 'copies', 'page-error', 'unhandled', 'tapped', 'note') or (r['kind'] == 'scanned'): d = dict(r['data']) if isinstance(r['data'], dict) else r['data']; isinstance(d, dict) and d.pop('engine', None); print(r['kind'], json.dumps(d, ensure_ascii=False)[:420])
 ev = [(r['ms'], r['data']) for r in page if r['kind'] == 'event']; print('page events:', ' '.join(f"{e}" for _, e in ev)[:600]); print('```')

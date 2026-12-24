@@ -142,10 +142,18 @@ final class Robot: XCTestCase {
         return found.sorted { $0.midY != $1.midY ? $0.midY < $1.midY : $0.midX < $1.midX }
     }
 
-    /// How many times the page got photos so far.
-    func got() -> Int {
+    /// How many times the page wrote this down so far.
+    func told(_ kind: String) -> Int {
         guard let s = try? String(contentsOfFile: "\(labFolder)/\(labName).jsonl", encoding: .utf8) else { return 0 }
-        return s.components(separatedBy: "\"kind\":\"picked\"").count - 1
+        return s.components(separatedBy: "\"kind\":\"\(kind)\"").count - 1
+    }
+    /// How many times the page got photos so far.
+    func got() -> Int { return told("picked") }
+
+    func until(_ kind: String, _ seconds: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if told(kind) > 0 { return true }; usleep(300_000) }
+        return told(kind) > 0
     }
 
     // MARK: the steps
@@ -292,8 +300,39 @@ final class Robot: XCTestCase {
         if came == 0 { openPage(again: true) }
     }
 
+    /// The real app from start to end, the way a person uses it: choose photos, see who is in them, send one person theirs.
+    func useTheApp() {
+        say("ready", ["came": until("ready", 200)])
+        look("app-home", names: true)
+        settingsWay = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? "menu" : "button"
+        pick("app", count: labCount, format: settings["FORMAT"] ?? "Current")
+        guard got() > 0 else { return }
+        say("scanned", ["came": until("scanned", 300)])
+        sleep(2)
+        look("app-results", names: true)
+        guard let send = things().first(where: { $0.kind == .button && $0.label.hasPrefix("Send ") && $0.label.contains("photo") }) else { say("missing", ["labels": ["Send"]]); return }
+        for _ in 0..<3 { // when a photo needs a copy first, the phone may want a second tap
+            say("tap", ["label": send.label, "frame": "\(send.frame)"])
+            press(send.frame)
+            if until("share", 25) { break }
+        }
+        sleep(5)
+        look("app-sheet", names: true)
+        let sheet = things().map { $0.label }.filter { !$0.isEmpty } + words().map { $0.label }
+        say("sheet", ["says": Array(sheet.filter { $0.contains("Photo") || $0.contains("Image") || $0.contains("Copy") || $0.contains("JPEG") }.prefix(12))])
+        // "Save 5 Images": the phone itself has to accept them as photos
+        if let save = things().last(where: { $0.label.hasPrefix("Save") && $0.label.contains("Image") }) ?? words().last(where: { $0.label.hasPrefix("Save") && $0.label.contains("Image") }) {
+            say("tap", ["label": save.label])
+            press(save.frame)
+            sleep(5)
+            look("app-saved", names: true)
+        }
+        say("shared", ["came": told("shared") > 0, "ended": told("share-ended") > 0])
+    }
+
     func testPicking() {
         guard openPage() else { return }
+        if settings["APP"] == "1" { useTheApp(); say("finished", ["seconds": Date().timeIntervalSince(started)]); return }
         settingsWay = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? "menu" : "button" // found out by explore()
         let half = labCount / 2 // two halves, so that both ways get photos nobody has picked before
         pick("automatic", count: half)

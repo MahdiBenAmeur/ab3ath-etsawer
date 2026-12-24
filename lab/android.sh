@@ -84,7 +84,16 @@ for r in "${LIST[@]}"; do
   adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
   URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; stepstest) URL="http://localhost:8080/lab/steps.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
   go() { adb shell "am start -a android.intent.action.VIEW $ON -d '$URL'" > /dev/null 2>&1; }
+  HAND=""; if [[ "$QUERY" == *hand=1* ]]; then # a robot uses the app like a person: the photos must be in the phone's gallery
+    if [ -z "${GALLERY:-}" ]; then
+      adb shell settings put global animator_duration_scale 0; adb shell mkdir -p /sdcard/DCIM/Camera; k=0
+      for f in $(ls "$LAB_PHOTOS"/*.jpg | head -12); do n=$(printf 'IMG_20261220_22%02d10.jpg' $k); adb push "$f" "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done
+      adb shell content call --uri content://media/ --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 6; GALLERY=$k; echo "$k photos in the gallery"
+    fi
+    for p in READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES READ_MEDIA_VISUAL_USER_SELECTED CAMERA; do adb shell pm grant $PKG android.permission.$p > /dev/null 2>&1; done
+  fi
   go; T0=$(date +%s)
+  [[ "$QUERY" == *hand=1* ]] && { timeout 600 python3 lab/hand.py "$LOG" "$RUN" 8 > "/tmp/lab/$RUN.hand.txt" 2>&1 & HAND=$!; LAB_TIMEOUT=620; } || LAB_TIMEOUT=300
   for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
     sleep 1
     adb shell 'ps -A -o RSS,NAME 2>/dev/null || ps' 2>/dev/null | grep -E "$PKG|chrome" | python3 -c '
@@ -99,6 +108,7 @@ for l in sys.stdin:
     elif "sandboxed" in n: web=max(web,mb)
 print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.argv[2]),"web":round(web),"gpu":round(gpu),"both":round(web+gpu)}))' "$RUN" "$T0" >> "$MEM"
     grep -q '"kind":"done"' "$LOG" 2>/dev/null && break
+    [ -n "$HAND" ] && ! kill -0 $HAND 2>/dev/null && break
     if [ $i -eq 20 ] || [ $i -eq 90 ]; then adb exec-out screencap -p > "/tmp/lab/$RUN.$i.png"; fi
     if [ $i -eq 25 ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; go; fi
   done
@@ -119,6 +129,7 @@ PY
     echo "after the tap: $(adb shell dumpsys activity activities | grep -m1 -oE '(topResumedActivity|mResumedActivity|ResumedActivity).*' | tr -d '\r')" | tee -a "$GITHUB_STEP_SUMMARY" "/tmp/lab/$RUN.after.txt"
   fi
   kill $SRV; wait $SRV 2>/dev/null
+  if [ -n "$HAND" ]; then tail -30 "/tmp/lab/$RUN.hand.txt" | cut -c1-260; python3 lab/pick_summary.py "$LOG" "/tmp/lab/$RUN.robot.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"; continue; fi
   python3 lab/summary.py "$LOG" "$MEM" | tee -a "$GITHUB_STEP_SUMMARY"
   [ -s "/tmp/lab/$RUN.logcat.txt" ] && head -8 "/tmp/lab/$RUN.logcat.txt"
 done
