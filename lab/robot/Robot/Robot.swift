@@ -168,7 +168,7 @@ final class Robot: XCTestCase {
         while told("page") == before && Date() < end { usleep(500_000) }
         var loads = 0
         while loads != told("page") && Date() < end { loads = told("page"); sleep(6) }
-        let ok = find(["Choose photos"], wait: 60) != nil
+        let ok = find(["Choose photos", "Share them"], wait: 60) != nil
         if !ok { say("no page"); look("no-page", names: true) }
         return ok
     }
@@ -306,6 +306,50 @@ final class Robot: XCTestCase {
         if came == 0 { openPage(again: true) }
     }
 
+    /// The share sheet is open: taps "A friend" (FriendShare, it stands in for WhatsApp) and reads there how many photos arrived. nil: it is not in the list.
+    func give(_ title: String) -> String? {
+        sleep(4)
+        look(title + "-sheet", names: true)
+        let wide = safari.frame.width
+        var friend: CGRect?
+        for _ in 0..<5 {
+            if let t = things().last(where: { $0.label == "A friend" && $0.frame.width > 4 && $0.frame.midX > 0 && $0.frame.midX < wide }) { friend = t.frame; break }
+            let seen = words()
+            if let t = seen.last(where: { $0.label.hasPrefix("A friend") }) { friend = t.frame; break }
+            // the apps are a row that goes on to the right
+            guard let app = seen.last(where: { ["Messages", "Mail", "Reminders", "Notes", "Journal", "Freeform", "More"].contains($0.label) }) else { usleep(900_000); continue }
+            let zero = safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            zero.withOffset(CGVector(dx: wide * 0.9, dy: app.frame.midY)).press(forDuration: 0.05, thenDragTo: zero.withOffset(CGVector(dx: wide * 0.25, dy: app.frame.midY)))
+            sleep(1)
+        }
+        guard let place = friend else { look(title + "-no-friend", names: true); return nil }
+        press(place)
+        let end = Date().addingTimeInterval(60)
+        while Date() < end {
+            let seen = words().map { $0.label }
+            if seen.contains(where: { $0.contains("arrived") }) { look(title + "-friend"); return seen.filter { $0.contains("arrived") || $0.contains("open") || $0.contains("KB") }.joined(separator: ", ") }
+            usleep(400_000)
+        }
+        look(title + "-friend-silent", names: true)
+        return "nothing said"
+    }
+
+    /// WhatsApp takes 30 photos from the share sheet. What does an iPhone do with 31, or 45?
+    func shareMany(_ list: [Int]) {
+        for n in list {
+            guard Date().timeIntervalSince(started) < allowed else { say("no time left", ["run": "\(n)"]); return }
+            say("run", ["name": "\(n) photos"])
+            let before = told("ready"), shared = told("share")
+            guard openPage("&n=\(n)", again: true) else { continue }
+            let end = Date().addingTimeInterval(60)
+            while told("ready") == before && Date() < end { usleep(300_000) }
+            guard touch(["Share them"], wait: 20) else { look("\(n)-nobutton", names: true); continue }
+            while told("share") == shared && Date() < end { usleep(300_000) }
+            say("friend", ["got": give("\(n)") ?? "not in the list", "shared": n])
+        }
+        say("finished", ["seconds": Date().timeIntervalSince(started)])
+    }
+
     /// The real app from start to end, the way a person uses it: choose photos, see who is in them, send one person theirs.
     func useTheApp() {
         say("ready", ["came": until("ready", 200)])
@@ -322,8 +366,9 @@ final class Robot: XCTestCase {
             press(send.frame)
             if until("share", 25) { break }
         }
-        sleep(5)
-        look("app-sheet", names: true)
+        let got = give("app")
+        say("friend", ["got": got ?? "not in the list"])
+        if got != nil { say("shared", ["came": until("shared", 30)]); sleep(2); look("app-after", names: true); return }
         let sheet = things().map { $0.label }.filter { !$0.isEmpty } + words().map { $0.label }
         say("sheet", ["says": Array(sheet.filter { $0.contains("Photo") || $0.contains("Image") || $0.contains("Copy") || $0.contains("JPEG") }.prefix(12))])
         // "Save 5 Images": the phone itself has to accept them as photos
@@ -337,6 +382,7 @@ final class Robot: XCTestCase {
     }
 
     func testPicking() {
+        if let list = settings["SHARE"], !list.isEmpty { shareMany(list.split(separator: ",").compactMap { Int($0) }); return }
         guard openPage() else { return }
         if settings["APP"] == "1" { useTheApp(); say("finished", ["seconds": Date().timeIntervalSince(started)]); return }
         settingsWay = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? "menu" : "button" // found out by explore()

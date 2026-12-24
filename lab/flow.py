@@ -367,6 +367,29 @@ async def t_manyphotos(b):
         await p.open('?mode=cpu'); await p.pick(loaded(p.files('meetup')) + nobody(8)); await p.done()
         await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500)
         check('an iPhone sends all of them at once', await p.js(sent) == [15], await p.js(sent))
+    async with Phone(b, user_agent=IPHONE % ('18_7', '27.2'), service_workers='block') as p: # WhatsApp takes 30 from another app
+        await p.pg.add_init_script("localStorage.setItem('ab3ath:settings', JSON.stringify({ batch: 0, strict: 2, noFace: true, v: 2 }))") # saved by an older version
+        await p.open('?mode=cpu'); await p.pick(loaded(p.files('meetup')) + nobody(33)); await p.done(); words = []
+        check('more than 30 for one person', (await p.js(row))[0] == '40', await p.js(row))
+        await p.pg.locator('#people-list .avatar').first.click(); await p.pg.wait_for_timeout(700)
+        for _ in range(2): words.append(await p.js("() => document.querySelector('#ps-send span').textContent")); await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(600)
+        check('an iPhone sends 30, then the rest', await p.js(sent) == [30, 10] and words == ['Send the first 30 of 40', 'Send the other 10'], [await p.js(sent), words])
+        check('Settings say 30', await p.js("() => { const s = document.getElementById('st-batch'); return [__ab3ath.S.settings.batch, s.closest('label').hidden, s.options[0].textContent]; }") == [30, False, '30'])
+
+
+async def t_install(b):
+    print('Chrome offers to put the app on the Home Screen')
+    play = """() => { const e = new Event('beforeinstallprompt', { cancelable: true }); window.__asked = 0; e.prompt = () => { __asked++; return Promise.resolve(); }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); return e.defaultPrevented; }"""
+    tip = "() => !document.getElementById('install-tip').hidden"
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await p.open('?mode=cpu'); check('no tip before', not await p.js(tip))
+        check('its own bar stays away', await p.js(play)); check('the tip asks instead', await p.js(tip))
+        await p.shot('install'); await p.pg.locator('#install-how .link').click(); await p.pg.wait_for_timeout(500)
+        check('one tap', await p.js('() => __asked') == 1 and not await p.js(tip)); check('no errors', not p.errs, p.errs)
+        await p.js(play); await p.pg.locator('#install-tip-x').click(); await p.pg.wait_for_timeout(500); check('closed', not await p.js(tip))
+        await p.js(play); check('and never again', not await p.js(tip))
+    async with Phone(b, user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36', service_workers='block') as p:
+        await p.open('?mode=cpu'); check('computers: left alone', not await p.js(play) and not await p.js(tip))
 
 
 async def t_badphoto(b):

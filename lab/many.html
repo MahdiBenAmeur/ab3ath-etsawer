@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>share test</title></head>
+<body style="font:18px system-ui;margin:20px">
+<button id="b" style="font-size:28px;padding:34px 0;width:100%">Wait</button>
+<pre id="o" style="white-space:pre-wrap"></pre>
+<script>
+/* Shares ?n=31 photos through the phone's own share sheet: is "A friend" (lab/robot/FriendShare, takes 30 like WhatsApp) in the list, and how many arrive? */
+var q = new URLSearchParams(location.search), n = +q.get('n') || 30, b = document.getElementById('b'), o = document.getElementById('o'), files = [];
+function log(kind, data) { return fetch('/lab/log', { method: 'POST', body: JSON.stringify({ kind: kind, run: q.get('lab'), ms: Date.now(), data: data }) }); }
+log('page', { ua: navigator.userAgent, n: n });
+(async function () {
+  var c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1200; c.height = 900;
+  for (var i = 1; i <= n; i++) {
+    x.fillStyle = 'hsl(' + i * 37 % 360 + ' 60% 45%)'; x.fillRect(0, 0, 1200, 900); x.fillStyle = '#fff'; x.font = 'bold 400px sans-serif'; x.fillText(i, 300, 600);
+    var blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.9); });
+    files.push(new File([blob], 'photo-' + i + '.jpg', { type: 'image/jpeg' }));
+  }
+  b.textContent = 'Share them'; o.textContent = n + ' photos'; log('ready', { n: n });
+})();
+b.onclick = function () {
+  if (files.length < n) return;
+  var t = Date.now(); log('share', { n: n });
+  navigator.share({ files: files }).then(function () { log('shared', { ms: Date.now() - t }); o.textContent += ', shared'; }, function (e) { log('share-ended', { ms: Date.now() - t, why: String(e) }); o.textContent += ', ' + e; });
+};
+</script></body></html>

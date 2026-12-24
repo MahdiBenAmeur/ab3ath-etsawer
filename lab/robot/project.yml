@@ -20,6 +20,26 @@ targets:
     platform: iOS
     sources: [InApp]
     info: { path: InApp/Info.plist, properties: { UILaunchScreen: {}, NSAppTransportSecurity: { NSAllowsArbitraryLoads: true } } }
+  Friend: # stands in for WhatsApp in the share sheet
+    type: application
+    platform: iOS
+    sources: [Friend]
+    info: { path: Friend/Info.plist, properties: { CFBundleDisplayName: A friend, UILaunchScreen: {} } }
+    dependencies: [{ target: FriendShare }]
+  FriendShare:
+    type: app-extension
+    platform: iOS
+    sources: [FriendShare]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: lab.photos.Friend.Share } } # (it has to start with the one of its app)
+    info:
+      path: FriendShare/Info.plist
+      properties:
+        CFBundleDisplayName: A friend
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Share
+          NSExtensionAttributes:
+            NSExtensionActivationRule: { NSExtensionActivationSupportsImageWithMaxCount: 30 }
 schemes:
   Robot:
     build: { targets: { Host: all, Robot: [test] } }

@@ -99,6 +99,9 @@ def pick():
         cells = lambda seen, W: [t for t in seen if 0.15 * W < t['w'] < 0.55 * W and 0.6 < t['w'] / max(1, t['h']) < 1.7 and t['y'] > 150 and not re.search(r'(?i)camera|browse|gallery|special', t['id'] + t['desc'] + t['text'])
                  and (re.search(r'(?i)thumbnail|bitmap|icon_thumb', t['id']) or re.search(r'(?i)^(photo|image|picture)|taken|\.jpg|IMG_', t['desc'] + ' ' + t['text']))]
         places = apart(cells(seen, W))
+        if places and not chosen and 'google.android.photopicker' in who and 'up' not in tried: # it opens at half height, and its bar would lie on the last row
+            tried.add('up'); H = max(t['y'] + t['h'] for t in seen); adb('shell', 'input', 'swipe', str(W // 2), str(min(c['y'] for c in places) - 60), str(W // 2), str(int(H * 0.08)), '400'); time.sleep(2); continue
+        marked = lambda seen, c: c['on'] or any(t['desc'] == 'Selected' and c['x'] <= t['x'] < c['x'] + c['w'] and c['y'] <= t['y'] < c['y'] + c['h'] for t in seen)
         if places and not chosen:
             look('picker', seen); say('picker', screen=who, cells=len(places), first=places[0]['desc'] or places[0]['id'])
             files = 'documentsui' in who
@@ -110,9 +113,9 @@ def pick():
             chosen = True; count = min(N, len(places)); time.sleep(1.5); seen = things()
             for _ in range(3): # further down, where the picker says which ones are chosen
                 now = apart(cells(seen, W)); H = max(t['y'] + t['h'] for t in seen)
-                if count >= N or files or not any(c['on'] for c in now): break
+                if count >= N or files or not any(marked(seen, c) for c in now): break
                 adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.72)), str(W // 2), str(int(H * 0.40)), '900'); time.sleep(1.5); seen = things()
-                for c in [c for c in apart(cells(seen, W)) if not c['on'] and c['y'] + c['h'] < H * 0.84][:N - count]: adb('shell', 'input', 'tap', str(c['x'] + c['w'] // 2), str(c['y'] + c['h'] // 2)); count += 1; time.sleep(0.25)
+                for c in [c for c in apart(cells(seen, W)) if not marked(seen, c) and c['y'] + c['h'] < H * 0.84][:N - count]: adb('shell', 'input', 'tap', str(c['x'] + c['w'] // 2), str(c['y'] + c['h'] // 2)); count += 1; time.sleep(0.25)
                 time.sleep(1); seen = things()
             look('chosen', seen); say('chosen', chosen=count, cells=len(places))
         if chosen:
@@ -138,15 +141,17 @@ def give():
     for k in range(6):
         there = named(seen, r'^A friend$')
         if there: break
-        more = named(seen, r'(?i)^more$')
-        if more and k < 2: tap(more[0], 'more apps')
+        more = named(seen, r'(?i)^more$'); row = named(seen, r'^(Gmail|Messages|Bluetooth)$')
+        if more and k < 3: tap(more[0], 'more apps')
+        elif row and k < 3: adb('shell', 'input', 'swipe', str(int(W * 0.9)), str(row[0]['y']), str(int(W * 0.1)), str(row[0]['y']), '300') # older Chrome: "More" is at the end of the row
         else: adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.8)), str(W // 2), str(int(H * 0.35)), '300')
         time.sleep(2.5); seen = things()
     if not there: look('no-friend', seen); say('missing', labels=['A friend']); adb('shell', 'input', 'keyevent', '4'); return False
-    adb('logcat', '-c'); tap(there[0], 'the app that gets the photos'); got = ''
+    time.sleep(1.5); there = named(things(), r'^A friend$') or there # the list still moves while it fills
+    heard = lambda: re.findall(r'friend *: (got .*)', adb('logcat', '-d', '-s', 'friend:I').decode('utf-8', 'replace'))
+    before, got = len(heard()), ''; tap(there[0], 'the app that gets the photos')
     for _ in range(30):
-        got = re.sub(r'^.*?friend *: *', '', (adb('logcat', '-d', '-s', 'friend:I').decode('utf-8', 'replace').strip().split('\n') or [''])[-1])
-        if got.startswith('got '): break
+        if len(heard()) > before: got = heard()[-1].strip(); break
         time.sleep(1)
     look('friend'); say('friend', got=got[:400])
     adb('shell', 'input', 'keyevent', '4'); time.sleep(3); look('back', things()); return True
