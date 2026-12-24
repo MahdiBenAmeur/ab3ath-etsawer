@@ -495,7 +495,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
         return s;
       };
       const take = (t) => { T[t].slot = grab(T[t].s * T[t].h * T[t].w * gpu.vec * batch); };
-      const [MP, MQ, ML] = gpu.opts.mix || [8, 2, 1], [WP, WQ, WL] = gpu.opts.wmix || gpu.opts.mix || [8, 2, 1];
+      const [MP, MQ, ML] = gpu.opts.mix || [4, 4, 1], [WP, WQ, WL] = gpu.opts.wmix || gpu.opts.mix || [4, 4, 1];
       const add = (kind, code, dims, buffers, per, groups) => this.steps.push({ kind, pipe: gpu.pipe(kind, code), dims, buffers, per, groups });
       take(0);
       const P = plan.picture, t0 = T[0];
@@ -548,7 +548,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
 
     /** Is the fast 3 x 3 worth it here, and with which tile size? */
     fast(s, X, Y) {
-      const w = this.gpu.opts.wino || {}, tiles = (m) => Math.ceil(Y.h / m) * Math.ceil(Y.w / m);
+      const w = this.gpu.opts.wino || { m4: 32, m2: 49 }, tiles = (m) => Math.ceil(Y.h / m) * Math.ceil(Y.w / m);
       if (s.k !== 3 || s.s !== 1 || s.dw || s.p !== 1 || X.s < 8 || Y.s < 8) return 0;
       return tiles(4) >= w.m4 ? 4 : tiles(2) >= w.m2 ? 2 : 0;
     }
@@ -596,7 +596,9 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
   class Gpu {
     /** plan: engine/gpu.json. files: { scrfd: { onnx }, r50: { onnx, pack }, ... } as ArrayBuffers, or promises of them: the
      *  shaders are built while the files are still coming.
-     *  opts: batch: { r50: 4, ... }, half: false for full precision, profile: true to time every step. */
+     *  opts: batch: { r50: 4, ... }, half: false for full precision, profile: true to time every step. For comparing: mix and
+     *  wmix (block shape and weight order of the 1 x 1, and of the fast 3 x 3), wino: { m4, m2 } (the fewest tiles for which the
+     *  fast 3 x 3 is used). On Apple chips every mix does equally well and the fast 3 x 3 takes a face from 13 to 8 ms. */
     static async start(plan, files, opts = {}) {
       const adapter = opts.adapter || await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) throw new Error('no graphics chip available to the scanner');
