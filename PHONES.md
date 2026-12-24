@@ -61,6 +61,9 @@ found in them, their JPEG copies and what was named, hidden and sent in the brow
 - Checked in real Chromiums: page killed, then the whole browser killed, on Android 11, 13 and 16. Everything was back 1 to 3
   seconds after opening ab3ath again (once after 30), with "Sent" where it belongs, and could be sent again. Chrome 109 and
   older on Android came back empty.
+- Checked in Safari on iOS 27.2 (simulator): Safari closed, opened again, all 8 photos and faces were back, and the share sheet
+  took 5 of them (31 MB) from the phone's own copy. Killing only the page left that Safari on a white screen before it asked
+  for ab3ath at all, so that case is not tested on an iPhone.
 - Private tabs in Safari have no such folder, and a full phone has no room. Then ab3ath works as before.
 
 ## Browsers that cannot send
