@@ -90,7 +90,7 @@ for r in "${LIST[@]}"; do
       adb shell settings put global animator_duration_scale 0; adb shell mkdir -p /sdcard/DCIM/Camera; k=0
       python3 -c "import PIL" 2>/dev/null || sudo apt-get install -y -q python3-pil > /dev/null; python3 lab/plain.py /tmp/plain 6
       for f in $(paste -d "\n" <(ls "$LAB_PHOTOS"/*.jpg | head -8) <(ls /tmp/plain/*.jpg)); do # the last ones come first in the phone's photo picker
-        n=$(printf 'IMG_20261220_22%02d10.jpg' $k); adb push "$f" "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done
+        n=$(printf 'IMG_20261220_22%02d10.jpg' $k); cp "$f" /tmp/one.jpg; [[ "$QUERY" == *big=1* ]] && truncate -s 12M /tmp/one.jpg; adb push /tmp/one.jpg "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done
       adb shell content call --uri content://media/ --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 6; GALLERY=$k; echo "$k photos in the gallery"
     fi
     for p in READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES READ_MEDIA_VISUAL_USER_SELECTED CAMERA; do adb shell pm grant $PKG android.permission.$p > /dev/null 2>&1; done
