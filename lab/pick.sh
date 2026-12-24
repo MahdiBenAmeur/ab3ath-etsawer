@@ -3,7 +3,7 @@
 set -u
 VER=$1; DEV=$2; KIND=$3; N=${4:-12}
 RUN="pick-ios${VER}-$(echo "$DEV" | tr -d ' ()')-$KIND"; LOG=/tmp/lab/$RUN.jsonl; mkdir -p /tmp/lab
-RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+".")))][0].identifier // empty')
+RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" --arg d "$DEV" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | select((.supportedDeviceTypes // []) | length == 0 or any(.name==$d))][0].identifier // empty')
 DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
 if [ ! -e /tmp/robot/ready ]; then # build the robot once

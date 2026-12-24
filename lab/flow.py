@@ -7,6 +7,7 @@ Normal use:   first (first visit), pick (file picker), name, send, more (add mor
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
               gpufail, gpuwrong (graphics chip miscounts), offline, second (a visit without a connection), library (its server is not there), badwifi (pauses, breaks and login pages), lost and stuck (the app's own files), rest (memory given back)
+Other browsers: cannotsend (Firefox, and the browsers inside other apps, cannot share photos), pickhint (a line for iPhones)
 Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgone, chiplost, chiphang, chipwrong, chipaway
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page), ownjpeg. This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
@@ -23,6 +24,7 @@ URL = os.environ.get('APP', 'http://localhost:8765/')
 PHOTOS = os.environ.get('PHOTOS', 'testphotos')
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOTS = os.environ.get('SHOTS', '')
+MODE = os.environ.get('MODE', 'cpu')  # for the tests 'second' and 'library': cpu, gpu (with CHANNEL=chromium) or safe
 results = []
 LANES = 2 if BROWSER == 'webkit' else 4  # this WebKit has no OffscreenCanvas, like an iPhone before iOS 16.4: two scanners
 
@@ -376,6 +378,48 @@ async def t_rest(b):
         check('more photos wake it up', i['ok'] == 13 and i['bad'] == 0 and i['dup'] == 0, i['log'][-4:]); check('no errors', not p.errs, p.errs)
 
 
+ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8%s) AppleWebKit/537.36 (KHTML, like Gecko)%s Chrome/138.0.0.0 Mobile Safari/537.36'
+IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS %s like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/%s Mobile/15E148 Safari/604.1'
+
+
+async def t_cannotsend(b):
+    print('a browser that cannot hand photos to other apps')
+    kinds = (('inside another app', ANDROID % ('; wv', ' Version/4.0'), 'delete Navigator.prototype.share; delete Navigator.prototype.canShare; navigator.share = navigator.canShare = undefined;', 'Open in your browser', 'intent://localhost/x#', None),
+             ('Firefox', 'Mozilla/5.0 (Android 14; Mobile; rv:148.0) Gecko/148.0 Firefox/148.0', 'navigator.canShare = (d) => !(d && d.files);', 'Open in Chrome', None, 'package=com.android.chrome'))
+    for name, ua, without, label, _, wants in kinds:
+        async with Phone(b, user_agent=ua, service_workers='block') as p:
+            await p.pg.add_init_script(without); await p.open('?mode=cpu'); await p.shot('cannotsend-' + name.split()[0])
+            check(f'{name}: the button opens a browser that can', await p.pg.locator('#pick').inner_text() == label, await p.pg.locator('#pick-hint').inner_text())
+            if BROWSER == 'chromium': # where the tap goes (nothing on a PC opens such a link)
+                cdp = await p.ctx.new_cdp_session(p.pg); went = []
+                cdp.on('Page.frameRequestedNavigation', lambda e: went.append(e['url'])); await cdp.send('Page.enable')
+                await p.pg.locator('#pick').click(); await p.pg.wait_for_timeout(500)
+                check('with a link Android understands', went and went[0].startswith('intent://') and ';scheme=http;' in went[0] and went[0].endswith(';end') and (wants or 'BROWSABLE;end') in went[0], went)
+            await p.pick(p.files('meetup', 3), '#pick-hint button'); await p.done(); i = await p.info()
+            check('choosing anyway works', i['ok'] == 3)
+            await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(300)
+            toast = (await p.info())['toast']; check('and Send says where to go', label.replace('Open in ', '') in toast, toast)
+            check('no errors', not p.errs, p.errs)
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await p.open('?mode=cpu', ready=False)
+        check('Chrome on Android sees nothing of it', await p.pg.locator('#pick').inner_text() == 'Choose photos' and not await p.pg.locator('#pick-hint').is_visible())
+
+
+async def t_pickhint(b):
+    print('the line that makes the photo picker of an iPhone faster')
+    for ua, wants in ((IPHONE % ('18_7', '27.2'), 'Faster: in the picker tap •••, Options, Current'), (IPHONE % ('18_6', '18.6'), 'Faster: in the picker tap Options, Current'),
+                      (IPHONE % ('16_6', '16.6'), ''), (ANDROID % ('', ''), '')):
+        async with Phone(b, user_agent=ua, service_workers='block') as p:
+            await p.open('?mode=cpu', ready=False); line = p.pg.locator('#pick-hint'); text = await line.inner_text() if await line.is_visible() else ''
+            check(ua.split('(')[1].split(';')[0] + ' ' + ua.split('Version/')[-1][:4], text == wants, text)
+            if '•' not in wants: continue
+            await p.ready(); await p.pick(p.files('meetup', 2)); await p.done(); await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(500)
+            check('stays after photos that were converted', await line.is_visible())
+            await p.pick(originals(p.files('meetup', 2))); await p.done(); await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(500)
+            check('and goes when somebody has used it', not await line.is_visible())
+            await p.open('?mode=cpu', ready=False); check('for good', not await line.is_visible()); check('no errors', not p.errs, p.errs)
+
+
 async def t_chip(b):
     async with Phone(b) as p:
         print('the graphics chip')
@@ -435,7 +479,7 @@ async def t_gpuwrong(b):
             r = await route.fetch(); body = await r.text()
             body = body.replace("function checkError(data, rows, want) {", "function checkError(data, rows, want) {\n  if (self.__gpu) data = data.map((v, i) => v + Math.sin(i));")
             # no graphics chip in this browser's worker: the processor plays the part
-            body = body.replace("  await loadRuntime(opts);", "  self.__gpu = opts.mode === 'gpu'; await loadRuntime(self.__gpu ? { ...opts, mode: 'safe' } : opts);")
+            body = body.replace("  await pickRuntime(opts);", "  self.__gpu = opts.mode === 'gpu'; await pickRuntime(self.__gpu ? { ...opts, mode: 'safe' } : opts);")
             assert '__gpu ?' in body
             await route.fulfill(response=r, body=body)
         await p.ctx.route('**/engine/worker.js*', handle)
@@ -493,7 +537,7 @@ async def t_second(b):
     old, URL = URL, f'http://localhost:{server.server_port}/'
     try:
         async with Phone(b) as p:
-            await p.open('?mode=cpu'); began = await p.js("() => !!navigator.serviceWorker && !!navigator.serviceWorker.controller")
+            await p.open('?mode=' + MODE); began = await p.js("() => !!navigator.serviceWorker && !!navigator.serviceWorker.controller")
             check('the first start does not wait for the service worker', not began)
             await p.pg.wait_for_function("navigator.serviceWorker.controller && window.__ab3ath.S.engine.settled", timeout=90000)
             for _ in range(60):
@@ -502,9 +546,9 @@ async def t_second(b):
                 await p.pg.wait_for_timeout(250)
             check('everything is saved on the phone', sum('shell' in n for n in names) >= 22 and sum('runtime' in n for n in names) >= 2 and sum('models' in n for n in names) >= 7, [len(names)] + [n for n in names if 'shell' not in n])
             App.gone = True; App.asked.clear(); t = time.time()
-            await p.open('?mode=cpu'); i = await p.info(); await p.shot('second')
+            await p.open('?mode=' + MODE); i = await p.info(); await p.shot('second')
             check('opens without a connection', i['stats'], [f'{time.time() - t:.1f} s', i['text'], App.asked])
-            await p.pg.wait_for_function('window.__ab3ath.S.engine.crew.filter(l => l.ready).length === %d' % LANES, timeout=60000)
+            await p.pg.wait_for_function('window.__ab3ath.S.engine.crew.filter(l => l.ready).length === %d' % (LANES if MODE == 'cpu' else 1), timeout=60000)
             looks = await p.js("async () => { await document.fonts.ready; return [getComputedStyle(document.body).backgroundColor, [...document.fonts].filter(f => f.status === 'loaded').length, [...document.images].filter(m => m.src && m.complete && !m.naturalWidth).length]; }")
             check('with its letters and faces', looks[1] >= 2 and looks[2] == 0, looks)
             await p.pick(p.files('meetup')); await p.done(); i = await p.info()
@@ -523,7 +567,7 @@ async def t_library(b):
                 if how == 'is blocked': await route.abort()
             async def unpkg(route): seen.append('unpkg'); await route.continue_()
             await p.ctx.route('https://cdn.jsdelivr.net/**', jsdelivr); await p.ctx.route('https://unpkg.com/**', unpkg)
-            t = time.time(); await p.open('?mode=cpu'); i = await p.info(); s = time.time() - t
+            t = time.time(); await p.open('?mode=' + MODE); i = await p.info(); s = time.time() - t
             check('starts when the first one ' + how, i['stats'] and s < (25 if how == 'never answers' else 12), [f'{s:.1f} s', Counter(seen)])
             if how == 'is blocked': await p.pick(p.files('meetup')); await p.done(); i = await p.info(); check('and checks photos', i['ok'] == 7 and len(i['main']) == 6, i['title'])
 

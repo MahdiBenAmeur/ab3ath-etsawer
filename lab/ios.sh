@@ -4,7 +4,7 @@ set -u
 VER=$1; DEV=$2; TARGET=$3; QUERY=${4:-}; TAG=${5:-}
 RUN="ios${VER}-$(echo "$DEV" | tr -d ' ()')-${TARGET}${TAG:+-$TAG}"
 LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl; mkdir -p /tmp/lab
-runtime() { xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+".")))][0].identifier // empty'; }
+runtime() { xcrun simctl list runtimes -j | jq -r --arg v "$VER" --arg d "$DEV" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | select((.supportedDeviceTypes // []) | length == 0 or any(.name==$d))][0].identifier // empty'; } # (two can have the same version, one of them for a single iPhone model)
 RT=$(runtime)
 if [ -z "$RT" ]; then # an older iOS than this machine came with: Apple still has it
   echo "fetching iOS $VER"; df -h / | tail -1; T=$(date +%s)

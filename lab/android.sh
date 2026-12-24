@@ -1,6 +1,7 @@
 #!/bin/bash
 # lab/android.sh <API level> <memory MB> <runs>   runs: target|query|tag|browser;...   browser: chrome (the one that came with
-# this Android, never updated), new (today's Chromium) or a Chromium revision number (1465706 = version 138, the last for Android 8 and 9). Boots an Android phone, opens the app, lets it drive itself, records it.
+# this Android, never updated), new (today's Chromium), a Chromium revision number (1465706 = version 138, the last for Android 8 and 9),
+# firefox, or webview (the browser inside other apps, such as Instagram). Boots an Android phone, opens the app, lets it drive itself, records it.
 set -u
 API=$1; RAM=$2; RUNS=$3
 export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
@@ -33,6 +34,10 @@ if [[ "$RUNS" == *"|new"* || -n "$REV" ]]; then
   unzip -l /tmp/chromium.zip 2>/dev/null | grep -i apk || curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=AndroidDesktop_x64/$N/" | grep -o '<Key>[^<]*'
   mkdir -p /tmp/chromium && unzip -q -o /tmp/chromium.zip -d /tmp/chromium && APK=$(find /tmp/chromium -iname '*ChromePublic*.apk' | head -1) && adb install -r -g "$APK" 2>&1 | tail -1
 fi
+if [[ "$RUNS" == *"|firefox"* ]]; then
+  FF=$(curl -s https://product-details.mozilla.org/1.0/mobile_versions.json | jq -r .version)
+  curl -s -o /tmp/firefox.apk "https://ftp.mozilla.org/pub/fenix/releases/$FF/android/fenix-$FF-android-x86_64/fenix-$FF.multi.android-x86_64.apk"; adb install -r -g /tmp/firefox.apk 2>&1 | tail -1
+fi
 flags() { # what Chrome is started with
   echo "chrome --disable-fre --no-default-browser-check --no-first-run --disable-notifications $*" > /tmp/flags
   for f in chrome chromium; do adb push /tmp/flags /data/local/tmp/$f-command-line > /dev/null; adb shell chmod 644 /data/local/tmp/$f-command-line; done
@@ -42,10 +47,16 @@ flags
 IFS=';' read -ra LIST <<< "$RUNS"
 for r in "${LIST[@]}"; do
   IFS='|' read -r TARGET QUERY TAG WHICH <<< "$r"
-  PKG=com.android.chrome; [ "${WHICH:-chrome}" != chrome ] && PKG=org.chromium.chrome
+  BROWSER=chrome; ON="-n com.android.chrome/com.google.android.apps.chrome.Main"; PKG=com.android.chrome
+  case "${WHICH:-chrome}" in
+    chrome) ;;
+    webview) BROWSER=webview; PKG=org.chromium.webview_shell; ON="-n $PKG/.WebViewBrowserActivity";;
+    firefox) BROWSER=firefox; PKG=org.mozilla.firefox; ON="-p $PKG";;
+    *) PKG=org.chromium.chrome; ON="-n $PKG/com.google.android.apps.chrome.Main";;
+  esac
   V=$(adb shell dumpsys package $PKG | grep -m1 versionName | sed 's/.*=//' | tr -d '\r')
   [ -z "$V" ] && { echo "::warning::Android $OS has no $PKG"; continue; }
-  RUN="android${OS}-chrome${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
+  RUN="android${OS}-$BROWSER${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
   if [ "$TARGET" = trace ] || [ "$TARGET" = desk ]; then # what does this browser do, second by second? QUERY is the whole address. TAG: ...nosw, ...loose, ...noquic
     case "$TAG" in *noquic*) flags --disable-quic;; *) flags;; esac
     node -e 'process.exit(typeof WebSocket === "undefined" ? 1 : 0)' || { [ -d /tmp/ws ] || npm i --silent --prefix /tmp/ws ws > /dev/null 2>&1; export WS_FROM=/tmp/ws; }
@@ -69,7 +80,7 @@ for r in "${LIST[@]}"; do
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
   adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
   URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; stepstest) URL="http://localhost:8080/lab/steps.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
-  go() { adb shell "am start -a android.intent.action.VIEW -n $PKG/com.google.android.apps.chrome.Main -d '$URL'" > /dev/null 2>&1; }
+  go() { adb shell "am start -a android.intent.action.VIEW $ON -d '$URL'" > /dev/null 2>&1; }
   go; T0=$(date +%s)
   for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
     sleep 1
@@ -90,6 +101,20 @@ print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.ar
   done
   adb exec-out screencap -p > "/tmp/lab/$RUN.end.png"
   adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller: (kill|reap)|am_kill|FATAL|Fatal signal|chromium.*(crash|error)|(Killing|Force stopping|Process|START u0|installP).*chrom|AndroidRuntime" | tail -60 > "/tmp/lab/$RUN.logcat.txt"
+  if [ $BROWSER != chrome ]; then # it cannot share photos: does the button of the first screen bring people to a browser that can?
+    URL="http://localhost:8080/$TARGET/"; go; sleep 15; adb exec-out screencap -p > "/tmp/lab/$RUN.button.png"
+    adb shell uiautomator dump /sdcard/w.xml > /dev/null 2>&1; adb shell cat /sdcard/w.xml > "/tmp/lab/$RUN.button.xml"
+    B=$(python3 - "/tmp/lab/$RUN.button.xml" <<'PY'
+import re, sys
+s = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+for node in re.findall(r'<node [^>]*>', s):
+    if re.search(r'(text|content-desc)="Open in ', node):
+        a = [int(v) for v in re.findall(r'\d+', re.search(r'bounds="([^"]*)"', node).group(1))]; print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
+PY
+)
+    echo "button at: ${B:-not found}"; [ -n "$B" ] && adb shell input tap $B; sleep 12; adb exec-out screencap -p > "/tmp/lab/$RUN.after.png"
+    echo "after the tap: $(adb shell dumpsys activity activities | grep -m1 -oE '(topResumedActivity|mResumedActivity|ResumedActivity).*' | tr -d '\r')" | tee -a "$GITHUB_STEP_SUMMARY" "/tmp/lab/$RUN.after.txt"
+  fi
   kill $SRV; wait $SRV 2>/dev/null
   python3 lab/summary.py "$LOG" "$MEM" | tee -a "$GITHUB_STEP_SUMMARY"
   [ -s "/tmp/lab/$RUN.logcat.txt" ] && head -8 "/tmp/lab/$RUN.logcat.txt"

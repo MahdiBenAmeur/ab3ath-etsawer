@@ -1,13 +1,28 @@
 {
  "refs": {
   "live": "15c47e07c40292bdacf11f236fa6db120378ee07",
-  "next": "92c15c2b6675fbb4d7882a3759723bec44c1f32f",
-  "gpu": "b3748aa454b8cbd795c3a89b14cda91a7e245242"
+  "next": "85dd002e8b6f4de2542347d591ab3030aed20f45",
+  "gpu": "e3d4f08ae150b7639e232b331130f43addf49962"
  },
- "ios": [],
+ "ios": [
+  {
+   "os": "xcode-27",
+   "runs": "27.2|iPhone 17|copytest|n=8;27.2|iPhone 17|next|ext=heic&n=8&hold=20|heic;27.1|iPhone 17|next|n=8&hold=20|a"
+  }
+ ],
  "mac": [],
- "android": [],
- "pick": [],
+ "android": [
+  {
+   "api": "34",
+   "runs": "next|n=8|webview|webview;next|n=8|firefox|firefox"
+  }
+ ],
+ "pick": [
+  {
+   "os": "xcode-27",
+   "runs": "27.2|iPhone 17|heic|12"
+  }
+ ],
  "words": [
   "macos-15"
  ]
