@@ -360,9 +360,9 @@ async def t_changed(b):
         await p.open('?mode=cpu&lanes=1'); await p.pick(loaded(p.files('meetup')) + [{'name': 'x.jpg', 'mimeType': 'image/jpeg', 'buffer': b'not a photo' * 99}]); await p.done(); i = await p.info()
         check('a broken photo is still a broken photo', i['ok'] == 7 and i['bad'] == 1, [i['ok'], i['bad']])
     async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p: # no disk for the copies
-        await p.pg.add_init_script("delete StorageManager.prototype.getDirectory;"); await patched(p, "const VERSION = 1;", "navigator.storage.getDirectory = undefined; navigator.storageBuckets && (navigator.storageBuckets.open = async () => { throw 1; });\nconst VERSION = 1;", 'engine/keep.js')
+        await patched(p, "  await disk();", "  throw new Error('no disk');", 'keep')
         await p.open('?mode=cpu&lanes=1'); await p.pick(loaded(p.files('meetup')) + [{'name': 'x.jpg', 'mimeType': 'image/jpeg', 'buffer': b'not a photo' * 99}]); await p.done(); i = await p.info()
-        check('no room for copies: as before', i['ok'] == 7 and i['bad'] == 1, [i['ok'], i['bad'], [l for l in i['log'] if 'kept' in l]])
+        check('no disk for copies: as before', i['ok'] == 7 and i['bad'] == 1 and any('not kept: no disk' in l for l in i['log']), [i['ok'], i['bad'], [l for l in i['log'] if 'kept' in l]])
 
 
 async def t_bigphotos(b):
