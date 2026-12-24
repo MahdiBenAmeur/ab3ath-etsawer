@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><title>steps</title><script src="/lab/early.js"></script></head>
+<body style="font:14px system-ui"><pre id="out">running</pre>
+<script>
+/* Four scanners open photos at once, and every step is timed. ?n=8 photos, ?crew=4 */
+(async function () {
+  var L = window.__lab, q = L.q, names = (await (await fetch('/lab/photos.json')).json()).slice(0, +(q.n || 8)), files = [], left = +(q.crew || 4), worst = 0, last = performance.now();
+  function say(kind, d) { L.log(kind, d); document.getElementById('out').textContent += '\n' + kind + ' ' + JSON.stringify(d); }
+  setInterval(function () { var t = performance.now(); if (t - last > 2500) say('page-stood-still', Math.round(t - last) + ' ms'); last = t; }, 500);
+  setTimeout(function () { say('done', { ok: false, why: 'timed out', loads: 1 }); }, 200000);
+  for (var n of names) files.push(new File([await (await fetch('/lab/photos/' + encodeURIComponent(n))).blob()], n, { type: 'image/jpeg' }));
+  say('photos', files.length + ' photos');
+  for (var k = 0; k < +(q.crew || 4); k++) (function (k) {
+    var w = new Worker('/lab/steps.js');
+    w.onerror = function (e) { say('worker-error', e.message); };
+    w.onmessage = function (e) { var m = e.data; if (m.done) { if (!--left) say('done', { ok: true, why: 'slowest photo ' + worst + ' ms', loads: 1 }); return; } if (m.total > worst) worst = m.total; say(m.slow ? 'slow' : 'step', m); };
+    w.postMessage({ me: k, files: files.filter(function (_, i) { return i % 4 === k; }).concat(files.slice(0, 1)), first: k % 2 ? 'bitmap' : 'decoder' });
+  })(k);
+})();
+</script></body></html>

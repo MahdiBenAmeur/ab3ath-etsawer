@@ -4,18 +4,24 @@
   "next": "63ea9100aaf25830452a240fb98c51e83bd9bd22",
   "gpu": "1011866558953bbe54a35a26477c1795a1b33790"
  },
- "ios": [
+ "ios": [],
+ "mac": [],
+ "android": [
   {
-   "os": "xcode-27",
-   "runs": "27.2|iPhone 17|copytest|n=8;27.2|iPhone 17|next|ext=heic&n=8&hold=40|heic;27.0|iPhone 17|next|n=8&hold=20"
+   "api": "29",
+   "ram": 4096,
+   "runs": "stepstest|n=8|a|new;stepstest|n=8|b|new;next|n=8&hold=5||new"
+  },
+  {
+   "api": "30",
+   "ram": 4096,
+   "runs": "stepstest|n=8|a|new;stepstest|n=8|b|new;next|n=8&hold=5||new"
+  },
+  {
+   "api": "36",
+   "ram": 4096,
+   "runs": "stepstest|n=8||new"
   }
  ],
- "mac": [
-  {
-   "os": "macos-26",
-   "runs": "copytest|n=8;next|ext=heic&n=16&hold=40|heic;gpu|n=16&hold=20||pw:latest"
-  }
- ],
- "android": [],
  "pick": []
 }

@@ -47,7 +47,7 @@ for r in "${LIST[@]}"; do
   adb shell pm clear $PKG > /dev/null; adb shell am set-debug-app --persistent $PKG
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
   adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
-  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
+  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; stepstest) URL="http://localhost:8080/lab/steps.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
   go() { adb shell "am start -a android.intent.action.VIEW -n $PKG/com.google.android.apps.chrome.Main -d '$URL'" > /dev/null 2>&1; }
   go; T0=$(date +%s)
   for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
