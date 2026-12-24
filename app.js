@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=63';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=63';
+import { groupPeople, PROFILES } from './engine/group.js?v=64';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=64';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '63';
+const BUILD = '64';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -456,8 +456,26 @@ function pickHint() {
     return;
   }
   $('pick-hint').hidden = !(IOS && iosVersion >= 17) || local.get('asTheyAre', false);
-  $('pick-hint').replaceChildren('Faster: in the picker tap ', ...(iosVersion >= 26 ? [b('•••'), ', '] : []), b(OPTIONS), ', ', b(CURRENT));
+  if ($('pick-hint').hidden) return;
+  const how = h('button', { type: 'button', class: 'link' }, 'Make choosing photos much faster');
+  how.addEventListener('click', () => openSheet('sheet-faster'));
+  $('pick-hint').replaceChildren(how);
+  // The button is a different one in every generation: ••• (26), two small switches (18), the word itself (17). Where it is has to
+  // be said, people looked for it on this page. In languages written from the right it is on the other side.
+  const rtl = /^(ar|he|ur)/.test(navigator.language), at = (side) => `at the bottom ${rtl ? { left: 'right', right: 'left' }[side] : side}`;
+  const key = (name, svg) => { const s = h('span', { class: 'key', role: 'img', 'aria-label': name }); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>`; return s; };
+  const dots = () => key('the button with three dots', '<g fill="currentColor"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></g>');
+  const switches = () => key('the button with two switches', '<g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4.5" width="16" height="6.6" rx="3.3"/><rect x="4" y="13.9" width="16" height="6.6" rx="3.3"/></g><g fill="currentColor"><circle cx="7.3" cy="7.8" r="1.9"/><circle cx="16.7" cy="17.2" r="1.9"/></g>');
+  const steps = [
+    ...(iosVersion >= 26 ? [['Choose photos below, then tap ', dots(), ` ${at('left')}`], ['Tap ', b(OPTIONS)]]
+      : iosVersion === 18 ? [['Choose photos below, then tap ', switches(), ` ${at('right')}`]]
+      : [['Choose photos below, then tap ', b(OPTIONS), ' at the bottom']]),
+    ['Scroll to the last list and tap ', b(CURRENT)],
+    ['Close it at the top and pick your photos'],
+  ];
+  $('fa-steps').replaceChildren(...steps.map((s) => h('li', {}, h('span', {}, ...s))));
 }
+$('fa-pick').addEventListener('click', () => { closeSheet('sheet-faster'); pickPhotos(); });
 /** What came out of the picker, for the report. */
 function tookPhotos(files) {
   const kinds = {};
@@ -837,7 +855,7 @@ function personRow(g, staggerIndex) {
   if (pop) justSent.delete(g.anchor);
   const pill = h('button', { class: 'pill' + (done ? ' done' : '') + (pop ? ' pop' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` }, pillLabel(g));
   pill.addEventListener('click', () => shareGroup(g, pill));
-  const li = h('li', { class: 'row' + (saCurrent() === g ? ' next' : ''), 'data-anchor': g.anchor }, main, pill);
+  const li = h('li', { class: 'row' + (done ? ' sent' : '') + (saCurrent() === g ? ' next' : ''), 'data-anchor': g.anchor }, main, pill);
   if (staggerIndex >= 0 && staggerIndex < 12 && !reduceMotion()) { li.classList.add('entering'); li.style.animationDelay = `${60 + staggerIndex * 45}ms`; }
   return li;
 }

@@ -54,7 +54,7 @@ html {
   accent-color: var(--blue);
 }
 body {
-  margin: 0; min-height: 100dvh;
+  margin: 0; min-height: 100vh; min-height: 100dvh;
   background: var(--bg); color: var(--ink);
   font: 400 16px/1.4 var(--font);
   letter-spacing: -0.011em;
@@ -86,7 +86,7 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .tiny { font-size: 13px; }
 
 /* ---------- shell ---------- */
-.app { max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
+.app { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .topbar {
   position: sticky; top: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between;
@@ -119,12 +119,13 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 /* ---------- home: postal blue, edge to edge ---------- */
 body { transition: background-color 360ms ease; }
 body.on-blue { background: var(--blue); }
-html:has(body.on-blue) { background: var(--blue); }
+html { background: var(--blue); }
 .on-blue .topbar { background: rgba(31, 79, 163, 0.9); }
 .on-blue .wordmark { color: #fff; }
 .on-blue .topbar .link { color: rgba(255, 255, 255, 0.78); }
 .on-blue .dock { background: linear-gradient(to top, var(--blue) 72%, rgba(31, 79, 163, 0)); }
 .on-blue .btn { background: #fff; color: var(--blue); }
+.on-blue .sheet .btn { background: var(--blue); color: #fff; }
 .on-blue .btn.quiet { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
 .on-blue .foot-line { color: rgba(255, 255, 255, 0.78); }
 .on-blue .engine-line[data-state="error"] { color: #FFD3CF; }
@@ -138,8 +139,10 @@ html:has(body.on-blue) { background: var(--blue); }
   font-family: "Inter Hero", var(--font); font-weight: 800; line-height: 0.9; letter-spacing: -0.055em;
   /* "everyone" is the longest word: size the type so it always fits the screen */
   font-size: min(calc((100vw - 2 * var(--gutter)) / 4.3), 88px, 9.4vh);
-  font-size: min(calc((100vw - 2 * var(--gutter)) / 4.3), 88px, 9.4svh); /* phones measure vh with their bars folded away: too large, and the words below end up behind the button */
 }
+/* Phones measure vh with their bars folded away: too large, and the words below end up behind the button. Asked for with @supports,
+   because a browser that does not know svh throws away a line with var() in it only after it has dropped the line above: tiny words. */
+@supports (height: 1svh) { .hero { font-size: min(calc((100vw - 2 * var(--gutter)) / 4.3), 88px, 9.4svh); } }
 .hero span { display: block; }
 .hero .o { color: transparent; -webkit-text-stroke: 1.5px #fff; }
 .ar { margin: 14px 0 0; text-align: right; font-weight: 700; font-size: 26px; line-height: 1.2; color: rgba(255, 255, 255, 0.6); letter-spacing: 0; }
@@ -228,6 +231,7 @@ html:has(body.on-blue) { background: var(--blue); }
 .hint .link { display: block; margin: 0 auto; }
 .engine-line[hidden] + .hint { margin-top: 10px; }
 .on-blue .hint b, .on-blue .hint .link { color: #fff; }
+.hint .link { text-decoration: underline; text-underline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) { opacity: 0.88; }
   .link:hover { opacity: 0.7; }
@@ -285,8 +289,8 @@ html:has(body.on-blue) { background: var(--blue); }
 }
 .row-input::placeholder { color: var(--ink-2); font-weight: 500; }
 .row-input:focus { outline: none; }
-.row:has(.pill.done) .row-input { color: #fff; border-bottom-color: #fff; }
-.row:has(.pill.done) .row-input::placeholder { color: rgba(255, 255, 255, 0.7); }
+.row.sent .row-input { color: #fff; border-bottom-color: #fff; }
+.row.sent .row-input::placeholder { color: rgba(255, 255, 255, 0.7); }
 .row .avatar { width: 44px; height: 44px; }
 .row-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-name.unnamed { color: var(--ink-2); font-weight: 500; }
@@ -301,16 +305,16 @@ html:has(body.on-blue) { background: var(--blue); }
 .pill.busy { opacity: 0.4; }
 .pill.pop { animation: fade 400ms ease both; }
 /* sent: the chip empties out, like a ticked-off name */
-.row:has(.pill.done) { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.4); color: #fff; }
-.row:has(.pill.done) .row-name, .row:has(.pill.done) .row-name.unnamed { color: #fff; }
-.row:has(.pill.done) .meta { color: rgba(255, 255, 255, 0.7); }
+.row.sent { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.4); color: #fff; }
+.row.sent .row-name, .row.sent .row-name.unnamed { color: #fff; }
+.row.sent .meta { color: rgba(255, 255, 255, 0.7); }
 .pill.done { color: rgba(255, 255, 255, 0.8); font-weight: 500; }
 /* next up while sending to everyone */
 .row.next { box-shadow: 0 0 0 3px var(--blue), 0 0 0 5px #fff; }
 /* opened: the chip becomes a white card */
-.row.open, .row.open:has(.pill.done) { background: #fff; color: var(--ink); border-radius: 24px; box-shadow: none; }
-.row.open:has(.pill.done) .row-name { color: var(--ink); }
-.row.open:has(.pill.done) .meta, .row.open .pill.done { color: var(--ink-2); }
+.row.open, .row.open.sent { background: #fff; color: var(--ink); border-radius: 24px; box-shadow: none; }
+.row.open.sent .row-name { color: var(--ink); }
+.row.open.sent .meta, .row.open .pill.done { color: var(--ink-2); }
 /* one person, opened in place */
 .panel { flex-basis: 100%; padding: 0 0 18px 56px; animation: rise 240ms var(--ease-out) both; }
 .row.open .row-name { font-weight: 600; }
@@ -356,7 +360,7 @@ html:has(body.on-blue) { background: var(--blue); }
 .scrim { position: absolute; inset: 0; background: rgba(27, 34, 56, 0.28); opacity: 0; transition: opacity 400ms var(--ease-drawer); }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; margin: 0 auto;
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+  max-height: calc(100vh - env(safe-area-inset-top, 0px) - 80px); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
   display: flex; flex-direction: column; background: var(--bg); border-radius: 16px 16px 0 0;
   transform: translateY(100%); transition: transform 420ms var(--ease-drawer); will-change: transform;
 }
@@ -369,6 +373,12 @@ html:has(body.on-blue) { background: var(--blue); }
 .grab::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--sep); }
 .sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--gutter) calc(env(safe-area-inset-bottom, 0px) + 24px); }
 .sheet-title { font-weight: 600; font-size: 22px; letter-spacing: -0.02em; margin: 4px 0 8px; }
+.steps { list-style: none; counter-reset: step; margin: 20px 0 24px; padding: 0; border-top: 1px solid var(--sep); }
+.steps li { counter-increment: step; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--sep); font-size: 16px; line-height: 1.45; }
+.steps li::before { content: counter(step); flex: none; width: 16px; color: var(--blue); font-weight: 700; font-variant-numeric: tabular-nums; }
+.steps b { font-weight: 700; }
+.steps .key { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: 0 2px; border-radius: 50%; background: var(--soft); vertical-align: middle; }
+.steps .key svg { width: 20px; height: 20px; }
 .group-label { color: var(--ink-2); font-size: 13px; margin: 24px 0 4px; }
 .list { border-top: 1px solid var(--sep); }
 .list.gap { margin-top: 28px; }

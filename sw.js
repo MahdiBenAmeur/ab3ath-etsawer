@@ -7,7 +7,7 @@
  * - Models and the ONNX runtime: saved once, by the scanner itself (fetchModel in engine/worker.js, which has the same cache
  *   names). They are large and their addresses never change content (bump MODEL_CACHE when a model file changes).
  */
-const V = '63'; // the release (lab/release.py sets it everywhere)
+const V = '64'; // the release (lab/release.py sets it everywhere)
 const SHELL_CACHE = 'ab3ath-shell-' + V;
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
 const RUNTIME_CACHE = 'ab3ath-runtime-v2';
@@ -30,7 +30,7 @@ self.addEventListener('activate', (event) => {
     const shells = (await caches.keys()).filter((n) => n.startsWith('ab3ath-shell-') && n !== SHELL_CACHE);
     const keep = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE, shells[shells.length - 1]];
     for (const name of await caches.keys()) if (name.startsWith('ab3ath-') && !keep.includes(name)) await caches.delete(name);
-    const runtimes = await caches.open(RUNTIME_CACHE); // 18 to 29 MB that the graphics mode needed before build 61
+    const runtimes = await caches.open(RUNTIME_CACHE); // 18 to 29 MB that the graphics mode needed before build 64
     for (const r of await runtimes.keys()) if (/jspi|asyncify/.test(r.url)) await runtimes.delete(r);
     const models = await caches.open(MODEL_CACHE); // replaced by smaller files. (They stay on the server for a while, for pages that are still open.)
     for (const old of ['scrfd.onnx', 'yolox_nano.onnx']) await models.delete(new URL('models/' + old, self.registration.scope).href);
