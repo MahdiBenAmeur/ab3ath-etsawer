@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=60';
-import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=60';
+import { groupPeople, PROFILES } from './engine/group.js?v=61';
+import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=61';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '60';
+const BUILD = '61';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -47,7 +47,8 @@ const S = {
   sent: new Map(),       // anchor instance id -> number of photos shared
   // v2: photos with nobody in them (decor, food, the venue) go to everyone by default, also for phones that
   // had the old "off" saved without ever choosing it
-  settings: (({ v, ...saved }) => ({ batch: 0, strict: 2, ...saved, noFace: v >= 2 ? saved.noFace !== false : true, v: 2 }))(local.get('settings', {})),
+  // v3: 30 photos per share, the most WhatsApp takes on an iPhone (see perShare). Before, all at once was what everybody had
+  settings: (({ v, ...saved }) => ({ strict: 2, ...saved, batch: v >= 3 ? saved.batch : 30, noFace: v >= 2 ? saved.noFace !== false : true }))(local.get('settings', {})),
   scan: { running: false, total: 0, done: 0, startIndex: 0, t0: 0, stage: {} },
   live: [],              // quick face-only grouping shown while scanning
   log: [],
@@ -240,7 +241,8 @@ function go(screen) {
  *  that before they sort a whole night, and one tap has to be enough to go on in a browser that can. */
 const CAN_SEND = (() => { try { return navigator.canShare({ files: [new File(['.'], 'photo.jpg', { type: 'image/jpeg' })] }); } catch (_) { return false; } })();
 /** The most photos one share can carry. Chrome and its relatives refuse more than 10 files, and all they say is "Permission denied"
- *  (MAX_SHARED_FILE_COUNT in Chromium's ShareServiceImpl.java). iPhones have no such limit. */
+ *  (MAX_SHARED_FILE_COUNT in Chromium's ShareServiceImpl.java). iPhones have no such limit, but WhatsApp does: it takes 30 from
+ *  another app (https://faq.whatsapp.com/425247423114725), and iPhones leave an app out of the list when there is too much for it. */
 let shareMost = local.get('shareMost', 0) || (/Android|Chrom(e|ium)\//.test(navigator.userAgent) ? 10 : Infinity);
 const perShare = () => Math.min(S.settings.batch || Infinity, shareMost);
 const ELSEWHERE = CAN_SEND || !/Android/.test(navigator.userAgent) ? null : /; wv\)/.test(navigator.userAgent) ? 'your browser' : 'Chrome';
@@ -282,7 +284,7 @@ const PICKER_WORDS = {
   da: 'Indstillinger|Aktuelt', de: 'Optionen|Aktuell', el: 'Επιλογές|Τρέχουσα', es: 'Opciones|Actual', fi: 'Valinnat|Nykyinen',
   fr: 'Options|Actuel', gu: 'વિકલ્પ|વર્તમાન', he: 'אפשרויות|נוכחי', hi: 'विकल्प|वर्तमान', hr: 'Opcije|Trenutačni',
   hu: 'Beállítások|Aktuális', id: 'Pilihan|Saat Ini', it: 'Opzioni|Attuale', ja: 'オプション|現在のフォーマット', kk: 'Опциялар|Ағымдағы',
-  kn: 'ಆಯ್ಕೆಗಳು|ಪ್ರಸ್ತುತ', ko: '옵션|현재', lt: 'Parinktys|Dabartinis', ml: 'ഓപ്ഷനുകൾ|നിലവിലെ', mr: 'पर्याय|सध्याचे',
+  kn: 'ಆಯ್ಕೆಗಳು|ಪ್ರಸ್ತುತ', ko: '옵션|현재', lt: 'Parinktys|Dabartinis', ml: 'ഓപ്ഷനുകൾ|നിലവിലുള്ളത്', mr: 'पर्याय|सध्याचे',
   ms: 'Pilihan|Semasa', nl: 'Opties|Huidig', nb: 'Valg|Nåværende', or: 'ବିକଳ୍ପଗୁଡ଼ିକ|ସାମ୍ପ୍ରତିକ', pa: 'ਵਿਕਲਪ|ਮੌਜੂਦਾ',
   pl: 'Opcje|Bieżący', pt: 'Opções|Atual', ro: 'Opțiuni|Actual', ru: 'Параметры|Текущий', sk: 'Možnosti|Aktuálny',
   sl: 'Možnosti|Trenutna', sv: 'Alternativ|Aktuellt', ta: 'விருப்பங்கள்|தற்போதையது', te: 'ఎంపికలు|ప్రస్తుతం',
@@ -1293,7 +1295,7 @@ $('sa-skip').addEventListener('click', () => { SA.i++; saAdvance(); if (SA.activ
 $('sa-stop').addEventListener('click', saStop);
 
 /* ---------------- settings ---------------- */
-function saveSettings() { local.set('settings', { noFace: S.settings.noFace, batch: S.settings.batch, strict: S.settings.strict, v: 2 }); }
+function saveSettings() { local.set('settings', { noFace: S.settings.noFace, batch: S.settings.batch, strict: S.settings.strict, v: 3 }); }
 
 $('open-settings').addEventListener('click', () => { fillSettings(); openSheet('sheet-settings'); });
 
@@ -1472,17 +1474,31 @@ function toastClock() {
 }
 document.addEventListener('visibilitychange', toastClock);
 
-/* ---------------- install tip (iPhone Safari, not yet on the Home Screen) ---------------- */
+/* ---------------- install tip (not yet on the Home Screen) ---------------- */
 (function installTip() {
-  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  $('install-tip').hidden = standalone || !IOS || local.get('tipDismissed', false);
-  $('install-tip-x').addEventListener('click', () => {
-    local.set('tipDismissed', true);
-    const tip = $('install-tip');
+  const tip = $('install-tip'), standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  tip.hidden = standalone || !IOS || local.get('tipDismissed', false);
+  const close = () => {
     if (reduceMotion()) { tip.hidden = true; return; }
     tip.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 180, easing: 'ease-out' }).onfinish = () => { tip.hidden = true; };
     setTimeout(() => { tip.hidden = true; }, 260);
+  };
+  $('install-tip-x').addEventListener('click', () => { local.set('tipDismissed', true); close(); });
+  /* Chrome on Android offers this by itself, in a bar at the bottom that lies on the Send button. So it stays quiet and the tip
+   * asks instead, with one tap: https://developer.mozilla.org/docs/Web/API/BeforeInstallPromptEvent */
+  window.addEventListener('beforeinstallprompt', (e) => {
+    if (!/Android/.test(navigator.userAgent)) return;
+    e.preventDefault();
+    const add = h('button', { type: 'button', class: 'link' }, 'Add to Home Screen');
+    add.addEventListener('click', () => {
+      e.prompt(); // (works once. If the answer is no, Chrome asks us again some other day)
+      e.userChoice.then((c) => logEvent(`Home Screen: ${c.outcome}`)).catch(() => {});
+      close();
+    });
+    $('install-how').replaceChildren('It can open like an app, even without a connection.', h('br'), add);
+    tip.hidden = local.get('tipDismissed', false);
   });
+  window.addEventListener('appinstalled', close);
 })();
 
 /* ---------------- wiring ---------------- */

@@ -69,7 +69,15 @@ screen, and the button opens a browser that can. Sorting the photos works in the
 - **On Android, Send failed for everybody with more than 10 photos.** Chrome and its relatives refuse to hand over more
   than 10 files at once and only say "Permission denied"
   ([source](https://github.com/chromium/chromium/blob/main/components/browser_ui/webshare/android/java/src/org/chromium/components/browser_ui/webshare/ShareServiceImpl.java)).
-  Build 60 sends 10 per tap there, says how many are left, and the next tap goes on with those.
+  Build 60 sends 10 per tap there, says how many are left, and the next tap goes on with those. A robot sent everything to
+  a small app that opens every photo it gets: all of them arrive in two taps on Android 8 to 15; build 58 sent nothing.
+- **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
+  iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
+  below 16 MB, WhatsApp's limit for one photo.
+- **Chrome's bar "Add to Home screen" lay on the Send button** (older Chromes). Build 61 keeps it away, and the tip on the
+  first screen offers the same with one tap.
+- **The big words on the first screen were larger on phones than in the tests**, and pushed the explanation behind the
+  button: phones measure the height with their browser bars folded away. Build 61.
 - **Chrome older than 91** cannot run the scanner. It says that the browser needs an update.
 
 ## How it is tested
@@ -104,16 +112,16 @@ say whether it works, not how fast a real phone is.
 
 | Android (emulator) | Browser | Result with build 60 |
 |---|---|---|
-| 8.0, 9 | Chrome 138, the last one for them | fine |
-| 10, also with 2 GB of memory | Chromium 162 | fine |
-| 11 | Chromium 162 | fine |
-| 12 | Chrome 91, Chromium 162 | fine |
-| 13, with 3 GB of memory | Chrome 109, Chromium 162 | fine |
-| 14 | Chromium 162 | fine |
+| 8.0, 9 | Chrome 138, the last one for them | fine, from the photo picker to photos that open in another app |
+| 10, also with 2 GB of memory | Chromium 162 | the same |
+| 11 | Chromium 162 | the same |
+| 12 | Chrome 91, Chromium 162 | fine, up to the share sheet |
+| 13, with 3 GB of memory | Chrome 109, Chromium 162 | fine, from the photo picker to photos that open in another app |
+| 14 | Chromium 162 | the same |
 | 14 | Chrome 113 (from 2023) | sorts the photos, but this Chrome closes itself when photos are handed to another app; its own fault, an update helps |
 | 14 | Firefox 162 | sorts the photos, cannot send them, says so |
-| 15 | Chrome 124, Chromium 162 | fine |
-| 16 | Chrome 133, Chromium 162 | fine |
+| 15 | Chrome 124, Chromium 162 | the same as 13 |
+| 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
 Not tested yet: iOS 15, 26.1 and 27.1, and a real iPhone on iOS 26. Android 17's emulator gives no result.
@@ -130,3 +138,4 @@ All on 24 December 2026.
 - Rounds 13 and 14, the start: the minute of waiting on Android 8 and 9 is gone (70 s became 6 s).
 - Rounds 15 to 20, robots that use the real photo pickers, and the browsers inside other apps. On iPhones a page inside
   another app scans and makes its copies as in Safari (iOS 18.6 and 26.5).
+- Round 21, more than 10 photos for one person, sent to an app that opens them: Android 8 to 15.

@@ -10,7 +10,7 @@
 'use strict';
 importScripts('heic.js' + self.location.search);
 
-const QUALITY = 0.92;
+const QUALITY = 0.92, LESS = 0.8, MOST = 16e6; // WhatsApp takes photos of up to 16 MB (https://faq.whatsapp.com/425247423114725)
 const now = () => performance.now();
 
 /* ---------- disk ---------- */
@@ -69,7 +69,7 @@ function writeOurs(bmp) {
   if (typeof writeJpeg === 'undefined') importScripts('jpeg.js' + self.location.search);
   const { width: w, height: h } = bmp, c = new OffscreenCanvas(w, Math.min(h, 256)), x = c.getContext('2d', { alpha: false, willReadFrequently: true });
   const strip = (top, rows) => { x.drawImage(bmp, 0, top, w, rows, 0, 0, w, rows); return x.getImageData(0, 0, w, rows).data; };
-  try { return writeJpeg(w, h, strip, QUALITY); } finally { c.width = c.height = 1; bmp.close(); }
+  try { const b = writeJpeg(w, h, strip, QUALITY); return b.size > MOST ? writeJpeg(w, h, strip, LESS) : b; } finally { c.width = c.height = 1; bmp.close(); }
 }
 
 async function toJpeg(file, info, small) {
@@ -85,6 +85,7 @@ async function toJpeg(file, info, small) {
       if (over) over.transferFromImageBitmap(bmp); // takes it over: no second copy in memory. (Chrome loses how the photo is turned)
       else c.getContext('2d', { alpha: false, colorSpace: 'display-p3' }).drawImage(bmp, 0, 0, c.width, c.height);
       blob = await c.convertToBlob({ type: 'image/jpeg', quality: QUALITY });
+      if (blob.size > MOST) blob = await c.convertToBlob({ type: 'image/jpeg', quality: LESS });
     } catch (e) {
       ours = !(await savesPictures());
       if (ours) step = -1; // the same photo once more, our way
