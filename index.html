@@ -135,7 +135,10 @@
   </footer>
 </div>
 
-<input type="file" id="picker" class="file-input" accept="image/*,.heic,.heif" multiple tabindex="-1" aria-hidden="true">
+<!-- accept is exactly image/*. Naming formats next to it (.heic) makes Safari on a Mac convert every photo to HEIC first
+     (before 26.4, https://bugs.webkit.org/show_bug.cgi?id=303803), and older Androids open the file browser instead of
+     the photo picker. On iPhones it changes nothing: their picker always converts to JPEG, one photo at a time. -->
+<input type="file" id="picker" class="file-input" accept="image/*" multiple tabindex="-1" aria-hidden="true">
 
 <!-- one person, opened in place under their line -->
 <div class="panel" id="person-panel" hidden>

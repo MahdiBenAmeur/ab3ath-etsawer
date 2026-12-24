@@ -84,6 +84,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /* ---------------- saved people (IndexedDB) ---------------- */
 const db = (() => {
   let p = null;
+  let memory = null; // where the browser refuses to store anything, names still work until the page is closed
   const open = () => p || (p = new Promise((res, rej) => {
     const r = indexedDB.open('ab3ath-v2', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('people', { keyPath: 'id', autoIncrement: true });
@@ -96,10 +97,28 @@ const db = (() => {
       const t = d.transaction('people', mode);
       const req = fn(t.objectStore('people'));
       t.oncomplete = () => res(req && req.result);
-      t.onerror = () => rej(t.error);
+      t.onerror = t.onabort = () => rej(t.error || new Error('storage refused'));
     });
   };
-  return { all: () => tx('readonly', (s) => s.getAll()), put: (v) => tx('readwrite', (s) => s.put(v)), del: (id) => tx('readwrite', (s) => s.delete(id)) };
+  // avatars are stored as plain bytes: private tabs on iPhones cannot store a Blob
+  const pack = async (v) => (v.avatar instanceof Blob ? { ...v, avatar: { type: v.avatar.type, bytes: await new Response(v.avatar).arrayBuffer() } } : v);
+  const unpack = (v) => (v.avatar && v.avatar.bytes ? { ...v, avatar: new Blob([v.avatar.bytes], { type: v.avatar.type }) } : v);
+  const all = async () => (memory ? [...memory.values()] : ((await tx('readonly', (s) => s.getAll())) || []).map(unpack));
+  return {
+    all,
+    put: async (v) => {
+      if (!memory) {
+        try { const rec = await pack(v); return await tx('readwrite', (s) => s.put(rec)); } catch (e) {
+          logEvent('This browser does not store names: ' + (e && e.message));
+          memory = new Map((await all().catch(() => [])).map((x) => [x.id, x]));
+        }
+      }
+      if (v.id == null) v.id = Date.now();
+      memory.set(v.id, v);
+      return v.id;
+    },
+    del: async (id) => (memory ? void memory.delete(id) : tx('readwrite', (s) => s.delete(id))),
+  };
 })();
 
 async function loadPeople() {
@@ -282,6 +301,8 @@ function onEngine(m) {
   } else if (m.type === 'error') {
     if (m.where === 'init') engineFailed(m.message);
     else { logEvent('Scan error: ' + m.message); if (S.scan.running) recoverScan(m.message); }
+  } else if (m.type === 'decode' || m.type === 'encode') {
+    pagePixels(m, S.engine.worker);
   } else if (m.type === 'avatar') {
     onAvatarFace(m);
   } else if (m.type === 'photo') {
@@ -289,6 +310,30 @@ function onEngine(m) {
   } else if (m.type === 'done') {
     if (m.jobId === S.scan.job && S.scan.running && S.scan.done >= S.scan.total) finishScan();
   }
+}
+
+/** iPhones before iOS 16.4 can only open and save pictures on the page itself, so the scanner asks us to (engine/oldphone.js). */
+async function pagePixels(m, worker) {
+  const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  try {
+    if (m.type === 'decode') {
+      const img = new Image(), url = URL.createObjectURL(m.file);
+      try {
+        await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('This photo cannot be opened here')); img.src = url; });
+        const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+      } finally { URL.revokeObjectURL(url); }
+      const data = ctx.getImageData(0, 0, c.width, c.height).data.buffer;
+      worker.postMessage({ type: 'page', id: m.id, w: c.width, h: c.height, data }, [data]);
+    } else {
+      c.width = m.w; c.height = m.h;
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(m.data), m.w, m.h), 0, 0);
+      const blob = await new Promise((res) => c.toBlob(res, m.mime, m.quality));
+      worker.postMessage({ type: 'page', id: m.id, blob });
+    }
+  } catch (e) { worker.postMessage({ type: 'page', id: m.id, error: String((e && e.message) || e) }); }
+  c.width = c.height = 0; // Safari keeps a canvas's memory until it is emptied
 }
 
 function renderEngine() {

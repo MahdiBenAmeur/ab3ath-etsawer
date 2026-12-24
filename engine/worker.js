@@ -17,27 +17,36 @@ let backend = 'wasm';
  *   asyncify  GPU, for browsers without it. 29 MB. Safari 26's compiler spends gigabytes of memory on this
  *             build a few seconds after the models load, and the iPhone closes the page
  *             (https://bugs.webkit.org/show_bug.cgi?id=304810), so Safari and every iPhone browser never get it.
- *   plain     CPU only, works everywhere. 15 MB. */
+ *   plain     CPU only, for browsers with WebAssembly SIMD (iOS 16.4+, Chrome 91+). 15 MB.
+ *   old       CPU only, without SIMD, from the last release that still had it: iPhones on iOS 15 to 16.3. Slow, but it works. */
 const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 const RUNTIMES = { // bytes: size on the wire, for the progress
   jspi: { js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169 },
   asyncify: { js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404 },
   plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270 },
+  old: { js: 'ort.wasm.min.js', wasm: 'ort-wasm.wasm', bytes: 1719964, cdn: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/' },
 };
 let runtime = 'plain';
+const cdn = () => RUNTIMES[runtime].cdn || ORT_CDN;
+// a function that uses one SIMD instruction: does this browser accept it?
+const SIMD = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+const OLD_PHONE = !SIMD || typeof OffscreenCanvas === 'undefined'; // iPhones before iOS 16.4
+if (OLD_PHONE) importScripts('oldphone.js' + self.location.search);
 
 /** Picks the build for this browser. mode: 'gpu' (when the browser can), 'cpu', or 'safe' (one thread, least memory). */
 async function loadRuntime(opts) {
-  runtime = 'plain';
+  runtime = SIMD ? 'plain' : 'old';
   if (opts.mode === 'gpu' && self.navigator && navigator.gpu && (JSPI || !opts.webkit || opts.runtime)) {
     try { if (await navigator.gpu.requestAdapter()) runtime = opts.runtime || (JSPI ? 'jspi' : 'asyncify'); } catch (_) { /* no usable GPU */ }
   }
-  backend = runtime === 'plain' ? 'wasm' : 'webgpu';
+  if (opts.mode !== 'gpu' && opts.runtime) { runtime = opts.runtime; if (!OLD_PHONE) importScripts('oldphone.js'); } // device tests
+  backend = runtime === 'plain' || runtime === 'old' ? 'wasm' : 'webgpu';
   postMessage({ type: 'step', step: 'runtime', backend, runtime });
-  importScripts(ORT_CDN + RUNTIMES[runtime].js);
-  ort.env.wasm.wasmPaths = ORT_CDN;
+  importScripts(cdn() + RUNTIMES[runtime].js);
+  ort.env.wasm.wasmPaths = cdn();
   // the GPU does the work in GPU mode, so extra CPU threads would only cost memory there
-  ort.env.wasm.numThreads = backend === 'wasm' && opts.mode !== 'safe' && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  ort.env.wasm.numThreads = runtime === 'plain' && opts.mode !== 'safe' && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  if (runtime === 'old') ort.env.wasm.simd = false;
   ort.env.logLevel = 'error';
 }
 
@@ -63,7 +72,7 @@ function now() { return performance.now(); }
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
 const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52385, 'r50.q8': 43765708, 'mbf.onnx': 32816, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332, 'check.json': 17145,
-  'ort-wasm-simd-threaded.jspi.wasm': 17920659, 'ort-wasm-simd-threaded.asyncify.wasm': 28747738, 'ort-wasm-simd-threaded.wasm': 14848852 };
+  'ort-wasm-simd-threaded.jspi.wasm': 17920659, 'ort-wasm-simd-threaded.asyncify.wasm': 28747738, 'ort-wasm-simd-threaded.wasm': 14848852, 'ort-wasm.wasm': 9758086 };
 
 /* Face fingerprint model, picked by the phone, never by the user:
  *   r50  ArcFace ResNet-50 (InsightFace w600k_r50): the accurate one, needs the GPU (~50 ms a face)
@@ -133,7 +142,7 @@ async function fetchModel(url, onBytes) {
 /** The runtime's own file is as big as the models. The first time, it comes down next to them (instead of after
  *  them, with the progress already at 100%); later the browser starts it straight from its cache. */
 async function fetchRuntime(onBytes) {
-  const url = ORT_CDN + RUNTIMES[runtime].wasm;
+  const url = cdn() + RUNTIMES[runtime].wasm;
   try { if (self.caches && await caches.match(url)) { onBytes(1, 1); return null; } } catch (_) { /* no cache storage here */ }
   return fetchModel(url, onBytes);
 }
@@ -194,11 +203,14 @@ async function init(base, opts) {
   let tCreate = 0;
   const perModel = opts.perModel || {};
   for (const k of ['det', 'yolox', 'osnet', 'face']) {
-    const graph = await coming[k];
+    let graph = await coming[k];
     const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
-    if (k === 'face') so.externalData = [{ path: FACE_MODEL + '.weights', data: unpackWeights(await coming.faceW) }];
-    if (k === 'osnet') so.externalData = [{ path: 'osnet_ain.weights', data: unpackWeights(await coming.osnetW) }];
+    if (coming[k + 'W']) {
+      const data = unpackWeights(await coming[k + 'W']);
+      if (runtime === 'old') graph = inlineWeights(new Uint8Array(graph), data);
+      else so.externalData = [{ path: (k === 'face' ? FACE_MODEL : 'osnet_ain') + '.weights', data }];
+    }
     const t = now();
     postMessage({ type: 'step', step: 'setup ' + k });
     sessions[k] = await ort.InferenceSession.create(graph, so);
