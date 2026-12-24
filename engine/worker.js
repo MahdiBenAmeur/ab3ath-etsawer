@@ -45,7 +45,7 @@ async function loadRuntime(opts) {
   importScripts(cdn() + RUNTIMES[runtime].js);
   ort.env.wasm.wasmPaths = cdn();
   // the GPU does the work in GPU mode, so extra CPU threads would only cost memory there
-  ort.env.wasm.numThreads = runtime === 'plain' && opts.mode !== 'safe' && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  ort.env.wasm.numThreads = runtime === 'plain' && opts.mode !== 'safe' && !opts.webkit && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
   if (runtime === 'old') ort.env.wasm.simd = false;
   ort.env.logLevel = 'error';
 }

@@ -5,7 +5,7 @@ import { groupPeople, PROFILES } from './engine/group.js';
    Everything runs on the phone. The heavy lifting is in engine/worker.js.
    ============================================================ */
 
-const BUILD = '57';
+const BUILD = '58';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1500,7 +1500,8 @@ async function registerServiceWorker() {
 /** Several processor cores are only allowed on an "isolated" page, and our service worker isolates it from the second
  *  load on. So a phone that scans on its processor loads the page twice the very first time, right at the start. */
 function reloadForCores() {
-  if (S.engine.mode !== 'cpu' || window.crossOriginIsolated !== false || S.picking || S.scan.running) return false;
+  // not on iPhones: with several cores the scanner froze on iOS 26.2 and took the page down on iOS 18.5
+  if (WEBKIT || S.engine.mode !== 'cpu' || window.crossOriginIsolated !== false || S.picking || S.scan.running) return false;
   if (!(navigator.serviceWorker && navigator.serviceWorker.controller)) return false;
   try {
     if (sessionStorage.getItem('ab3ath:reloaded')) return false;
