@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=64';
-import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=64';
+import { groupPeople, PROFILES } from './engine/group.js?v=65';
+import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=65';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '64';
+const BUILD = '65';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -167,6 +167,7 @@ S.engine = new Scanner({
     ready: syncModel,
     settled: startServiceWorker,
     photo: onPhoto,
+    another: (p) => Night.another(p),
     rescan,
     finished: finishScan,
     avatar: onAvatarFace,
@@ -273,8 +274,13 @@ function openElsewhere() { // https://developer.chrome.com/docs/android/intents
  * would have to be chosen again, with the wait for Safari. So engine/keep.js keeps a copy of the photos, what was found in them and
  * what was done with them, for a day at most. ab3ath goes on by itself in the same tab, and in a new one when somebody comes back
  * within the hour and has photos left to send. Otherwise the first screen offers it. */
+/* On Android there is one more reason. A photo from its photo picker is a copy the phone makes and, when it is busy, makes again; the
+ * new one is younger, and Chrome refuses to read a file that changed since it was chosen. So photos went missing in the middle of a scan
+ * or could not be sent (Android 14, Chromium 162, photos of 12 MB). There ab3ath goes on with its own copy as soon as it has one. */
+const OWN_COPY = /Android/.test(navigator.userAgent);
 const Night = {
   id: '', found: null, worker: null, off: false, timer: 0, asked: 0, waiting: new Map(),
+  hoping: new Map(), // photos the scanner could not open, until their copy is there
   falls: 0, // how often in a row the phone closed the page in the middle of this night's work
   /** The night of this tab. It is still known after the phone closed the page. */
   get mine() { try { return sessionStorage.getItem('ab3ath:night') || ''; } catch (_) { return ''; } },
@@ -289,6 +295,7 @@ const Night = {
         if (a.full) logEvent('No more photos are kept: ' + a.full);
         const p = a.copied && a.night === this.id && S.photos.find((x) => x.id === a.copied);
         if (p) p.shareFile = forSending(p.id, a.file, 'image/jpeg'); // the one on disk: the one in memory can go
+        if (a.kept && a.night === this.id) this.has(a.kept, a.file);
         this.answer(a.ask, a);
       };
       this.worker.onerror = (e) => { if (e.preventDefault) e.preventDefault(); this.stop((e && e.message) || 'it stopped'); };
@@ -302,8 +309,26 @@ const Night = {
     return new Promise((done) => { this.waiting.set(ask, done); setTimeout(() => this.answer(ask, {}), 10000); this.tell({ ...m, ask }); });
   },
   answer(ask, a) { const done = this.waiting.get(ask); this.waiting.delete(ask); if (done) done(a); },
+  /** This photo is on disk: from now on that is the one to scan and to send. */
+  has(id, file) {
+    const p = S.photos.find((x) => x.id === id), hope = this.hoping.get(id);
+    if (p && file) {
+      if (p.shareFile && p.shareFile.size === p.file.size) p.shareFile = forSending(id, file, p.file.type || 'image/jpeg'); // (not when it is a JPEG copy)
+      p.file = new File([file], p.file.name, { type: p.file.type });
+    }
+    if (p) p.settled = true;
+    this.hoping.delete(id);
+    if (hope) hope(!!(p && file));
+  },
+  /** The scanner cannot open this photo. A promise if another file of it may still come: true when it is there. */
+  another(p) {
+    if (!OWN_COPY || this.off || !this.id || p.settled) return null;
+    return new Promise((done) => { this.hoping.set(p.id, done); setTimeout(() => { if (this.hoping.get(p.id) === done) this.has(p.id, null); }, 60000); });
+  },
   stop(why) {
     this.off = true;
+    for (const hope of this.hoping.values()) hope(false);
+    this.hoping.clear();
     this.id = this.mine = '';
     local.set('kept', 1); // the next visit tidies up
     logEvent('Photos are not kept: ' + why);
@@ -319,7 +344,7 @@ const Night = {
       this.tell({ open: this.id, bytes: photos.reduce((s, p) => s + p.file.size, 0) });
     }
     this.write(); // the list first, then the photos
-    for (const p of photos) this.tell({ photo: p.id, file: p.file });
+    for (const p of photos) this.tell({ photo: p.id, file: p.file, back: OWN_COPY });
   },
   note(note) { if (this.id) this.tell({ note }); },
   /** When somebody was last here with photos left to send. (1: there are photos, but everybody has theirs) */
@@ -390,6 +415,7 @@ const Night = {
     S.excluded = new Map(rest.excluded.map(([k, list]) => [k, new Set(list)])); S.sent = new Map(rest.sent.map(([k, list]) => [k, new Set(list)]));
     for (const { id: n, file, copy, error, seen } of photos) {
       const p = asPhoto(n, file);
+      p.settled = true; // it comes from there
       if (copy) p.shareFile = forSending(n, copy, 'image/jpeg');
       p.error = error;
       if (seen) {

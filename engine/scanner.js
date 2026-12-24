@@ -199,6 +199,7 @@ export class Scanner {
         if (!this.fedAt) this.fedAt = performance.now();
         if (!lane.busy.length) lane.quiet = 0;
         lane.busy.push(p);
+        p.read = p.file;
         lane.w.postMessage({ type: 'photo', job: this.job, key: p.id, file: p.file });
       }
     }
@@ -240,7 +241,17 @@ export class Scanner {
       const [p] = lane.busy.splice(at, 1);
       lane.did++;
       if (m.job === this.job) {
-        if (p.doubt) { p.doubt = false; p.scan = 'waiting'; } else { // read while the page was hidden: read it again
+        const more = m.decodeError && (p.read !== p.file ? Promise.resolve(true) : this.on.another(p));
+        if (p.doubt) { p.doubt = false; p.scan = 'waiting'; } // read while the page was hidden: read it again
+        else if (more) { // it could not be opened, but another file of the same photo is there or on its way (see Night in app.js)
+          const { job } = this;
+          p.scan = 'held';
+          more.then((yes) => {
+            if (job !== this.job || p.scan !== 'held') return;
+            if (yes) p.scan = 'waiting'; else { p.scan = 'done'; this.on.photo(p, m); }
+            this.feed();
+          });
+        } else {
           p.scan = 'done';
           if (!m.error) this.model = this.stats.model;
           this.on.photo(p, m);
