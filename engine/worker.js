@@ -152,7 +152,9 @@ function inlineWeights(model, weights) {
 const SAVED_MODELS = 'ab3ath-models-v6', SAVED_RUNTIME = 'ab3ath-runtime-v2'; // the names in sw.js
 const PATIENCE = 8000; // ms without a single byte, then the rest of the file is asked for again
 let heard = 0;         // bytes that came in, all files together
+let offline = false;   // nothing has come in for a while. What did is kept, and it goes on by itself
 const within = (ms, work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ms); })]).finally(() => clearTimeout(t)); };
+const pause = (ms) => new Promise((r) => { const go = () => { clearTimeout(t); removeEventListener('online', go); r(); }, t = setTimeout(go, ms); addEventListener('online', go); });
 
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page. */
@@ -179,15 +181,18 @@ async function fetchModel(url, onBytes) {
         if (done) break;
         if (got + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
         out.set(value, got);
-        got += value.length; heard += value.length;
+        got += value.length; heard += value.length; offline = false;
         onBytes(got, size);
       }
-      if (got < size) { wrong++; throw new Error('too short'); }
+      if (got < size) { if (res.status !== 206) wrong++; throw new Error('too short'); }
     } catch (e) {
       stop.abort();
       misses = heard === before ? misses + 1 : 0; // slow is fine, as long as something comes in
-      if (misses > 3 || wrong > 3) throw new Error(`download: ${name}: ${e && e.message || e}`);
-      await new Promise((r) => setTimeout(r, 700 * misses * misses));
+      const answered = /^(HTTP|too )/.test(e && e.message);
+      if (answered && (misses > 3 || wrong > 3)) throw new Error(`download: ${name}: ${e.message}`);
+      if (!answered && misses > 2) offline = true;
+      onBytes(got, size); // tells the page we are still here
+      await pause(Math.min(6000, 700 * misses * misses));
     }
   }
   if (store) store.put(url, new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } })).catch(() => {});
@@ -296,7 +301,7 @@ async function init({ base, opts, kit }) {
   const report = () => {
     let got = 0, total = 0;
     for (const p of Object.values(progress)) { got += p[0]; total += p[1]; }
-    postMessage({ type: 'loading', got, total });
+    postMessage({ type: 'loading', got, total, offline });
   };
   const coming = {};
   for (const [k, f] of Object.entries(files)) {
@@ -658,8 +663,8 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
 let sideBySide = false;
 async function decode(file) {
-  const t = now(), size = await jpegSize(file).catch(() => null);
-  if (size) {
+  const t = now(), size = await photoSize(file).catch(() => null);
+  if (size && size.jpeg) {
     const frame = await openReduced(file, size).catch(() => null);
     if (frame) return workingCopy(frame, t);
   }
@@ -707,10 +712,17 @@ async function openReduced(file, size) {
     image.close(); return null; // not turned upright: open it the usual way
   } finally { d.close(); }
 }
-/** How many pixels a JPEG has once it is upright, from its first bytes. null: not a JPEG, or an odd one. */
-async function jpegSize(file) {
-  let from = 0, d = new DataView(await file.slice(0, 1 << 17).arrayBuffer()), turned = false;
-  if (d.byteLength < 12 || d.getUint16(0) !== 0xffd8) return null;
+/** How many pixels a photo has once it is upright, from its first bytes. null: another kind of picture, or an odd one. */
+async function photoSize(file) {
+  const d = new DataView(await file.slice(0, 1 << 17).arrayBuffer());
+  if (d.byteLength < 12) return null;
+  if (d.getUint16(0) === 0xffd8) return jpegSize(file, d);
+  if (d.getUint32(4) !== 0x66747970) return null; // "ftyp": an iPhone's own format
+  if (!self.heicInfo) importScripts('heic.js' + self.location.search);
+  return heicInfo(file);
+}
+async function jpegSize(file, d) {
+  let from = 0, turned = false;
   for (let p = 2, parts = 0; parts < 300; parts++) {
     if (p + 10 > from + d.byteLength) { // some cameras put megabytes of notes before the picture
       from = p; d = new DataView(await file.slice(p, p + (1 << 16)).arrayBuffer());
@@ -721,7 +733,7 @@ async function jpegSize(file) {
     if (kind === 0xe1) turned = turned || exifTurned(d, q + 4);
     if (kind >= 0xc0 && kind <= 0xcf && kind !== 0xc4 && kind !== 0xc8 && kind !== 0xcc) {
       const h = d.getUint16(q + 5), w = d.getUint16(q + 7);
-      return w && h ? (turned ? { w: h, h: w, turned } : { w, h, turned }) : null;
+      return w && h ? { w: turned ? h : w, h: turned ? w : h, turned, jpeg: true } : null;
     }
     p += 2 + d.getUint16(q + 2);
   }

@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=59';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=59';
+import { groupPeople, PROFILES } from './engine/group.js?v=60';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=60';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '59';
+const BUILD = '60';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -34,7 +34,7 @@ function groupOpts() {
 const S = {
   screen: 'home',
   engine: null,          // the scanner (engine/scanner.js)
-  photos: [],            // { id, shareFile, thumbUrl, count, error }
+  photos: [],            // { id, file, shareFile, thumbUrl, count, error }
   instances: [],         // { id, photoId, face, body, avatarUrl, size }
   groups: [],
   byInstance: new Map(), // instance id -> group
@@ -169,8 +169,7 @@ S.engine = new Scanner({
     finished: finishScan,
     avatar: onAvatarFace,
     giveUp() {
-      toast(S.engine.offline ? 'No connection yet. ab3ath needs it the first time, to get ready.'
-        : S.instances.length ? 'The scanner keeps stopping on this phone. These are the photos it could check.' : 'The scanner could not start on this phone.');
+      toast(S.instances.length ? 'The scanner keeps stopping on this phone. These are the photos it could check.' : 'The scanner could not start on this phone.');
       dropUnscanned();
     },
   },
@@ -186,22 +185,23 @@ function syncModel() {
   loadPeople().then(relearnPeople);
 }
 
+const NO_CONNECTION = 'No connection. It continues when you are back online.';
 function renderEngine() {
   const line = $('engine-line'), text = $('engine-text');
   line.dataset.state = S.engine.state;
   const arc = line.querySelector('.arc');
   if (S.engine.state === 'loading') {
     arc.style.setProperty('--off', String(100 - Math.max(4, S.engine.pct * 0.9)));
-    text.textContent = S.engine.pct < 100 ? `Getting ready  ${S.engine.pct}%` : 'Almost ready';
+    text.textContent = S.engine.offline ? NO_CONNECTION : S.engine.pct < 100 ? `Getting ready  ${S.engine.pct}%` : 'Almost ready';
   } else if (S.engine.state === 'ready') {
     arc.style.setProperty('--off', '0');
     text.textContent = 'Ready. Nothing leaves your phone.';
   } else {
     arc.style.setProperty('--off', '100');
-    text.textContent = S.engine.offline ? 'No connection. It continues when you are back online.'
+    text.textContent = S.engine.offline ? NO_CONNECTION
       : WEBKIT ? 'ab3ath could not start here. Update iOS and try again.' : 'ab3ath could not start here. Update Chrome, then open it there.';
   }
-  renderScanTitle();
+  if (S.scan.running) { renderScanTitle(); updateScanCount(); }
 }
 
 /* ---------------- screens ---------------- */
@@ -249,7 +249,10 @@ $('picker').addEventListener('change', (e) => {
   if (files.length) scanFiles(files);
 });
 
-function extFor(type) { return type === 'image/png' ? 'png' : type === 'image/heic' ? 'heic' : type === 'image/webp' ? 'webp' : 'jpg'; }
+function extFor(type) { return type === 'image/png' ? 'png' : /hei[cf]/.test(type) ? 'heic' : type === 'image/webp' ? 'webp' : 'jpg'; }
+/** The file a friend gets: the photo itself, under a plain name. */
+const forSending = (id, file, type) => new File([file], `photo-${String(id).padStart(3, '0')}.${extFor(type)}`, { type });
+const isHeic = (file) => /^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name);
 
 /** Scans these photos: a new batch, more for the one on screen, or more in the middle of a scan. */
 function scanFiles(files) {
@@ -259,8 +262,7 @@ function scanFiles(files) {
   const first = S.photos.length;
   const added = files.map((file) => {
     const id = S.nextPhoto++;
-    const type = file.type || 'image/jpeg';
-    return { id, file, shareFile: new File([file], `photo-${String(id).padStart(3, '0')}.${extFor(type)}`, { type }), thumbUrl: '', count: 0, error: null };
+    return { id, file, shareFile: isHeic(file) && Copies.careful() !== 'off' ? null : forSending(id, file, file.type || 'image/jpeg'), thumbUrl: '', count: 0, error: null }; // null: Copies makes one
   });
   S.photos.push(...added);
   if (!during) S.scan = { running: true, done: first, startIndex: first, t0: performance.now(), stage: {} };
@@ -297,6 +299,7 @@ function dropUnscanned() {
   regroup();
   renderResults(true);
   go('results');
+  Copies.next();
 }
 /** Photos come back in any order; the matching should not depend on it. */
 function inPhotoOrder() { S.instances.sort((a, b) => a.photoId - b.photoId || a.id - b.id); }
@@ -311,6 +314,7 @@ function renderScanTitle() {
   if (!S.scan.running) return;
   const e = S.engine;
   $('scan-title').textContent = e.state === 'ready' ? 'Finding people'
+    : e.offline ? 'No connection'
     : S.scan.done > S.scan.startIndex ? 'One moment' // a scanner stopped and a new one is starting
       : e.pct > 0 && e.pct < 100 ? `Getting ready ${e.pct}%` : 'Getting ready';
 }
@@ -322,7 +326,8 @@ function updateScanCount() {
   // time left from the real pace since the scanner got the first photo (not counting the wait to get ready)
   const done = S.scan.done - S.scan.startIndex, left = S.scan.total - S.scan.done;
   let eta = '';
-  if (S.engine.fedAt && done >= 3 && left > 0) {
+  if (S.engine.offline && S.engine.state !== 'ready') eta = 'Your photos wait here. It continues when you are back online.';
+  else if (S.engine.fedAt && done >= 3 && left > 0) {
     const s = Math.ceil(((performance.now() - S.engine.fedAt) / done) * left / 1000);
     eta = s <= 3 ? 'Almost done' : s < 60 ? `About ${s} s left` : `About ${Math.ceil(s / 60)} min left`;
   }
@@ -430,6 +435,7 @@ function finishScan() {
   regroup();
   renderResults(true);
   go('results');
+  Copies.next();
 }
 
 $('stop-scan').addEventListener('click', () => {
@@ -598,8 +604,7 @@ function personRow(g, staggerIndex) {
     h('span', { class: 'row-name' + (g.name ? '' : ' unnamed') }, name), meta);
   const pop = done && justSent.has(g.anchor);
   if (pop) justSent.delete(g.anchor);
-  const pill = h('button', { class: 'pill' + (done ? ' done' : '') + (pop ? ' pop' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` },
-    done ? 'Sent' : 'Send');
+  const pill = h('button', { class: 'pill' + (done ? ' done' : '') + (pop ? ' pop' : ''), type: 'button', 'aria-label': `Send ${n} photos to ${g.name || 'this person'}` }, pillLabel(g));
   pill.addEventListener('click', () => shareGroup(g, pill));
   const li = h('li', { class: 'row' + (saCurrent() === g ? ' next' : ''), 'data-anchor': g.anchor }, main, pill);
   if (staggerIndex >= 0 && staggerIndex < 12 && !reduceMotion()) { li.classList.add('entering'); li.style.animationDelay = `${60 + staggerIndex * 45}ms`; }
@@ -637,6 +642,103 @@ function nameInRow(anchor, main) {
   input.addEventListener('blur', () => finish(true));
 }
 
+/* ---------------- iPhone originals: JPEG copies for sending ---------------- */
+/* An iPhone hands its photos over much faster when it does not convert them first. They come as HEIC then, which WhatsApp can
+ * show as a file and older phones cannot open. So engine/copies.js converts them while the results are already on screen:
+ * whoever was tapped first, then the people from the top of the list. */
+const Copies = {
+  worker: null, now: null, timer: 0, wanted: null, made: 0, failed: 0, ms: 0,
+  left: (photos) => photos.filter((p) => !p.shareFile).length,
+  /** Starts on the next copy, unless one is being made or a scan needs the phone. */
+  next() {
+    if (this.now || S.scan.running) return;
+    const open = (p) => !p.shareFile;
+    const first = [this.wanted && S.byInstance.get(this.wanted.anchor), panelOpen && currentGroup(), saCurrent(), ...mainGroups(), ...onceGroups()];
+    let p = null;
+    for (const g of first) if (g && (p = photosFor(g).find(open))) break;
+    p = p || S.photos.find(open);
+    const { flight } = S.engine, noted = flight.note && flight.note.phase === 'copy';
+    if (!p) { if (noted) flight.clear(); return; }
+    if (!this.worker) {
+      const w = this.worker = new Worker('engine/copies.js?v=' + BUILD);
+      w.onmessage = ({ data: m }) => { if (w === this.worker && this.now && this.now.id === m.id) this.done(this.now, m); };
+      w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); if (w === this.worker) this.stuck((e && e.message) || 'it stopped'); };
+      local.set('copiesLeft', true); // on disk, to be tidied up after the page is closed
+    }
+    if (!noted) flight.set('copy');
+    this.now = p;
+    this.watch(45);
+    this.worker.postMessage({ id: p.id, file: p.file, small: this.careful() === 'small' });
+  },
+  /** No answer for this many seconds with the page on screen: it is stuck. */
+  watch(seconds) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { if (document.hidden) this.watch(seconds); else this.stuck('no answer'); }, seconds * 1000);
+  },
+  stuck(why) {
+    const p = this.now;
+    if (this.worker) this.worker.terminate();
+    this.worker = null;
+    if (p) this.done(p, null, why);
+  },
+  done(p, m, why = m && m.error) {
+    clearTimeout(this.timer);
+    this.now = null;
+    if (S.photos.includes(p)) {
+      if (why) { this.failed++; logEvent(`No JPEG copy of photo ${p.id}: ${why}. It goes out as it is`); } else { this.made++; this.ms += m.ms; }
+      p.shareFile = why ? forSending(p.id, p.file, p.file.type || 'image/heic') : forSending(p.id, m.file, 'image/jpeg');
+    }
+    this.show();
+    setTimeout(() => this.next()); // not from here: with hundreds of them the stack would grow
+  },
+  /**
+   * Send was tapped before their copies were ready: they go first. A tap can open the share sheet for the next five seconds;
+   * when it takes longer, the phone wants another tap. Resolves like shareGroup.
+   */
+  want(g, photos, btn) {
+    const again = this.progress(g) != null && this.wanted.total; // the same button once more
+    this.unwant();
+    return new Promise((answer) => {
+      this.wanted = { anchor: g.anchor, photos, btn, answer, until: performance.now() + 4500, total: again || this.left(photos) };
+      this.show();
+      this.next();
+    });
+  },
+  unwant() {
+    const w = this.wanted, g = w && S.byInstance.get(w.anchor);
+    this.wanted = null;
+    if (g) refreshSend(g);
+    if (w) w.answer(false);
+  },
+  /** How far the tapped person's photos are, in percent. null: nobody is waiting for this one. */
+  progress(g) {
+    const w = this.wanted;
+    return w && g && S.byInstance.get(w.anchor) === g ? Math.round(100 * (1 - this.left(w.photos) / w.total)) : null;
+  },
+  show() {
+    const w = this.wanted;
+    if (!w) return;
+    const g = S.byInstance.get(w.anchor);
+    if (!g) { this.unwant(); return; }
+    if (this.left(w.photos)) { refreshSend(g); return; }
+    this.wanted = null;
+    const tapCounts = navigator.userActivation ? navigator.userActivation.isActive : performance.now() < w.until;
+    refreshSend(g);
+    if (tapCounts) shareGroup(g, w.btn).then(w.answer);
+    else { toast(`${g.name ? `${g.name}'s photos are` : 'The photos are'} ready. Tap Send.`); w.answer(false); }
+  },
+  clear() {
+    this.unwant();
+    clearTimeout(this.timer);
+    if (this.now) { this.now = null; this.worker.terminate(); this.worker = null; } // it was busy with a photo nobody needs any more
+    if (this.worker) this.worker.postMessage({ empty: true });
+    this.made = this.failed = this.ms = 0;
+  },
+  /* A page that dies of too little memory while making copies: smaller ones the next time, then none (the originals are sent). */
+  careful() { const c = local.get('copies', null); return c && c.ua === navigator.userAgent ? c.how : ''; },
+  tooMuch() { local.set('copies', { how: this.careful() ? 'off' : 'small', ua: navigator.userAgent }); },
+};
+
 /* ---------------- sharing ---------------- */
 let shareBusy = false;
 /** Must run straight from a tap: no awaiting before navigator.share, or the phone refuses. */
@@ -649,13 +751,14 @@ function shareGroup(g, btn) {
   const pool = left.length ? left : all; // everything sent already: send it all again
   const size = S.settings.batch > 0 ? S.settings.batch : pool.length;
   const slice = pool.slice(0, size);
-  const files = slice.map((p) => p.shareFile);
   const who = g.name || 'this person';
   if (!navigator.share || !navigator.canShare) {
     toast('This browser cannot share photos to other apps. Open ab3ath on your phone to send them.');
     logEvent('Share not supported here');
     return Promise.resolve(false);
   }
+  if (Copies.left(slice)) return Copies.want(g, slice, btn);
+  const files = slice.map((p) => p.shareFile);
   if (!navigator.canShare({ files })) {
     toast(`Your phone would not share ${files.length} photos at once. Try fewer per share in Settings.`);
     logEvent(`canShare false for ${files.length} files`);
@@ -884,8 +987,19 @@ function renderSuggestion(g) {
   }));
 }
 
+/** Only the words change, not the rows: this runs for every copy that gets ready. */
+function refreshSend(g) {
+  for (const li of document.querySelectorAll(`.rows [data-anchor="${g.anchor}"]`)) li.querySelector('.pill').textContent = pillLabel(g);
+  if (panelOpen && currentGroup() === g) updateSheetSend(g);
+  renderSendAll();
+}
+function pillLabel(g) {
+  const pct = Copies.progress(g);
+  return pct != null ? `${pct}%` : sendState(g).done ? 'Sent' : 'Send';
+}
 function sendLabel(g) {
-  const st = sendState(g);
+  const st = sendState(g), pct = Copies.progress(g);
+  if (pct != null) return `Getting ready ${pct}%`;
   if (!st.total) return 'Nothing selected';
   if (st.done) return `Sent. Send ${st.total} again`;
   if (st.partial) return `Send the other ${st.left}`;
@@ -1077,7 +1191,8 @@ function renderSendAll() {
   const g = saCurrent();
   const btn = $('send-all');
   btn.classList.toggle('next', !!g);
-  btn.querySelector('span').textContent = g ? `Send to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
+  const pct = Copies.progress(g);
+  btn.querySelector('span').textContent = pct != null ? `Getting ready ${pct}%` : g ? `Send to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
   $('sa-line').hidden = !!g;
   $('sa-skip').hidden = !g;
   $('sa-stop').hidden = !g;
@@ -1175,6 +1290,7 @@ $('st-copy').addEventListener('click', async () => {
 function resetBatch(log) {
   S.scan.running = false;
   S.engine.clear();
+  Copies.clear();
   syncModel();
   for (const p of S.photos) if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
   for (const i of S.instances) URL.revokeObjectURL(i.avatarUrl);
@@ -1200,7 +1316,7 @@ function reportText() {
     `Matching: ${(STRICT[S.settings.strict] || STRICT[2]).label}`,
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
     `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
-    `Can share files: ${navigator.canShare ? 'yes' : 'no'}`,
+    `Can share files: ${navigator.canShare ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
     `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
     ...(S.log.length ? S.log : ['(no events yet)']),
@@ -1314,7 +1430,8 @@ async function registerServiceWorker() {
 (async function boot() {
   local.del('forceWasm'); // builds before 57
   const crash = await S.engine.prepare();
-  if (crash && crash.phase === 'scan') toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
+  if (crash && crash.phase === 'copy') Copies.tooMuch();
+  if (crash && /scan|copy/.test(crash.phase)) toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
   await registerServiceWorker();
   S.engine.begin();
   await loadPeople();
@@ -1322,6 +1439,12 @@ async function registerServiceWorker() {
   $('screen-home').classList.add('entering');
   setTimeout(() => $('screen-home').classList.remove('entering'), 700);
   demo.start();
+  if (local.get('copiesLeft', false)) { // copies of the last visit
+    local.del('copiesLeft');
+    const w = new Worker('engine/copies.js?v=' + BUILD);
+    w.onmessage = w.onerror = () => w.terminate();
+    w.postMessage({ tidy: true });
+  }
 })();
 
 // exposed for testing in the browser console

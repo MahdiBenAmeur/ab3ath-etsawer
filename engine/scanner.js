@@ -8,7 +8,7 @@
  *         a phone with two fast and four slow cores busy. When memory is short: four, then two, then one
  *   safe  one scanner on the other runtime, which has a different set of bugs */
 export const WEBKIT = /Apple/.test(navigator.vendor || ''); // Safari, and every browser on an iPhone
-const ENGINE = 2; // the graphics engine. 2, from build 60: our own. Phones that failed with the one before get another try
+const ENGINE = 2; // the graphics engine. 2, from build 61: our own. Phones that failed with the one before get another try
 
 const IN_A_ROW = 4;      // burst shots are only recognised by the scanner that saw the shot before, so each takes a few in a row
 const READ_AHEAD = 4;    // gpu: photos handed over early, so the next one is already open when the chip is free
@@ -83,7 +83,7 @@ export class Scanner {
     await this.choose();
     if (crash) {
       this.log(`Last time the phone closed the page (${crash.phase}, ${crash.way})`);
-      if (crash.way === this.way) {
+      if (crash.phase !== 'copy' && crash.way === this.way) {
         this.lanes = Math.min(this.lanes, crash.running || 1); // down from what really ran, not from what was planned
         this.stepDown('The phone closed the page', 14);
       }
@@ -93,9 +93,10 @@ export class Scanner {
   begin() {
     while (this.crew.length) this.dismiss(this.crew[0]);
     this.state = 'loading';
+    this.offline = false;   // no connection: loading waits for it
     this.pct = 0;
     this.kit = null;
-    if (!this.running) this.flight.set('start');
+    this.flight.set(this.running ? 'scan' : 'start');
     this.hire();
     this.on.state();
   }
@@ -193,7 +194,7 @@ export class Scanner {
   heard(lane, m) {
     lane.quiet = 0;
     if (m.type === 'loading') {
-      if (this.state === 'loading') { this.pct = m.total ? Math.round((m.got / m.total) * 100) : 0; this.on.state(); }
+      if (this.state === 'loading') { this.pct = m.total ? Math.round((m.got / m.total) * 100) : 0; this.offline = !!m.offline; this.on.state(); }
     } else if (m.type === 'step') {
       lane.step = m.step;
     } else if (m.type === 'ready') {
@@ -282,14 +283,16 @@ export class Scanner {
     this.state = 'error';
     this.error = why;
     this.offline = !!offline;
+    this.waited = 0;
     this.flight.clear();
     this.on.state();
-    if (this.running) { this.stop(); this.on.giveUp(why); }
+    if (this.running && !offline) { this.stop(); this.on.giveUp(why); } // without a connection the photos wait here
   }
   /** Nobody should sit in front of a scanner that stopped answering. Counted only while the page is on screen (a locked
    *  phone pauses everything, and that is fine). */
   tick() {
     if (document.hidden) return;
+    if (this.state === 'error' && this.offline && ++this.waited > 15) this.begin();
     for (const lane of [...this.crew]) {
       lane.quiet++;
       if (lane.ready) {
@@ -325,7 +328,8 @@ class Flight {
     window.addEventListener('pagehide', () => this.update(true));
     window.addEventListener('pageshow', () => this.update());
   }
-  /** 'start' the scanner, 'pick' photos, 'scan' them, and 'after': the seconds after the work, when Safari 26 used to die */
+  /** 'start' the scanner, 'pick' photos, 'scan' them, 'after': the seconds after the work, when Safari 26 used to die, and
+   *  'copy': making JPEG copies (app.js), which has nothing to do with the way of scanning */
   set(phase) {
     clearTimeout(this.timer);
     this.note = { phase };
