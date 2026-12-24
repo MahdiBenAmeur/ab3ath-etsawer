@@ -7,7 +7,12 @@
  "ios": [
   {
    "os": "macos-15",
-   "pick": "18.6|iPhone 16|heic|8|gpu;17.5|iPhone 12 Pro|heic|8|gpu",
+   "pick": "17.5|iPhone 12 Pro|heic|8|gpu",
+   "runs": ""
+  },
+  {
+   "os": "macos-26",
+   "pick": "26.5|iPhone 17|heic|8|gpu",
    "runs": ""
   }
  ],

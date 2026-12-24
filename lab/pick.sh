@@ -5,7 +5,11 @@
 set -u
 VER=$1; DEV=$2; KIND=$3; N=${4:-12}; TARGET=${5:-}
 RUN="pick-ios${VER}-$(echo "$DEV" | tr -d ' ()')-$KIND${TARGET:+-$TARGET}"; LOG=/tmp/lab/$RUN.jsonl; mkdir -p /tmp/lab
-RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" --arg d "$DEV" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | select((.supportedDeviceTypes // []) | length == 0 or any(.name==$d))][0].identifier // empty')
+runtime() { xcrun simctl list runtimes -j | jq -r --arg v "$VER" --arg d "$DEV" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | select((.supportedDeviceTypes // []) | length == 0 or any(.name==$d))][0].identifier // empty'; }
+RT=$(runtime)
+if [ -z "$RT" ]; then # an older iOS than this machine came with: Apple still has it
+  echo "fetching iOS $VER"; xcodebuild -downloadPlatform iOS -buildVersion "$VER" > "/tmp/lab/fetch-$VER.txt" 2>&1; for i in $(seq 1 40); do RT=$(runtime); [ -n "$RT" ] && break; sleep 3; done
+fi
 other() { xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | .identifier as $r | (.supportedDeviceTypes // [])[] | select(.name|startswith("iPhone")) | $r + " " + .name][0] // empty'; }
 if [ -z "$RT" ]; then W=$(other); [ -n "$W" ] && { RT=${W%% *}; DEV=${W#* }; echo "iOS $VER is here for the $DEV only"; }; fi
 DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
