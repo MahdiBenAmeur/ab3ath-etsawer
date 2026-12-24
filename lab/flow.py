@@ -13,7 +13,7 @@ Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgon
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page), ownjpeg. This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
 """
-import asyncio, json, os, sys, threading, time
+import asyncio, json, os, re, sys, threading, time
 from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.async_api import async_playwright
@@ -622,13 +622,19 @@ async def t_cannotsend(b):
 
 
 async def t_pickhint(b):
-    print('the line that makes the photo picker of an iPhone faster')
-    for ua, wants in ((IPHONE % ('18_7', '27.2'), 'Faster: in the picker tap •••, Options, Current'), (IPHONE % ('18_6', '18.6'), 'Faster: in the picker tap Options, Current'),
-                      (IPHONE % ('16_6', '16.6'), ''), (ANDROID % ('', ''), '')):
+    print('the guide that makes the photo picker of an iPhone faster')
+    for ua, wants in ((IPHONE % ('18_7', '27.2'), ['Choose photos below, then tap  at the bottom left', 'Tap Options']), (IPHONE % ('18_6', '18.6'), ['Choose photos below, then tap  at the bottom right']),
+                      (IPHONE % ('17_5', '17.5'), ['Choose photos below, then tap Options at the bottom']), (IPHONE % ('16_6', '16.6'), []), (ANDROID % ('', ''), [])):
         async with Phone(b, user_agent=ua, service_workers='block') as p:
-            await p.open('?mode=cpu', ready=False); line = p.pg.locator('#pick-hint'); text = await line.inner_text() if await line.is_visible() else ''
-            check(ua.split('(')[1].split(';')[0] + ' ' + ua.split('Version/')[-1][:4], text == wants, text)
-            if '•' not in wants: continue
+            await p.open('?mode=cpu', ready=False); line = p.pg.locator('#pick-hint'); name = ua.split('(')[1].split(';')[0] + ' ' + ua.split('Version/')[-1][:4]
+            if not wants: check(name + ' does not need it', not await line.is_visible()); continue
+            await line.locator('button').click(); await p.pg.wait_for_timeout(600)
+            text = await p.js("() => [...document.querySelectorAll('#fa-steps li')].map(e => e.textContent)")
+            check(name, text == wants + ['Scroll to the last list and tap Current', 'Close it at the top and pick your photos'], text)
+            check('everything on the screen', await p.js("() => { const r = document.getElementById('fa-pick').getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight; }"))
+            async with p.pg.expect_file_chooser(timeout=5000) as fc: await p.pg.locator('#fa-pick').click()
+            await fc.value; await p.pg.wait_for_timeout(500); check('its button opens the photos', await p.pg.locator('#sheet-faster').is_hidden())
+            if '27.2' not in ua: continue
             await p.ready(); await p.pick(p.files('meetup', 2)); await p.done(); await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(500)
             check('stays after photos that were converted', await line.is_visible())
             await p.pick(originals(p.files('meetup', 2))); await p.done(); await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(500)
@@ -637,13 +643,24 @@ async def t_pickhint(b):
 
 
 async def t_pickwords(b):
-    print("the same line, in the words of the phone's language")
+    print("the same guide, in the words of the phone's language")
     for lang, wants in (('fr-FR', 'Options, Actuel'), ('ar-TN', 'الخيارات, الحالي'), ('de-DE', 'Optionen, Aktuell'), ('zh-Hant-TW', '選項, 目前'), ('zh-CN', '选项, 当前'), ('en-GB', 'Options, Current'), ('sw-KE', 'Options, Current')):
         async with Phone(b, user_agent=IPHONE % ('18_7', '26.5'), locale=lang, service_workers='block') as p:
-            await p.open('?mode=cpu', ready=False); text = await p.pg.locator('#pick-hint').inner_text()
-            places = await p.js("() => [...document.querySelectorAll('#pick-hint b')].map(e => Math.round(e.getBoundingClientRect().left))")
-            check(lang, text == 'Faster: in the picker tap •••, ' + wants and places == sorted(places) and not p.errs, [text, places, p.errs])
-            if lang in ('fr-FR', 'ar-TN'): await p.shot('pickwords-' + lang[:2])
+            await p.open('?mode=cpu', ready=False); await p.pg.locator('#pick-hint button').click(); await p.pg.wait_for_timeout(500)
+            text = await p.js("() => [...document.querySelectorAll('#fa-steps b')].map(e => e.textContent).join(', ')"); first = await p.pg.locator('#fa-steps li').first.inner_text()
+            check(lang, text == wants and first.rstrip().endswith('right' if lang[:2] == 'ar' else 'left') and not p.errs, [text, first, p.errs])
+
+
+async def t_oldcss(b):
+    print('a browser that does not know svh, dvh and :has() (Chrome before 105)')
+    async def old(r):
+        x = await r.fetch(); await r.fulfill(response=x, body=re.sub(r'(?<=\d)[sd]vh', 'xvh', await x.text()).replace(':has(', ':nohas('))
+    async with Phone(b, service_workers='block') as p:
+        await p.ctx.route('**/styles.css*', old); await p.open('?mode=cpu')
+        size = await p.js("() => parseFloat(getComputedStyle(document.querySelector('.hero')).fontSize)"); check('the headline is large', size > 40, size)
+        check('blue to the edge', await p.js("() => getComputedStyle(document.documentElement).backgroundColor") == 'rgb(31, 79, 163)')
+        await p.pick(p.files('meetup', 2)); await p.done(); await p.pg.locator('.rows .pill').first.click(); await p.pg.wait_for_selector('.pill.done', timeout=15000); await p.pg.wait_for_timeout(500)
+        check('Sent can be read', await p.js("() => getComputedStyle(document.querySelector('.pill.done').closest('.row')).backgroundColor") == 'rgba(0, 0, 0, 0)'); check('no errors', not p.errs, p.errs)
 
 
 async def t_chip(b):
