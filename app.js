@@ -241,8 +241,12 @@ function go(screen) {
 const CAN_SEND = (() => { try { return navigator.canShare({ files: [new File(['.'], 'photo.jpg', { type: 'image/jpeg' })] }); } catch (_) { return false; } })();
 const ELSEWHERE = CAN_SEND || !/Android/.test(navigator.userAgent) ? null : /; wv\)/.test(navigator.userAgent) ? 'your browser' : 'Chrome';
 function openElsewhere() { // https://developer.chrome.com/docs/android/intents
-  const app = ELSEWHERE === 'Chrome' ? `package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome')};` : '';
-  location.href = `intent://${location.host}${location.pathname}#Intent;scheme=${location.protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;${app}end`;
+  const chrome = ELSEWHERE === 'Chrome';
+  const app = chrome ? `package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome')};` : '';
+  const link = `intent://${location.host}${location.pathname}#Intent;scheme=${location.protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;${app}end`;
+  // An app that does not know such links would show an error instead of ab3ath. In a frame nobody sees, nothing happens then
+  if (chrome) location.href = link; else { const f = h('iframe', { src: link, hidden: '' }); document.body.append(f); setTimeout(() => f.remove(), 3000); }
+  setTimeout(() => { if (!document.hidden) toast(`Did not open? Open the menu of this ${chrome ? 'browser' : 'app'}, then ${chrome ? 'Share, then Chrome' : 'Open in browser'}.`); }, 2500);
 }
 
 /* ---------------- picking and scanning ---------------- */
