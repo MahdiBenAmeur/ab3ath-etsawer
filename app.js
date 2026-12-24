@@ -239,6 +239,10 @@ function go(screen) {
 /** Firefox on Android and the browsers inside other apps (Instagram, TikTok) cannot hand photos to WhatsApp. People have to hear
  *  that before they sort a whole night, and one tap has to be enough to go on in a browser that can. */
 const CAN_SEND = (() => { try { return navigator.canShare({ files: [new File(['.'], 'photo.jpg', { type: 'image/jpeg' })] }); } catch (_) { return false; } })();
+/** The most photos one share can carry. Chrome and its relatives refuse more than 10 files, and all they say is "Permission denied"
+ *  (MAX_SHARED_FILE_COUNT in Chromium's ShareServiceImpl.java). iPhones have no such limit. */
+let shareMost = local.get('shareMost', 0) || (/Android|Chrom(e|ium)\//.test(navigator.userAgent) ? 10 : Infinity);
+const perShare = () => Math.min(S.settings.batch || Infinity, shareMost);
 const ELSEWHERE = CAN_SEND || !/Android/.test(navigator.userAgent) ? null : /; wv\)/.test(navigator.userAgent) ? 'your browser' : 'Chrome';
 function openElsewhere() { // https://developer.chrome.com/docs/android/intents
   const chrome = ELSEWHERE === 'Chrome';
@@ -272,8 +276,22 @@ $('picker').addEventListener('change', (e) => {
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** Safari stopped telling the iOS version after 18, but not its own, which is the same number. */
 const iosVersion = Math.max(...['Version/', ' OS '].map((w) => parseInt(navigator.userAgent.split(w)[1], 10) || 0));
+/** What the picker calls these two in the phone's language, from the iPhone's own texts (lab/words.py). */
+const PICKER_WORDS = {
+  ar: 'الخيارات|الحالي', bg: 'Опции|Настоящ', bn: 'অপশন|বর্তমান', ca: 'Opcions|Actual', cs: 'Volby|Aktuální',
+  da: 'Indstillinger|Aktuelt', de: 'Optionen|Aktuell', el: 'Επιλογές|Τρέχουσα', es: 'Opciones|Actual', fi: 'Valinnat|Nykyinen',
+  fr: 'Options|Actuel', gu: 'વિકલ્પ|વર્તમાન', he: 'אפשרויות|נוכחי', hi: 'विकल्प|वर्तमान', hr: 'Opcije|Trenutačni',
+  hu: 'Beállítások|Aktuális', id: 'Pilihan|Saat Ini', it: 'Opzioni|Attuale', ja: 'オプション|現在のフォーマット', kk: 'Опциялар|Ағымдағы',
+  kn: 'ಆಯ್ಕೆಗಳು|ಪ್ರಸ್ತುತ', ko: '옵션|현재', lt: 'Parinktys|Dabartinis', ml: 'ഓപ്ഷനുകൾ|നിലവിലെ', mr: 'पर्याय|सध्याचे',
+  ms: 'Pilihan|Semasa', nl: 'Opties|Huidig', nb: 'Valg|Nåværende', or: 'ବିକଳ୍ପଗୁଡ଼ିକ|ସାମ୍ପ୍ରତିକ', pa: 'ਵਿਕਲਪ|ਮੌਜੂਦਾ',
+  pl: 'Opcje|Bieżący', pt: 'Opções|Atual', ro: 'Opțiuni|Actual', ru: 'Параметры|Текущий', sk: 'Možnosti|Aktuálny',
+  sl: 'Možnosti|Trenutna', sv: 'Alternativ|Aktuellt', ta: 'விருப்பங்கள்|தற்போதையது', te: 'ఎంపికలు|ప్రస్తుతం',
+  th: 'ตัวเลือก|ปัจจุบัน', tr: 'Seçenekler|Şu Anki', uk: 'Опції|Поточний', ur: 'اختیارات|موجودہ', vi: 'Tùy chọn|Hiện tại',
+  zh: '选项|当前', zht: '選項|目前',
+};
+const [OPTIONS, CURRENT] = (PICKER_WORDS[/^zh.*(TW|HK|MO|Hant)/.test(navigator.language) ? 'zht' : navigator.language.slice(0, 2)] || 'Options|Current').split('|');
 function pickHint() {
-  const b = (t) => h('b', {}, t);
+  const b = (t) => h('b', { dir: 'auto' }, t);
   if (!CAN_SEND && (ELSEWHERE || IOS)) {
     const anyway = h('button', { type: 'button', class: 'link' }, 'Choose photos anyway');
     anyway.addEventListener('click', pickPhotos);
@@ -283,7 +301,7 @@ function pickHint() {
     return;
   }
   $('pick-hint').hidden = !(IOS && iosVersion >= 17) || local.get('asTheyAre', false);
-  $('pick-hint').replaceChildren('Faster: in the picker tap ', ...(iosVersion >= 26 ? [b('•••'), ', '] : []), b('Options'), ', ', b('Current'));
+  $('pick-hint').replaceChildren('Faster: in the picker tap ', ...(iosVersion >= 26 ? [b('•••'), ', '] : []), b(OPTIONS), ', ', b(CURRENT));
 }
 /** What came out of the picker, for the report. */
 function tookPhotos(files) {
@@ -566,7 +584,8 @@ function sentSetFor(g) {
   for (const m of g.members) { const s = S.sent.get(m.id); if (s) s.forEach((x) => out.add(x)); }
   return out;
 }
-function markSent(g, ids) {
+function markSent(g, ids, again) {
+  if (again) for (const m of g.members) S.sent.delete(m.id); // the second time around starts from the first photo
   let s = S.sent.get(g.anchor);
   if (!s) { s = new Set(); S.sent.set(g.anchor, s); }
   ids.forEach((id) => s.add(id));
@@ -598,13 +617,14 @@ const onceGroups = () => S.groups.filter(isOnce).sort((a, b) => b.photos.size - 
 function renderResults(animate) {
   if (inlineAnchor != null) { rowsStale = true; return; } // someone is typing a name in a row: rebuilding would drop it
   const main = mainGroups(), once = onceGroups();
-  const noPeople = S.photos.filter((p) => !p.count && !p.error).length;
+  const noPeople = S.photos.filter((p) => !p.count && !p.error).length, bad = S.photos.filter((p) => p.error).length;
   const who = main.length ? `${plural(main.length, 'person', 'people')}.`
     : once.length ? `${plural(once.length, 'person', 'people')}.` : 'Nobody.';
   $('results-title').replaceChildren(`${plural(S.photos.length, 'photo', 'photos')}.`, h('br'), h('em', {}, who));
   parkPanel();
   if (!main.length && once.length) $('others').open = true; // nothing up top, so show them straight away
-  $('results-sub').textContent = (noPeople ? `${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}${S.settings.noFace && main.length ? ', sent to everyone' : ''}. ` : '')
+  $('results-sub').textContent = (bad ? `${plural(bad, 'photo', 'photos')} could not be opened. ` : '')
+    + (noPeople ? `${noPeople} with nobody in ${noPeople === 1 ? 'it' : 'them'}${S.settings.noFace && main.length ? ', sent to everyone' : ''}. ` : '')
     + (main.length ? 'Tap someone to see their photos or fix a mix-up.' : '');
   const list = $('people-list');
   // FLIP: rows that stay glide to their new place, new rows fade in, instead of jumping
@@ -796,8 +816,7 @@ function shareGroup(g, btn) {
   const sentSet = sentSetFor(g);
   const left = all.filter((p) => !sentSet.has(p.id));
   const pool = left.length ? left : all; // everything sent already: send it all again
-  const size = S.settings.batch > 0 ? S.settings.batch : pool.length;
-  const slice = pool.slice(0, size);
+  const slice = pool.slice(0, perShare());
   const who = g.name || 'this person';
   if (!CAN_SEND) {
     toast(ELSEWHERE || IOS ? `This browser cannot send photos. Open ab3ath in ${ELSEWHERE || 'Safari'}.` : 'This browser cannot send photos. Open ab3ath on your phone to send them.');
@@ -815,14 +834,19 @@ function shareGroup(g, btn) {
   if (btn) btn.classList.add('busy');
   const t0 = performance.now();
   return navigator.share({ files }).then(() => {
-    markSent(g, slice.map((p) => p.id));
+    markSent(g, slice.map((p) => p.id), !left.length);
     const remaining = pool.length - slice.length;
     logEvent(`Shared ${who}: ${slice.length} photos, ${remaining} left (${Math.round(performance.now() - t0)} ms)`);
-    if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${Math.min(size, remaining)}.`);
-    else justSent.add(g.anchor);
+    if (remaining > 0) toast(`${slice.length} sent. Tap Send for the next ${Math.min(perShare(), remaining)}.`);
+    else { justSent.add(g.anchor); $('toast').classList.remove('show'); } // ("tap Send for the next ones" is over)
     return remaining === 0;
   }).catch((e) => {
     if (e && e.name === 'AbortError') logEvent(`Share cancelled: ${who}`);
+    else if (e && e.name === 'NotAllowedError' && slice.length > 10 && !IOS) { // one more browser with that limit
+      shareMost = 10; local.set('shareMost', 10);
+      logEvent(`${slice.length} photos refused, 10 at a time from now on`);
+      toast('This browser takes 10 photos at a time. Tap Send again.');
+    }
     else { logEvent(`Share failed: ${who}: ${e && e.name} ${e && e.message}`); toast('Sharing did not work. Try again.'); }
     return false;
   }).finally(() => {
@@ -1049,8 +1073,8 @@ function sendLabel(g) {
   if (pct != null) return `Getting ready ${pct}%`;
   if (!st.total) return 'Nothing selected';
   if (st.done) return `Sent. Send ${st.total} again`;
-  if (st.partial) return `Send the other ${st.left}`;
-  return `Send ${plural(st.total, 'photo', 'photos')}`;
+  if (st.left > perShare()) return st.partial ? `Send the next ${perShare()}` : `Send the first ${perShare()} of ${st.total}`;
+  return st.partial ? `Send the other ${st.left}` : `Send ${plural(st.total, 'photo', 'photos')}`;
 }
 function updateSheetSend(g) {
   const btn = $('ps-send');
@@ -1238,8 +1262,9 @@ function renderSendAll() {
   const g = saCurrent();
   const btn = $('send-all');
   btn.classList.toggle('next', !!g);
-  const pct = Copies.progress(g);
-  btn.querySelector('span').textContent = pct != null ? `Getting ready ${pct}%` : g ? `Send to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
+  const pct = Copies.progress(g), st = g && sendState(g);
+  btn.querySelector('span').textContent = pct != null ? `Getting ready ${pct}%`
+    : g ? `Send ${st.partial ? `${Math.min(st.left, perShare())} more ` : ''}to ${g.name || 'this person'} · ${SA.i + 1} of ${SA.queue.length}` : 'Send to everyone';
   $('sa-line').hidden = !!g;
   $('sa-skip').hidden = !g;
   $('sa-stop').hidden = !g;
@@ -1305,6 +1330,7 @@ $('st-gpu').addEventListener('click', async () => {
 });
 
 $('st-noface').addEventListener('change', (e) => { S.settings.noFace = e.target.checked; saveSettings(); refreshRows(); });
+$('st-batch').closest('label').hidden = shareMost <= 10; // nothing to choose there
 $('st-batch').addEventListener('change', (e) => { S.settings.batch = parseInt(e.target.value, 10) || 0; saveSettings(); });
 $('st-strict').addEventListener('input', (e) => {
   S.settings.strict = parseInt(e.target.value, 10);
@@ -1424,7 +1450,7 @@ let marqueeResize = 0;
 window.addEventListener('resize', () => { clearTimeout(marqueeResize); marqueeResize = setTimeout(startMarquee, 250); });
 
 /* ---------------- toast ---------------- */
-let toastTimer = 0;
+let toastTimer = 0, toastFor = 0;
 function toast(msg, actionLabel, onAction) {
   const t = $('toast');
   t.replaceChildren(msg);
@@ -1436,9 +1462,15 @@ function toast(msg, actionLabel, onAction) {
     t.style.pointerEvents = 'auto';
   }
   t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), actionLabel ? 4500 : 2800);
+  toastFor = actionLabel ? 4500 : 2800;
+  toastClock();
 }
+/** What was said while WhatsApp was in front is still there when the person comes back. */
+function toastClock() {
+  clearTimeout(toastTimer);
+  if (!document.hidden) toastTimer = setTimeout(() => $('toast').classList.remove('show'), toastFor);
+}
+document.addEventListener('visibilitychange', toastClock);
 
 /* ---------------- install tip (iPhone Safari, not yet on the Home Screen) ---------------- */
 (function installTip() {

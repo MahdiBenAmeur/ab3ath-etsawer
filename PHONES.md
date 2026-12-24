@@ -15,37 +15,118 @@ what was tested, and what went wrong before.
 A phone that fails moves one step down by itself, keeps the photos already checked, and remembers it until its browser
 is updated. Settings > "Try again" starts over at the top.
 
+## Choosing photos on an iPhone
+
+Safari hands the photos over only when every one of them is ready. It fetches photos that are only in iCloud first, and
+it converts each HEIC photo to JPEG, one at a time ([WebKit source](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/ios/forms/WKFileUploadPanel.mm),
+[WebKit bug 254616](https://bugs.webkit.org/show_bug.cgi?id=254616)). Nothing is told to the page meanwhile, and no web page
+can change it: the switch for it is an internal one of Safari. What helps:
+
+- Scanning starts with the first batch, and more photos can be added while it runs.
+- The person can switch the converting off in the photo picker: `•••`, Options, Format: Current (on iOS 17 and 18:
+  Options, Format: Current). The first screen says so in one line until the first unconverted photo arrives.
+  Once is enough: the iPhone remembers it, also after Safari was closed.
+- ab3ath reads HEIC as it is, and makes full-size JPEG copies for sending in the background, those of the
+  person on the screen first, because not every phone can open HEIC.
+
+Measured by a robot that taps through the real picker (simulators on a busy machine, 6 HEIC photos of 24 megapixels, from
+the check mark until the page has them):
+
+| | Converted (what everybody gets at first) | Current |
+|---|---|---|
+| iOS 26.5 | 1.0 to 1.1 s per photo | 0.5 to 0.7 s |
+| iOS 18.6 | 0.8 to 1.2 s per photo | 0.5 to 0.7 s |
+
+The rest of the wait is Safari copying the photos one after another, which no web page can speed up.
+
+## Browsers that cannot send
+
+Handing photos to WhatsApp needs a browser that can share files. Firefox on Android cannot, and neither can the browsers
+inside other apps on Android (the page that opens from a link in Instagram, for example). They say so on the first
+screen, and the button opens a browser that can. Sorting the photos works in them anyway.
+
 ## What went wrong, and what was done
 
 - **iOS 26, page closes a few seconds after the models load** (build 56 and older). Safari 26 spends gigabytes of memory
   compiling onnxruntime's GPU build ([WebKit bug 304810](https://bugs.webkit.org/show_bug.cgi?id=304810)). Since build 57
   no iPhone below iOS 27 gets that build. Likely, not proven: the simulators have no graphics chip, so they cannot show it.
 - **iOS 26.2 froze for 60 seconds, iOS 18.5 reloaded the page** (build 57 only, seen in the simulators). One scanner on
-  several cores does not start there. Build 58: one core on iPhones. Build 59: no scanner uses several cores any more;
+  several cores does not start there. Build 58: one core on iPhones. Build 60: no scanner uses several cores any more;
   several one-core scanners do the same work faster.
 - **iPhones before iOS 16.4** could not scan at all (no OffscreenCanvas; before 16.4 also no WebAssembly SIMD). Build 57.
 - **Names were not saved in private tabs on iPhones** (they cannot store pictures in a database there). Build 57.
-
-## Choosing photos on an iPhone
-
-Safari hands the photos over only when every one of them is ready: it converts each HEIC photo to JPEG, one at a time, and
-fetches photos that are only in iCloud first ([WebKit source](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/ios/forms/WKFileUploadPanel.mm)).
-No web page can change that. What helps: scanning starts with the first batch, and more photos can be added while it runs.
+- **Photos of 24 and 48 megapixels** took a second each to open and hundreds of megabytes. Build 60 opens them at the
+  size the scanner needs.
+- **HEIC photos were refused** (Safari has read them since iOS 17). Build 60 reads them.
+- **Bad wifi**: a download that broke started from zero, and a file that never came left a dead page. Build 60 goes on
+  where it stopped, waits while there is no connection, and opens itself again.
+- **A minute of waiting on Android 8 and 9** at the first visit: one file from the code library's network came only
+  after 60 seconds (in the emulators). Build 60 asks for it at the very start, and from a second network after 8 seconds.
+- **Safari 27 on macOS 26 cannot save pictures** (every way to turn a canvas into a JPEG gives nothing). Build 60 brings
+  its own JPEG writer for browsers like that.
+- **The phone closed the page while the person was in WhatsApp**: the scanner now gives its memory back whenever the
+  app is in the background. Build 60.
+- **On Android, Send failed for everybody with more than 10 photos.** Chrome and its relatives refuse to hand over more
+  than 10 files at once and only say "Permission denied"
+  ([source](https://github.com/chromium/chromium/blob/main/components/browser_ui/webshare/android/java/src/org/chromium/components/browser_ui/webshare/ShareServiceImpl.java)).
+  Build 60 sends 10 per tap there, says how many are left, and the next tap goes on with those.
+- **Chrome older than 91** cannot run the scanner. It says that the browser needs an update.
 
 ## How it is tested
 
 - `lab/flow.py` (branch `device-lab`): uses the app like a person in Chromium and WebKit on a PC, and breaks it on purpose:
   the page dies mid-scan, a scanner hangs, fails, runs out of memory, one photo always kills it, wrong numbers from the
-  graphics chip, no connection.
-- The device lab (same branch, GitHub's machines): real Safari in iPhone simulators. They have no graphics chip and do not
-  close a page that uses too much memory, so they cannot stand in for a real phone completely.
+  graphics chip, no connection, files that never come, a browser that cannot save or send pictures.
+- The device lab (same branch, GitHub's machines): real Safari in iPhone simulators, Chrome, Chromium and Firefox in
+  Android emulators, Safari with a real graphics chip on a Mac, and a robot that picks photos in the iPhone's real
+  photo picker. Simulators have no graphics chip and do not close a page that uses too much memory, so they cannot
+  stand in for a real phone completely.
 
 ## Results
 
-(see the log below; a table per version follows once the current round is done)
+24 December 2026. "Fine" means: 8 or 16 test photos went in, all of them were scanned, the page never closed, and the
+photos were ready to send. The times are those of simulators and emulators without a graphics chip, on busy machines: they
+say whether it works, not how fast a real phone is.
+
+| iPhone (simulator) | Build | Result |
+|---|---|---|
+| iOS 16.4, iPhone 12 Pro | 60 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
+| iOS 17.5, iPhone 12 Pro | 58, 60 | fine in three runs; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
+| iOS 18.5, iPhone 16 | 60 | the copies for sending are right (scanning was last run with build 57, see the log) |
+| iOS 18.6, iPhone SE (3rd generation) | 60 | fine |
+| iOS 26.0, iPhone 16 | 60 | fine, HEIC |
+| iOS 26.2, iPhone 17 | 60 | fine |
+| iOS 26.4, iPhone 12 Pro and 17 | 60 | fine, HEIC |
+| iOS 26.5, iPhone 12 Pro and 17 | 60 | fine, HEIC |
+| iOS 27.0, iPhone 12 Pro | 57 | fine |
+| iOS 27.2, iPhone 17 | 60 | fine, HEIC |
+| Safari 27.2 on a Mac, with a real graphics chip | 60 | fine, 0.6 s per photo |
+
+| Android (emulator) | Browser | Result with build 60 |
+|---|---|---|
+| 8.0, 9 | Chrome 138, the last one for them | fine |
+| 10, also with 2 GB of memory | Chromium 162 | fine |
+| 11 | Chromium 162 | fine |
+| 12 | Chrome 91, Chromium 162 | fine |
+| 13, with 3 GB of memory | Chrome 109, Chromium 162 | fine |
+| 14 | Chromium 162 | fine |
+| 14 | Chrome 113 (from 2023) | sorts the photos, but this Chrome closes itself when photos are handed to another app; its own fault, an update helps |
+| 14 | Firefox 162 | sorts the photos, cannot send them, says so |
+| 15 | Chrome 124, Chromium 162 | fine |
+| 16 | Chrome 133, Chromium 162 | fine |
+| 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
+
+Not tested yet: iOS 15, 26.1 and 27.1, and a real iPhone on iOS 26. Android 17's emulator gives no result.
 
 ## Log
 
-- 24 Dec 2026, round 1, iPhone 12 Pro simulator, 8 photos, half of them HEIC, everything on the CPU. Build 56: iOS 26.0,
-  26.2, 26.4, 26.5, 27.2 fine. Build 57: iOS 26.5, 27.0, 27.2 fine; 26.2 froze 60 s and went on in `safe`; 18.5 closed the
-  page once. Fixed in build 58 (one core) the same day.
+All on 24 December 2026.
+
+- Rounds 1 and 2, iPhone 12 Pro simulator, 8 photos, half of them HEIC, everything on the CPU. Build 56: iOS 26.0, 26.2,
+  26.4, 26.5, 27.2 fine. Build 57: iOS 26.5, 27.0, 27.2 fine; 26.2 froze 60 s and went on in `safe`; 18.5 closed the page
+  once. Fixed in build 58 (one core) the same day. One, two and four scanners compared: 294, 450 and 677 MB.
+- Rounds 3 to 8, first Androids, older iPhones, and Safari with a graphics chip.
+- Rounds 9 to 12, the full-size JPEG copies of HEIC photos. Safari 27 on a Mac cannot save pictures, so ab3ath writes them.
+- Rounds 13 and 14, the start: the minute of waiting on Android 8 and 9 is gone (70 s became 6 s).
+- Rounds 15 to 20, robots that use the real photo pickers, and the browsers inside other apps. On iPhones a page inside
+  another app scans and makes its copies as in Safari (iOS 18.6 and 26.5).
