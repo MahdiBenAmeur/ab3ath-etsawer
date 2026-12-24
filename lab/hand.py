@@ -60,6 +60,20 @@ def named(seen, pattern):
     return [t for t in seen if t['w'] > 4 and t['h'] > 4 and (re.search(pattern, t['text']) or re.search(pattern, t['desc']))]
 
 
+def button(what, pattern):
+    """A button of the page. Chrome names what is in the page only from the second time somebody asks, some versions never:
+    then the page's own word for where it is (autotest.js), counted from the bottom of the part of the screen it has."""
+    seen = []
+    for _ in range(3):
+        seen = things(); b = named(seen, pattern)
+        if b: return b[-1] if what == 'pick' else b[0], seen
+        time.sleep(1.5)
+    at = [r['data']['at'] for r in page('place') if r['data']['what'] == what]; web = [t for t in seen if t['desc'] == 'Web View' or t['cls'] == 'WebView']
+    if not at or not web: return None, seen
+    x, y, _, high, k = at[-1]; w = web[0]
+    return {'text': f'{what} (where the page says)', 'desc': '', 'id': '', 'x': w['x'] + round(x * k) - 4, 'y': w['y'] + w['h'] - round((high - y) * k) - 4, 'w': 8, 'h': 8}, seen
+
+
 def activity():
     s = adb('shell', 'dumpsys', 'activity', 'activities').decode('utf-8', 'replace')
     m = re.search(r'(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*?(\S+/\S+)', s); return m.group(1) if m else '?'
@@ -106,15 +120,15 @@ def pick():
 def main():
     say('run', name='app')
     if not until('ready', 150): look('not-ready', things()); say('no page'); return
-    seen = things(); look('home', seen); b = named(seen, r'^Choose photos$')
+    b, seen = button('pick', r'^Choose photos$'); look('home', seen)
     if not b: say('no button', labels=['Choose photos']); return
-    tap(b[-1]); time.sleep(3)
+    tap(b); time.sleep(3)
     if not pick(): return
     say('scanned', came=until('scanned', 240)); time.sleep(2)
-    seen = things(); look('results', seen); send = named(seen, r'^Send \d+ photos? to ')
+    send, seen = button('send', r'^Send \d+ photos? to '); look('results', seen)
     if not send: say('missing', labels=['Send']); return
     for k in range(3): # when a photo needs a copy first, the phone may want a second tap
-        tap(send[0]); time.sleep(1)
+        tap(send); time.sleep(1)
         if until('share', 25): break
     time.sleep(6); seen = things(); look('sheet', seen)
     say('sheet', screen=activity(), says=[t['text'] for t in seen if t['text']][:14])

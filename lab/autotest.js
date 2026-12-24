@@ -37,11 +37,17 @@
         return p;
       };
     }
+    // where a button is, for a browser that does not name what is in the page: its middle, and the size of the page on screen
+    var last = {}, place = function (what, e) {
+      var b = e && e.getBoundingClientRect(), at = b && b.width ? [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2), window.innerWidth, window.innerHeight, window.devicePixelRatio] : null;
+      if (at && String(at) !== last[what]) { last[what] = String(at); log('place', { what: what, at: at }); }
+    };
     every(250, function () {
       var a = app(), S = a && a.S;
       if (!S) return;
-      if (S.engine.state === 'ready') once('ready', function () { return S.engine.stats; });
+      if (S.engine.state === 'ready') { place('pick', document.getElementById('pick')); once('ready', function () { return S.engine.stats; }); }
       if (S.screen !== 'results' || S.scan.running || !S.photos.length) return;
+      place('send', document.querySelector('.pill:not(.done)'));
       once('scanned', function () { var r = report(true, ''); r.sinceCame = Date.now() - came; return r; });
       if (S.photos.every(function (p) { return p.shareFile; })) once('copies', function () { return { ms: Date.now() - came, sends: report(true, '').sends }; });
     });
