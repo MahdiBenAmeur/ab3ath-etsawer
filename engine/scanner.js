@@ -8,7 +8,10 @@
  *         a phone with two fast and four slow cores busy. When memory is short: four, then two, then one
  *   safe  one scanner on the other runtime, which has a different set of bugs */
 export const WEBKIT = /Apple/.test(navigator.vendor || ''); // Safari, and every browser on an iPhone
-const ENGINE = 2; // the graphics engine. 2, from build 61: our own. Phones that failed with the one before get another try
+/** Safari 27 and newer. Older ones scan on the processor: iOS 26 has WebGPU too, but its Safari closed the page with the engine
+ *  before ours, and nobody has tried this one on a real iPhone with iOS 26. (?mode=gpu does.) */
+const NEW_SAFARI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function';
+const ENGINE = 2; // the graphics engine. 2, from build 64: our own. Phones that failed with the one before get another try
 
 const IN_A_ROW = 4;      // burst shots are only recognised by the scanner that saw the shot before, so each takes a few in a row
 const READ_AHEAD = 4;    // gpu: photos handed over early, so the next one is already open when the chip is free
@@ -54,7 +57,7 @@ export class Scanner {
     const saved = note && (note.lanes || note.mode === 'cpu') && (note.ua === navigator.userAgent || note.until > Date.now()) ? note : null;
     let mode = saved ? saved.mode : 'cpu', lanes = Math.min(lanesFor(), (saved && saved.lanes) || 4);
     if (this.test.mode) mode = this.test.mode;
-    else if (navigator.gpu && !(saved && saved.engine === ENGINE)) {
+    else if (navigator.gpu && (NEW_SAFARI || !WEBKIT) && !(saved && saved.engine === ENGINE)) {
       try {
         if (await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(r, 3000))])) mode = 'gpu';
       } catch (_) { /* no usable GPU */ }
