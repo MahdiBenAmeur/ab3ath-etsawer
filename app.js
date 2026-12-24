@@ -316,7 +316,8 @@ const Night = {
       if (p.shareFile && p.shareFile.size === p.file.size) p.shareFile = forSending(id, file, p.file.type || 'image/jpeg'); // (not when it is a JPEG copy)
       p.file = new File([file], p.file.name, { type: p.file.type });
     }
-    if (p) p.settled = true;
+    if (p) { p.settled = true; p.ours = !!file; }
+    if (p && !file) logEvent(`Photo ${id}: no copy of our own`);
     this.hoping.delete(id);
     if (hope) hope(!!(p && file));
   },
@@ -415,7 +416,7 @@ const Night = {
     S.excluded = new Map(rest.excluded.map(([k, list]) => [k, new Set(list)])); S.sent = new Map(rest.sent.map(([k, list]) => [k, new Set(list)]));
     for (const { id: n, file, copy, error, seen } of photos) {
       const p = asPhoto(n, file);
-      p.settled = true; // it comes from there
+      p.settled = p.ours = true; // it comes from there
       if (copy) p.shareFile = forSending(n, copy, 'image/jpeg');
       p.error = error;
       if (seen) {
@@ -1063,6 +1064,8 @@ function shareGroup(g, btn) {
   return navigator.share({ files }).then(went).catch((e) => {
     if (e && e.name === 'AbortError' && /failed/i.test(e.message)) { // not the person: Chrome could not read a photo back. It can the next time
       logEvent(`Share failed: ${who}: ${e.message}`);
+      Promise.all(slice.map((p, i) => files[i].arrayBuffer().then((b) => (b.byteLength === files[i].size ? '' : 'short'), (err) => err.name).then((bad) => bad && `${p.id} ${bad} (${p.ours ? 'our copy' : 'as chosen'})`)))
+        .then((bad) => logEvent(`Read again: ${bad.filter(Boolean).join(', ') || 'all of them'}`));
       toast('Your browser could not pass the photos on. Tap Send again.');
     }
     else if (e && e.name === 'AbortError') {
