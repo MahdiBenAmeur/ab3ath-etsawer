@@ -671,7 +671,7 @@ async def t_chip(b):
         await p.pick(p.files('meetup')); await p.done(); i = await p.info()
         check('scans', i['ok'] == 7 and i['bad'] == 0 and len(i['main']) == 6 and not p.errs, [i['stats'], i['main'], p.errs])
         await p.pick(p.files('party', 6), '#add-more'); await p.done(); i = await p.info(); check('and more photos', i['ok'] == 13 and i['dup'] == 0)
-        await p.pg.reload(); await p.ready(); i = await p.info(); check('and on the next visit', own(i), i['stats'])
+        await p.over(); await p.pg.reload(); await p.ready(); i = await p.info(); check('and on the next visit', own(i), i['stats']) # (over: with results on the screen no scanner is loaded)
 
 
 async def t_chipgone(b):
