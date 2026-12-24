@@ -15,10 +15,11 @@ jobs:
       ios: ${{ steps.p.outputs.ios }}
       mac: ${{ steps.p.outputs.mac }}
       android: ${{ steps.p.outputs.android }}
+      pick: ${{ steps.p.outputs.pick }}
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: for k in ios mac android; do echo "$k=$(jq -c --arg k $k '.[$k] // []' lab/plan.json)" >> "$GITHUB_OUTPUT"; done
+        run: for k in ios mac android pick; do echo "$k=$(jq -c --arg k $k '.[$k] // []' lab/plan.json)" >> "$GITHUB_OUTPUT"; done
   photos:
     runs-on: ubuntu-latest
     steps:
@@ -28,7 +29,7 @@ jobs:
         with: { path: /tmp/lab-photos, key: lab-photos-v1, enableCrossOsArchive: true }
       - if: steps.c.outputs.cache-hit != 'true'
         run: python3 lab/photos.py /tmp/lab-photos
-      - run: sudo apt-get install -y -q python3-pil > /dev/null && python3 lab/odd.py /tmp/lab-photos/odd /tmp/lab-photos/jpg/00.jpg
+      - run: sudo apt-get install -y -q python3-pil > /dev/null && python3 lab/odd.py /tmp/lab-photos/odd /tmp/lab-photos/jpg/00.jpg && python3 lab/library.py /tmp/lab-photos/library /tmp/lab-photos/jpg
       - uses: actions/upload-artifact@v4
         with: { name: photos, path: /tmp/lab-photos, retention-days: 3 }
   ios:
@@ -61,6 +62,32 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "iphones-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }
+  pick:
+    needs: [plan, photos]
+    if: needs.plan.outputs.pick != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.pick) }}
+    name: Photo picker on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: photos, path: /tmp/lab-photos }
+      - name: HEIC copies
+        run: |
+          for f in /tmp/lab-photos/library/*.jpg; do sips -s format heic -s formatOptions 60 "$f" --out "${f%.jpg}.heic" >/dev/null; done; ls -la /tmp/lab-photos/library | head -8
+          xcrun simctl list runtimes; xcodebuild -version; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu
+      - name: run
+        env: { RUNS: "${{ matrix.runs }}" }
+        run: |
+          IFS=';' read -ra LIST <<< "$RUNS"
+          for r in "${LIST[@]}"; do IFS='|' read -r v d k n <<< "$r"; bash lab/pick.sh "$v" "$d" "$k" "$n" || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "picker-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }
   mac:
     needs: [plan, photos]
     if: needs.plan.outputs.mac != '[]'

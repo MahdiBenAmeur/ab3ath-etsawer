@@ -16,7 +16,7 @@
     var err = function (data, rows, want) { var diff = 0, all = 0, per = data.length / rows; for (var r = 0; r < rows; r++) want.rows[r].forEach(function (v, i) { var d = data[r * per + i * want.step] - v; diff += d * d; all += v * v; }); return Math.sqrt(diff / all); };
     var names = ['scrfd', 'yolox_nano', 'r50', 'osnet_ain'];
     (async function () {
-      var plan = await (await fetch(base + 'models/gpu.json')).json(), files = {};
+      var plan = await fetch(base + 'engine/gpu.json').then(function (r) { return r.ok ? r : fetch(base + 'models/gpu.json'); }).then(function (r) { return r.json(); }), files = {};
       await Promise.all(names.map(async function (n) { files[n] = { onnx: await (await fetch(base + 'models/' + n + '.onnx')).arrayBuffer() }; if (plan[n].pack) files[n].pack = await (await fetch(base + 'models/' + n + '.q8')).arrayBuffer(); }));
       var bad = 0;
       for (var v of variants) {

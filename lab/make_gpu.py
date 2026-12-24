@@ -1,4 +1,4 @@
-"""Makes models/gpu.json: the steps of each model for the app's own graphics engine (engine/gpu.js).
+"""Makes engine/gpu.json: the steps of each model for the app's own graphics engine (engine/gpu.js).
 
     python lab/make_gpu.py <app folder>
 
@@ -202,7 +202,7 @@ for name, (h, w), mean, std in (('r50', (112, 112), [127.5] * 3, [127.5] * 3),
     x = np.concatenate([(chw(rgba(h, w, p)) - np.array(mean, np.float32)[None, :, None, None]) / np.array(std, np.float32)[None, :, None, None] for p in (0, 1)])
     plan[name]['check'] = sample(reference(name, x, name + '.weights'), 3)
 
-out = f'{app}/models/gpu.json'
+out = f'{app}/engine/gpu.json'
 json.dump(plan, open(out, 'w'), separators=(',', ':'))
 for k, v in plan.items():
     ops = {}

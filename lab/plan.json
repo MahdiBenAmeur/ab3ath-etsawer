@@ -4,39 +4,17 @@
   "next": "baf3eb78e2133488c0a4557195d1765188d405f1",
   "gpu": "634444907b3a120e3adb832ee814b2e6f9aa41e2"
  },
- "ios": [
-  {
-   "os": "macos-15",
-   "runs": "18.5|iPhone 12 Pro|opentest|app=next;18.5|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;17.5|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;17.5|iPhone 12 Pro|opentest|app=next;16.4|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;15.5|iPhone 12 Pro|next|n=8&ext=jpg&hold=20"
-  },
+ "ios": [],
+ "mac": [],
+ "android": [],
+ "pick": [
   {
    "os": "xcode-27",
-   "runs": "27.2|iPhone 12 Pro|opentest|app=next;27.2|iPhone 12 Pro|next|n=8&ext=jpg&hold=20;27.0|iPhone 12 Pro|next|n=8&ext=jpg&hold=20"
-  }
- ],
- "mac": [
+   "runs": "27.2|iPhone 17|heic|12;27.2|iPhone 17|jpg|12"
+  },
   {
    "os": "macos-26",
-   "runs": "opentest|app=next&ways=plain&files=24mp,24mp-turned,48mp,48mp-turned&reps=9|plain;opentest|app=next&ways=small&files=24mp,24mp-turned,48mp,48mp-turned&reps=9|small;opentest|app=next|all;next|n=8&ext=jpg&hold=20;enginetest|app=gpu&pipes=1&reps=5&v=%5B%7B%7D%5D|pipes;enginetest|app=gpu&v=%5B%7B%7D%2C%7B%7D%2C%7B%22mix%22%3A%5B8%2C2%2C0%5D%7D%2C%7B%22mix%22%3A%5B8%2C2%2C2%5D%7D%2C%7B%22mix%22%3A%5B4%2C4%2C1%5D%7D%2C%7B%22mix%22%3A%5B4%2C4%2C2%5D%7D%2C%7B%22mix%22%3A%5B4%2C2%2C1%5D%7D%2C%7B%22mix%22%3A%5B2%2C4%2C1%5D%7D%2C%7B%22mix%22%3A%5B8%2C4%2C1%5D%7D%2C%7B%22mix%22%3A%5B4%2C1%2C0%5D%7D%2C%7B%22mix%22%3A%5B8%2C1%2C0%5D%7D%5D|mixes;enginetest|app=gpu&v=%5B%7B%22wino%22%3A%7B%22m4%22%3A32%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A49%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A49%7D%2C%22wmix%22%3A%5B4%2C4%2C2%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A49%7D%2C%22wmix%22%3A%5B2%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A49%7D%2C%22wmix%22%3A%5B8%2C2%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A49%7D%2C%22wmix%22%3A%5B8%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A49%7D%2C%22wmix%22%3A%5B4%2C2%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A32%2C%22m2%22%3A16%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A16%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A16%2C%22m2%22%3A16%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m4%22%3A4%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%2C%7B%22wino%22%3A%7B%22m2%22%3A16%7D%2C%22wmix%22%3A%5B4%2C4%2C1%5D%2C%22nets%22%3A%5B%22r50%22%5D%7D%5D|winos;enginetest|app=gpu&soak=1500&reps=5&v=%5B%7B%7D%5D|soak"
-  }
- ],
- "android": [
-  {
-   "api": "26",
-   "runs": "next|n=8&ext=jpg&hold=20||1465706;opentest|app=next||1465706"
-  },
-  {
-   "api": "28",
-   "runs": "next|n=8&ext=jpg&hold=20||1465706"
-  },
-  {
-   "api": "36",
-   "runs": "opentest|app=next||chrome;opentest|app=next||new;next|n=8&ext=jpg&hold=20||new"
-  },
-  {
-   "api": "37.2",
-   "ram": 6144,
-   "runs": "next|n=8&ext=jpg&hold=20||chrome;next|n=8&ext=jpg&hold=20||new"
+   "runs": "26.5|iPhone 17|heic|12;26.5|iPhone 17|jpg|12;26.2|iPhone 17|heic|12"
   }
  ]
 }

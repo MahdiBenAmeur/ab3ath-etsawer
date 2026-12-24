@@ -1,0 +1,21 @@
+name: Robot
+options:
+  bundleIdPrefix: lab.photos
+  deploymentTarget: { iOS: "16.4" }
+settings:
+  base: { CODE_SIGN_IDENTITY: "-", CODE_SIGNING_REQUIRED: "NO", SWIFT_VERSION: "5.0", GENERATE_INFOPLIST_FILE: "YES" }
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings: { base: { INFOPLIST_KEY_UILaunchScreen_Generation: "YES" } }
+  Robot:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Robot]
+    dependencies: [{ target: Host }]
+schemes:
+  Robot:
+    build: { targets: { Host: all, Robot: [test] } }
+    test: { targets: [Robot] }

@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>picker test</title></head>
+<body style="font:18px system-ui;margin:20px">
+<button id="b" style="font-size:28px;padding:34px 0;width:100%">Choose photos</button>
+<input id="f" type="file" multiple style="position:fixed;left:-999px;opacity:0" tabindex="-1" aria-hidden="true">
+<pre id="o" style="white-space:pre-wrap">waiting</pre>
+<script>
+/* What the real photo picker hands over, and when. ?accept=image/* */
+var q = new URLSearchParams(location.search), f = document.getElementById('f'), o = document.getElementById('o'), n = 0, asked = 0;
+f.accept = q.has('accept') ? q.get('accept') : 'image/*';
+function log(kind, data) { return fetch('/lab/log', { method: 'POST', body: JSON.stringify({ kind: kind, run: q.get('lab'), ms: Date.now(), data: data }) }); }
+log('page', { ua: navigator.userAgent, accept: f.accept });
+document.getElementById('b').onclick = function () { asked = Date.now(); log('asked', { accept: f.accept }); f.click(); };
+['blur', 'focus', 'pagehide', 'pageshow', 'resize'].forEach(function (k) { addEventListener(k, function () { log('event', k); }); });
+document.addEventListener('visibilitychange', function () { log('event', 'visibility ' + document.visibilityState); });
+f.addEventListener('cancel', function () { log('event', 'cancel'); });
+f.addEventListener('change', async function () {
+  var at = Date.now(), files = Array.from(f.files); n++;
+  o.textContent = 'got ' + files.length + ' photos, pick ' + n + '\n' + files.slice(0, 6).map(function (x) { return x.name + ' ' + x.type + ' ' + Math.round(x.size / 1000) + ' KB'; }).join('\n');
+  await log('picked', { n: files.length, asked: asked, at: at, files: files.map(function (x) { return [x.name, x.type, x.size, x.lastModified]; }) });
+  f.value = '';
+  for (var i = 0; i < 2 && i < files.length; i++) {
+    var r = { name: files[i].name }, ways = { full: undefined, small: { resizeWidth: 1280 } };
+    for (var k in ways) { var t = performance.now(); try { var b = ways[k] ? await createImageBitmap(files[i], ways[k]) : await createImageBitmap(files[i]); r[k] = [b.width + 'x' + b.height, Math.round(performance.now() - t)]; b.close(); } catch (e) { r[k] = String(e); } }
+    await log('opened', r);
+  }
+});
+</script></body></html>

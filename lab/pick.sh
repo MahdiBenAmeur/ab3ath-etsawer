@@ -1,0 +1,29 @@
+#!/bin/bash
+# lab/pick.sh <iOS version> <device name> <heic|jpg> <how many> : a robot picks photos in the iPhone's real photo picker and times it.
+set -u
+VER=$1; DEV=$2; KIND=$3; N=${4:-12}
+RUN="pick-ios${VER}-$(echo "$DEV" | tr -d ' ()')-$KIND"; LOG=/tmp/lab/$RUN.jsonl; mkdir -p /tmp/lab
+RT=$(xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+".")))][0].identifier // empty')
+DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
+if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
+if [ ! -e /tmp/robot/ready ]; then # build the robot once
+  rm -rf /tmp/robot; cp -r lab/robot /tmp/robot; T=$(date +%s)
+  ( cd /tmp/robot && curl -sSL -o x.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q x.zip && ./xcodegen/bin/xcodegen generate &&
+    xcodebuild build-for-testing -project Robot.xcodeproj -scheme Robot -destination 'generic/platform=iOS Simulator' -derivedDataPath out > build.txt 2>&1 && touch ready ) || { grep -E "error|warning: |FAILED" /tmp/robot/build.txt | head -40; cp /tmp/robot/build.txt /tmp/lab/robot-build.txt; }
+  echo "robot built in $(( $(date +%s) - T )) s"
+fi
+[ -e /tmp/robot/ready ] || exit 0
+UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER does not run on $DEV"; exit 0; }
+xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
+xcrun simctl addmedia "$UDID" /tmp/lab-photos/library/*."$KIND"; sleep 5
+node lab/server.mjs --photos /tmp/lab-photos/jpg --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
+SRV=$!; sleep 1
+PAGE="http://localhost:8080/lab/pick.html?lab=$RUN"
+xcrun simctl openurl "$UDID" "$PAGE"; sleep 8
+echo "== $RUN"
+TEST_RUNNER_OUT=/tmp/lab TEST_RUNNER_NAME=$RUN TEST_RUNNER_PAGE="$PAGE" TEST_RUNNER_PICK=$N xcodebuild test-without-building -xctestrun "$(ls /tmp/robot/out/Build/Products/*.xctestrun | head -1)" -destination "id=$UDID" -resultBundlePath "/tmp/$RUN.xcresult" > /tmp/lab/$RUN.xcodebuild.txt 2>&1 &
+XB=$!; for i in $(seq 1 ${PICK_TIMEOUT:-900}); do kill -0 $XB 2>/dev/null || break; sleep 1; done; kill $XB 2>/dev/null; wait $XB 2>/dev/null
+kill $SRV 2>/dev/null; wait $SRV 2>/dev/null
+xcrun simctl shutdown "$UDID"; xcrun simctl delete "$UDID"
+tail -c 1500 /tmp/lab/$RUN.xcodebuild.txt | tail -8
+python3 lab/pick_summary.py "$LOG" "/tmp/lab/$RUN.robot.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
