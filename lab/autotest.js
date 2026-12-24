@@ -77,6 +77,10 @@
     if (phase === 'start' && e.state === 'ready' && (!q.all || !e.crew || e.mode !== 'cpu' || up >= e.lanes)) {
       phase = 'photos';
       log('ready', e.stats);
+      if (e.on && e.on.photo) { // how long each photo took, not only the average
+        var tell = e.on.photo;
+        e.on.photo = function (p, m) { log('photo', { id: p.id, kb: Math.round(p.file.size / 1000), error: m.error, t: m.result && m.result.timing }); return tell(p, m); };
+      }
       getPhotos(function (files) {
         log('photos', files.length + ' photos, ' + Math.round(files.reduce(function (s, f) { return s + f.size; }, 0) / 1e5) / 10 + ' MB');
         phase = 'scan'; tScan = Date.now();

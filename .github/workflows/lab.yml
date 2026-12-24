@@ -114,7 +114,7 @@ jobs:
           export LAB_PHOTOS=/tmp/lab-photos/jpg LAB_ROOTS=""
           for t in $(jq -r '.refs | keys[]' lab/plan.json); do LAB_ROOTS="$LAB_ROOTS --root $t=$RUNNER_TEMP/app-$t"; done; export LAB_ROOTS
           IFS=';' read -ra LIST <<< "$RUNS"
-          for r in "${LIST[@]}"; do IFS='|' read -r t q tag <<< "$r"; bash lab/mac.sh "$t" "$q" "$tag" || true; done
+          for r in "${LIST[@]}"; do IFS='|' read -r t q tag pw <<< "$r"; bash lab/mac.sh "$t" "$q" "$tag" "$pw" || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "safari-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }

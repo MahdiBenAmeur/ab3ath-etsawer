@@ -1,48 +1,57 @@
 {
  "refs": {
-  "live": "15c47e0",
-  "next": "b5130dd27344d204870497df201032a278234357",
-  "gpu": "69874fe4eacbeb1c04d595b242143243065d6c6e"
+  "live": "15c47e07c40292bdacf11f236fa6db120378ee07",
+  "next": "b8565cdbff95cfd2ae51cca8031f5d624bf827c7",
+  "gpu": "1011866558953bbe54a35a26477c1795a1b33790"
  },
- "ios": [
-  {
-   "os": "macos-26-intel",
-   "runs": "26.2|iPhone 17|next|n=8&hold=20;26.5|iPhone 17|next|ext=heic&n=8&hold=40|heic"
-  },
-  {
-   "os": "macos-15-intel",
-   "runs": "17.5|iPhone 12 Pro|next|n=8&hold=20;16.4|iPhone 12 Pro|next|n=8&hold=20"
-  }
- ],
- "mac": [
-  {
-   "os": "macos-26",
-   "runs": "copytest|n=24;next|ext=heic&n=16&hold=40|heic;gpu|n=16&hold=20"
-  }
- ],
+ "ios": [],
+ "mac": [],
  "android": [
   {
-   "api": "37.2",
-   "ram": 6144,
+   "api": "26",
+   "ram": 4096,
+   "runs": "next|n=8&hold=20||1465706"
+  },
+  {
+   "api": "28",
+   "ram": 4096,
+   "runs": "next|n=8&hold=20||1465706"
+  },
+  {
+   "api": "29",
+   "ram": 4096,
+   "runs": "opentest|n=8||new;next|n=8&hold=20||new"
+  },
+  {
+   "api": "30",
+   "ram": 4096,
+   "runs": "next|n=8&hold=20||new"
+  },
+  {
+   "api": "31",
+   "ram": 4096,
    "runs": "next|n=8&hold=20||chrome"
+  },
+  {
+   "api": "33",
+   "ram": 3072,
+   "runs": "next|n=8&hold=20||chrome;next|n=8&hold=20||new"
+  },
+  {
+   "api": "34",
+   "ram": 4096,
+   "runs": "next|n=8&hold=20||chrome;gpu|n=8&hold=20||new"
+  },
+  {
+   "api": "35",
+   "ram": 4096,
+   "runs": "next|n=8&hold=20||chrome;next|n=8&hold=20||new"
+  },
+  {
+   "api": "36",
+   "ram": 4096,
+   "runs": "next|n=8&hold=20||chrome;next|n=8&hold=20||new"
   }
  ],
- "pick": [
-  {
-   "os": "macos-26-intel",
-   "runs": "26.5|iPhone 17|heic|8"
-  },
-  {
-   "os": "macos-15-intel",
-   "runs": "18.6|iPhone 16|heic|8"
-  },
-  {
-   "os": "xcode-27",
-   "runs": "27.2|iPhone 17|heic|12;27.2|iPhone 17|jpg|12"
-  },
-  {
-   "os": "macos-26",
-   "runs": "26.5|iPhone 17|heic|12;26.5|iPhone 17|jpg|12"
-  }
- ]
+ "pick": []
 }
