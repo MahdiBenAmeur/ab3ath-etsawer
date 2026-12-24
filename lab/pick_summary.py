@@ -5,13 +5,13 @@ page, robot = rows(sys.argv[1]), rows(sys.argv[2]); print(f"\n### {os.path.basen
 first = next((r for r in page if r['kind'] == 'page'), None); print(first['data']['ua'] if first else 'THE PAGE NEVER REPORTED IN')
 picks = [r for r in page if r['kind'] == 'picked']; run = '?'
 for r in robot:
-    if r['kind'] == 'run': run = r['name']
+    if r['kind'] == 'run': run = r['name']; until = next((x['ms'] for x in robot if x['kind'] == 'run' and x['ms'] > r['ms']), 1e15)
     elif r['kind'] in ('missing', 'no photos', 'no add button', 'no options button', 'no page', 'no button', 'no menu'): print(f"{run:18} {r['kind']} {r.get('labels', '')}")
-    elif r['kind'] in ('ready', 'scanned', 'sheet', 'shared', 'picker', 'back'): print(f"{run:18} {r['kind']}: {({k: v for k, v in r.items() if k not in ('kind', 'ms')})}"[:400])
+    elif r['kind'] in ('ready', 'scanned', 'sheet', 'shared', 'picker', 'back', 'friend', 'row'): print(f"{run:18} {r['kind']}: {({k: v for k, v in r.items() if k not in ('kind', 'ms')})}"[:400])
     elif r['kind'] == 'way': print(f"{run:18} settings behind the {r['way']}: {r['there']}")
     elif r['kind'] == 'chosen': print(f"{run:18} chose {r['chosen']} of {r['cells']} on screen")
     elif r['kind'] == 'add':
-        p = next((x for x in picks if x['data']['at'] >= r['ms'] - 500), None)
+        p = next((x for x in picks if r['ms'] - 5000 <= x['data']['at'] < until), None)
         if not p: print(f"{run:18} pressed {r['label']!r}: nothing came"); continue
         d, kinds = p['data'], {}
         for f in d['files']: k = f[1] + ' .' + f[0].split('.')[-1]; kinds[k] = kinds.get(k, 0) + 1

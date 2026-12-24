@@ -160,8 +160,14 @@ final class Robot: XCTestCase {
 
     @discardableResult func openPage(_ more: String = "", again: Bool = false) -> Bool {
         if again { safari.terminate(); sleep(2) }
+        let before = told("page")
         safari.activate()
         if let u = URL(string: labPage + more) { XCUIDevice.shared.system.open(u) }
+        // The old page can still be there while the new one loads. A tap on it opens photos for a page that is about to go.
+        let end = Date().addingTimeInterval(120)
+        while told("page") == before && Date() < end { usleep(500_000) }
+        var loads = 0
+        while loads != told("page") && Date() < end { loads = told("page"); sleep(6) }
         let ok = find(["Choose photos"], wait: 60) != nil
         if !ok { say("no page"); look("no-page", names: true) }
         return ok

@@ -9,8 +9,11 @@ RT=$(runtime)
 if [ -z "$RT" ]; then # an older iOS than this machine came with: Apple still has it
   echo "fetching iOS $VER"; df -h / | tail -1; T=$(date +%s)
   xcodebuild -downloadPlatform iOS -buildVersion "$VER" > "/tmp/lab/fetch-$VER.txt" 2>&1 || xcrun simctl runtime add "iOS $VER" >> "/tmp/lab/fetch-$VER.txt" 2>&1
-  tr '\r' '\n' < "/tmp/lab/fetch-$VER.txt" | tail -2; echo "took $(( $(date +%s) - T )) s"; for i in $(seq 1 20); do RT=$(runtime); [ -n "$RT" ] && break; sleep 3; done
+  tr '\r' '\n' < "/tmp/lab/fetch-$VER.txt" | tail -2; echo "took $(( $(date +%s) - T )) s"; for i in $(seq 1 40); do RT=$(runtime); [ -n "$RT" ] && break; sleep 3; done
 fi
+# there, but not for this iPhone: take one that it has
+other() { xcrun simctl list runtimes -j | jq -r --arg v "$VER" '[.runtimes[] | select(.identifier|contains("SimRuntime.iOS")) | select(.version==$v or (.version|startswith($v+"."))) | .identifier as $r | (.supportedDeviceTypes // [])[] | select(.name|startswith("iPhone")) | $r + " " + .name][0] // empty'; }
+if [ -z "$RT" ]; then W=$(other); [ -n "$W" ] && { RT=${W%% *}; DEV=${W#* }; echo "iOS $VER is here for the $DEV only"; }; fi
 DT=$(xcrun simctl list devicetypes -j | jq -r --arg d "$DEV" '[.devicetypes[] | select(.name==$d)][0].identifier // empty')
 if [ -z "$RT" ] || [ -z "$DT" ]; then echo "::warning::no simulator for iOS $VER on $DEV (runtime '$RT', device '$DT')"; exit 0; fi
 UDID=$(xcrun simctl create "$RUN" "$DT" "$RT") || { echo "::warning::iOS $VER does not run on $DEV"; exit 0; }

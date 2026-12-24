@@ -1,7 +1,7 @@
 #!/bin/bash
-# lab/inapp/build.sh: makes the small app with a browser inside and installs it on the running Android.
+# lab/apk.sh <lab/inapp | lab/friend>: makes one of the small apps (one Java file) and installs it on the running Android.
 set -e
-HERE=$(cd "$(dirname "$0")" && pwd); OUT=/tmp/inapp; rm -rf $OUT; mkdir -p $OUT/classes $OUT/dex
+HERE=$1; OUT=/tmp/apk-$(basename "$1"); rm -rf $OUT; mkdir -p $OUT/classes $OUT/dex
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); JAR=$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d $OUT/classes "$HERE/Main.java" 2>&1 | grep -v "^warning\|^Note" || true
 "$BT/d8" --lib "$JAR" --min-api 26 --output $OUT/dex $(find $OUT/classes -name '*.class')

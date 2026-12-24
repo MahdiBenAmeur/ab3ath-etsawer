@@ -34,7 +34,8 @@ if [[ "$RUNS" == *"|new"* || -n "$REV" ]]; then
   unzip -l /tmp/chromium.zip 2>/dev/null | grep -i apk || curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=AndroidDesktop_x64/$N/" | grep -o '<Key>[^<]*'
   mkdir -p /tmp/chromium && unzip -q -o /tmp/chromium.zip -d /tmp/chromium && APK=$(find /tmp/chromium -iname '*ChromePublic*.apk' | head -1) && adb install -r -g "$APK" 2>&1 | tail -1
 fi
-[[ "$RUNS" == *"|webview"* ]] && bash lab/inapp/build.sh
+[[ "$RUNS" == *"|webview"* ]] && bash lab/apk.sh lab/inapp
+[[ "$RUNS" == *hand=1* ]] && bash lab/apk.sh lab/friend # it gets the photos
 if [[ "$RUNS" == *"|firefox"* ]]; then
   FF=$(curl -s https://product-details.mozilla.org/1.0/mobile_versions.json | jq -r .version)
   curl -s -o /tmp/firefox.apk "https://ftp.mozilla.org/pub/fenix/releases/$FF/android/fenix-$FF-android-x86_64/fenix-$FF.multi.android-x86_64.apk"; adb install -r -g /tmp/firefox.apk 2>&1 | tail -1
@@ -87,13 +88,15 @@ for r in "${LIST[@]}"; do
   HAND=""; if [[ "$QUERY" == *hand=1* ]]; then # a robot uses the app like a person: the photos must be in the phone's gallery
     if [ -z "${GALLERY:-}" ]; then
       adb shell settings put global animator_duration_scale 0; adb shell mkdir -p /sdcard/DCIM/Camera; k=0
-      for f in $(ls "$LAB_PHOTOS"/*.jpg | head -12); do n=$(printf 'IMG_20261220_22%02d10.jpg' $k); adb push "$f" "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done
+      python3 -c "import PIL" 2>/dev/null || sudo apt-get install -y -q python3-pil > /dev/null; python3 lab/plain.py /tmp/plain 6
+      for f in $(paste -d "\n" <(ls "$LAB_PHOTOS"/*.jpg | head -8) <(ls /tmp/plain/*.jpg)); do # the last ones come first in the phone's photo picker
+        n=$(printf 'IMG_20261220_22%02d10.jpg' $k); adb push "$f" "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done
       adb shell content call --uri content://media/ --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 6; GALLERY=$k; echo "$k photos in the gallery"
     fi
     for p in READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES READ_MEDIA_VISUAL_USER_SELECTED CAMERA; do adb shell pm grant $PKG android.permission.$p > /dev/null 2>&1; done
   fi
   go; T0=$(date +%s)
-  [[ "$QUERY" == *hand=1* ]] && { timeout 600 python3 lab/hand.py "$LOG" "$RUN" 8 > "/tmp/lab/$RUN.hand.txt" 2>&1 & HAND=$!; LAB_TIMEOUT=620; } || LAB_TIMEOUT=300
+  [[ "$QUERY" == *hand=1* ]] && { timeout 600 python3 lab/hand.py "$LOG" "$RUN" 13 > "/tmp/lab/$RUN.hand.txt" 2>&1 & HAND=$!; LAB_TIMEOUT=620; } || LAB_TIMEOUT=300
   for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
     sleep 1
     adb shell 'ps -A -o RSS,NAME 2>/dev/null || ps' 2>/dev/null | grep -E "$PKG|chrome" | python3 -c '

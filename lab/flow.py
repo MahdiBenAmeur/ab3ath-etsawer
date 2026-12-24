@@ -48,7 +48,10 @@ class Phone:
     async def new_page(self):
         self.pg = await self.ctx.new_page()
         self.pg.on('pageerror', lambda e: self.errs.append(str(e)))
-        await self.pg.add_init_script("navigator.share = async (d) => { (window.__shared = window.__shared || []).push(d.files.map(f => f.name)); }; navigator.canShare = () => true;")
+        # like the real ones: iPhones take any number of files, Chrome says yes to canShare and then refuses more than 10
+        await self.pg.add_init_script("""navigator.share = async (d) => {
+          if (d.files.length > 10 && /Chrome|Android/.test(navigator.userAgent) && !window.__takesMore) { (window.__refused = window.__refused || []).push(d.files.length); throw new DOMException('Permission denied', 'NotAllowedError'); }
+          (window.__shared = window.__shared || []).push(d.files.map(f => f.name)); }; navigator.canShare = () => true;""")
 
     async def __aexit__(self, *a):
         try: await self.ctx.unroute_all(behavior='ignoreErrors')
@@ -307,6 +310,63 @@ async def t_nosave(b):
         seen = await p.js("""async () => { const S = window.__ab3ath.S; const size = (u) => new Promise((ok) => { const m = new Image(); m.onload = () => ok(m.naturalWidth + 'x' + m.naturalHeight); m.onerror = () => ok('broken'); m.src = u; });
             return [...await Promise.all(S.photos.map(x => size(x.thumbUrl))), ...[...document.querySelectorAll('#people-list img')].map(m => m.complete && m.naturalWidth ? 'ok' : 'broken')]; }""")
         check('the pictures show anyway', len(seen) >= 13 and 'broken' not in seen, seen)
+
+
+def nobody(n):
+    """Photos without anybody in them: everyone gets them, so everyone has more photos."""
+    from PIL import Image
+    import io
+    out = []
+    for i in range(n):
+        f = io.BytesIO(); Image.linear_gradient('L').resize((1200, 900)).rotate(90 * i, expand=True).convert('RGB').save(f, 'JPEG', quality=80 + i)
+        out.append({'name': f'IMG_9{i:03d}.jpg', 'mimeType': 'image/jpeg', 'buffer': f.getvalue()})
+    return out
+
+def loaded(paths): return [{'name': os.path.basename(f), 'mimeType': 'image/jpeg', 'buffer': open(f, 'rb').read()} for f in paths]
+
+
+async def t_manyphotos(b):
+    print('more photos for one person than the browser hands over at once')
+    row = "() => { const r = document.querySelector('#people-list .row'); return [r.querySelector('.meta').textContent, r.querySelector('.pill').textContent, document.getElementById('toast').textContent, document.getElementById('toast').classList.contains('show')]; }"
+    sent = '() => (window.__shared || []).map(x => x.length)'
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await p.open('?mode=cpu'); await p.pick(loaded(p.files('meetup')) + nobody(8)); await p.done()
+        check('nothing to choose in Settings', await p.js("() => document.getElementById('st-batch').closest('label').hidden"))
+        total = int((await p.js(row))[0]); check('somebody has more than ten', total == 15, total)
+        await p.pg.locator('#people-list .avatar').first.click(); await p.pg.wait_for_timeout(700)
+        lab = "() => document.querySelector('#ps-send span').textContent"
+        words = [await p.js(lab)]
+        # WhatsApp comes to the front while the message is on: it waits for the person
+        hide = "(h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }"
+        await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(300); await p.js(hide, True); await p.pg.wait_for_timeout(3500)
+        r = await p.js(row); words.append(await p.js(lab)); check('ten go first', await p.js(sent) == [10] and r[:2] == ['5 left', 'Send'], r)
+        check('the message waits while WhatsApp is in front', r[2] == '10 sent. Tap Send for the next 5.' and r[3], r)
+        await p.js(hide, False); await p.pg.wait_for_timeout(1500); on = (await p.js(row))[3]; await p.pg.wait_for_timeout(2200)
+        check('and goes after a look at it', on and not (await p.js(row))[3])
+        await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(600); words.append(await p.js(lab))
+        a = await p.js('() => window.__shared'); check('then the rest, nothing twice', [len(x) for x in a] == [10, 5] and len(set(a[0] + a[1])) == 15 and not (await p.js(row))[3], [len(x) for x in a])
+        check('the button says what the next tap does', words == ['Send the first 10 of 15', 'Send the other 5', 'Sent. Send 15 again'], words)
+        await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(500); await p.pg.locator('#ps-send').click(); await p.pg.wait_for_timeout(500)
+        a = await p.js('() => window.__shared'); check('sending again starts from the first', [len(x) for x in a] == [10, 5, 10, 5] and a[2] == a[0] and a[3] == a[1], [len(x) for x in a])
+        check('never asked for more than ten', not await p.js('() => window.__refused')); check('no errors', not p.errs, p.errs)
+        await p.shot('many-card')
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await p.open('?mode=cpu'); await p.pick(loaded(p.files('meetup')) + nobody(8)); await p.done()
+        big = "() => document.querySelector('#send-all span').textContent"; words = []
+        await p.pg.locator('#send-all').click(); await p.pg.wait_for_timeout(400)
+        for _ in range(3): words.append(await p.js(big)); await p.pg.locator('#send-all').click(); await p.pg.wait_for_timeout(500)
+        check('send to everyone: same person until all are sent', words == ['Send to this person · 1 of 6', 'Send 5 more to this person · 1 of 6', 'Send to this person · 2 of 6'] and await p.js(sent) == [10, 5, 10], [words, await p.js(sent)])
+        await p.shot('many-all')
+    async with Phone(b, user_agent='Mozilla/5.0 (Linux; Mobile) SomeBrowser/1.0', service_workers='block') as p:
+        await p.pg.add_init_script("""const real = navigator.share; navigator.share = async (d) => { if (d.files.length > 10) throw new DOMException('Permission denied', 'NotAllowedError'); return real(d); };""")
+        await p.open('?mode=cpu'); await p.pick(loaded(p.files('meetup')) + nobody(8)); await p.done()
+        await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500); r = await p.js(row)
+        check('an unknown browser that refuses: ab3ath says so', r[2] == 'This browser takes 10 photos at a time. Tap Send again.', r)
+        await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500); check('and the next tap works', await p.js(sent) == [10], await p.js(sent))
+    async with Phone(b, user_agent=IPHONE % ('18_7', '27.2'), service_workers='block') as p:
+        await p.open('?mode=cpu'); await p.pick(loaded(p.files('meetup')) + nobody(8)); await p.done()
+        await p.pg.locator('#people-list .pill').first.click(); await p.pg.wait_for_timeout(500)
+        check('an iPhone sends all of them at once', await p.js(sent) == [15], await p.js(sent))
 
 
 async def t_badphoto(b):
@@ -707,4 +767,4 @@ async def main():
     print(f'\n{len(results) - len(bad)} of {len(results)} checks passed' + (': FAILED ' + ', '.join(r[0] for r in bad) if bad else ''))
     sys.exit(1 if bad else 0)
 
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

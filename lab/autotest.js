@@ -42,12 +42,15 @@
       var b = e && e.getBoundingClientRect(), at = b && b.width ? [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2), window.innerWidth, window.innerHeight, window.devicePixelRatio] : null;
       if (at && String(at) !== last[what]) { last[what] = String(at); log('place', { what: what, at: at }); }
     };
+    var note = function (kind, data) { if (data && String(data) !== last[kind]) { last[kind] = String(data); log(kind, data); } };
     every(250, function () {
       var a = app(), S = a && a.S;
       if (!S) return;
       if (S.engine.state === 'ready') { place('pick', document.getElementById('pick')); once('ready', function () { return S.engine.stats; }); }
       if (S.screen !== 'results' || S.scan.running || !S.photos.length) return;
       place('send', document.querySelector('.pill:not(.done)'));
+      var r = document.querySelector('#people-list .row'), toast = document.getElementById('toast');
+      note('row', r && [r.querySelector('.meta').textContent, r.querySelector('.pill').textContent, toast.classList.contains('show') ? toast.textContent : '']);
       once('scanned', function () { var r = report(true, ''); r.sinceCame = Date.now() - came; return r; });
       if (S.photos.every(function (p) { return p.shareFile; })) once('copies', function () { return { ms: Date.now() - came, sends: report(true, '').sends }; });
     });

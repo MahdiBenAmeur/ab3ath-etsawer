@@ -40,7 +40,7 @@ def things():
     for node in re.findall(r'<node [^>]*>', s):
         d = {k.replace('content-', '').replace('resource-', ''): v.replace('&amp;', '&').replace('&#10;', ' ') for k, v in re.findall(r'([\w-]+)="([^"]*)"', node)}
         b = [int(v) for v in re.findall(r'-?\d+', d.get('bounds', '0 0 0 0'))]
-        out.append({'text': d.get('text', ''), 'desc': d.get('desc', ''), 'id': d.get('id', ''), 'cls': d.get('class', '').split('.')[-1], 'pkg': d.get('package', ''), 'x': b[0], 'y': b[1], 'w': b[2] - b[0], 'h': b[3] - b[1]})
+        out.append({'text': d.get('text', ''), 'desc': d.get('desc', ''), 'id': d.get('id', ''), 'cls': d.get('class', '').split('.')[-1], 'pkg': d.get('package', ''), 'on': 'true' in (d.get('selected'), d.get('checked')), 'x': b[0], 'y': b[1], 'w': b[2] - b[0], 'h': b[3] - b[1]})
     return out
 
 
@@ -80,6 +80,14 @@ def activity():
     m = re.search(r'(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*?(\S+/\S+)', s); return m.group(1) if m else '?'
 
 
+def apart(cells):
+    """The photos on the screen, each once, from the top left."""
+    places = []
+    for c in sorted(cells, key=lambda t: (t['y'] // 40, t['x'])):
+        if not any(abs(c['x'] - p['x']) < 40 and abs(c['y'] - p['y']) < 40 for p in places): places.append(c)
+    return places
+
+
 def pick():
     """Picks photos, whatever this Android opens for it."""
     chosen, before, start, tried = False, len(page('picked')), time.time(), set()
@@ -88,11 +96,9 @@ def pick():
         if len(page('picked')) > before: return True
         ask = named(seen, r'^(While using the app|WHILE USING THE APP|Only this time|Allow all|ALLOW|Allow|Got it|GOT IT)$')
         if ask: look('question', seen); tap(ask[0], 'a question'); time.sleep(2); continue
-        cells = [t for t in seen if 0.15 * W < t['w'] < 0.55 * W and 0.6 < t['w'] / max(1, t['h']) < 1.7 and t['y'] > 150 and not re.search(r'(?i)camera|browse|gallery|special', t['id'] + t['desc'] + t['text'])
+        cells = lambda seen, W: [t for t in seen if 0.15 * W < t['w'] < 0.55 * W and 0.6 < t['w'] / max(1, t['h']) < 1.7 and t['y'] > 150 and not re.search(r'(?i)camera|browse|gallery|special', t['id'] + t['desc'] + t['text'])
                  and (re.search(r'(?i)thumbnail|bitmap|icon_thumb', t['id']) or re.search(r'(?i)^(photo|image|picture)|taken|\.jpg|IMG_', t['desc'] + ' ' + t['text']))]
-        places = []
-        for c in sorted(cells, key=lambda t: (t['y'] // 40, t['x'])):
-            if not any(abs(c['x'] - p['x']) < 40 and abs(c['y'] - p['y']) < 40 for p in places): places.append(c)
+        places = apart(cells(seen, W))
         if places and not chosen:
             look('picker', seen); say('picker', screen=who, cells=len(places), first=places[0]['desc'] or places[0]['id'])
             files = 'documentsui' in who
@@ -101,12 +107,18 @@ def pick():
                 if files and i == 0: adb('shell', 'input', 'swipe', x, y, x, y, '900')
                 else: adb('shell', 'input', 'tap', x, y)
                 time.sleep(0.25)
-            chosen = True; time.sleep(1.5); seen = things(); look('chosen', seen); say('chosen', chosen=min(N, len(places)), cells=len(places))
+            chosen = True; count = min(N, len(places)); time.sleep(1.5); seen = things()
+            for _ in range(3): # further down, where the picker says which ones are chosen
+                now = apart(cells(seen, W)); H = max(t['y'] + t['h'] for t in seen)
+                if count >= N or files or not any(c['on'] for c in now): break
+                adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.72)), str(W // 2), str(int(H * 0.40)), '900'); time.sleep(1.5); seen = things()
+                for c in [c for c in apart(cells(seen, W)) if not c['on'] and c['y'] + c['h'] < H * 0.84][:N - count]: adb('shell', 'input', 'tap', str(c['x'] + c['w'] // 2), str(c['y'] + c['h'] // 2)); count += 1; time.sleep(0.25)
+                time.sleep(1); seen = things()
+            look('chosen', seen); say('chosen', chosen=count, cells=len(places))
         if chosen:
             add = [t for t in named(seen, r'(?i)^(add|done|select|open|choose|ok)\b') if t['cls'] in ('Button', 'TextView', 'View')]
             if add:
-                b = add[-1]; ahead = int(adb('shell', 'date', '+%s%3N').strip() or 0) - int(time.time() * 1000)
-                say('add', label=b['text'] or b['desc'], ahead=ahead); at = time.time()
+                b = add[-1]; say('add', label=b['text'] or b['desc']); at = time.time()
                 adb('shell', 'input', 'tap', str(b['x'] + b['w'] // 2), str(b['y'] + b['h'] // 2))
                 came = until('picked', 90, before); say('back', seconds=round(time.time() - at, 2), got=came)
                 if not came: look('nothing-came', things())
@@ -118,6 +130,28 @@ def pick():
     look('no-picker', things()); say('no photos', screen=activity()); return False
 
 
+def give():
+    """The share sheet is open: taps "A friend" (lab/friend, it stands in for WhatsApp), reads what arrived there, and comes back."""
+    time.sleep(5); seen = things(); look('sheet', seen); who = activity()
+    say('sheet', screen=who, says=[t['text'] for t in seen if t['text']][:14])
+    W, H = max((t['x'] + t['w'] for t in seen), default=1080), max((t['y'] + t['h'] for t in seen), default=2200)
+    for k in range(6):
+        there = named(seen, r'^A friend$')
+        if there: break
+        more = named(seen, r'(?i)^more$')
+        if more and k < 2: tap(more[0], 'more apps')
+        else: adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.8)), str(W // 2), str(int(H * 0.35)), '300')
+        time.sleep(2.5); seen = things()
+    if not there: look('no-friend', seen); say('missing', labels=['A friend']); adb('shell', 'input', 'keyevent', '4'); return False
+    adb('logcat', '-c'); tap(there[0], 'the app that gets the photos'); got = ''
+    for _ in range(30):
+        got = re.sub(r'^.*?friend *: *', '', (adb('logcat', '-d', '-s', 'friend:I').decode('utf-8', 'replace').strip().split('\n') or [''])[-1])
+        if got.startswith('got '): break
+        time.sleep(1)
+    look('friend'); say('friend', got=got[:400])
+    adb('shell', 'input', 'keyevent', '4'); time.sleep(3); look('back', things()); return True
+
+
 def main():
     say('run', name='app')
     if not until('ready', 150): look('not-ready', things()); say('no page'); return
@@ -126,16 +160,19 @@ def main():
     tap(b); time.sleep(3)
     if not pick(): return
     say('scanned', came=until('scanned', 240)); time.sleep(2)
-    send, seen = button('send', r'^Send \d+ photos? to '); look('results', seen)
-    if not send: say('missing', labels=['Send']); return
-    for k in range(3): # when a photo needs a copy first, the phone may want a second tap
-        tap(send); time.sleep(1)
-        if until('share', 25): break
-    time.sleep(6); seen = things(); look('sheet', seen)
+    for turn in range(3): # the browser may take only some of the photos at once: as many taps as it takes
+        send, seen = button('send', r'^Send \d+ photos? to '); look('results', seen)
+        if not send: say('missing', labels=['Send']); return
+        before = len(page('share'))
+        for k in range(3): # when a photo needs a copy first, the phone may want a second tap
+            tap(send); time.sleep(1)
+            if until('share', 25, before): break
+        if not give(): break
+        time.sleep(2); row = page('row'); say('row', says=row[-1]['data'] if row else None)
+        if not row or 'left' not in row[-1]['data'][0]: break
     log = adb('logcat', '-d').decode('utf-8', 'replace').split('\n'); keep = [l for l in log if re.search(r'(?i)chrom|cr_|System\.err|AndroidRuntime: +(FATAL|java|at|Caused|Process)|chooser|DEBUG  |share', l) and 'uiautomator' not in l]
     open(f'{OUT}/{RUN}.share.log', 'w', encoding='utf-8').write('\n'.join(keep[-400:]))
-    say('sheet', screen=activity(), says=[t['text'] for t in seen if t['text']][:14])
-    adb('shell', 'input', 'keyevent', '4'); time.sleep(3); look('after', things()); say('finished')
+    look('after', things()); say('finished')
 
 
 if __name__ == '__main__': main()
