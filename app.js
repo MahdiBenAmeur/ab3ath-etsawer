@@ -215,7 +215,7 @@ function go(screen) {
     from.classList.remove('leaving');
     to.hidden = false;
     S.screen = screen;
-    if (screen === 'home') { demo.start(); S.engine.wake(); }
+    if (screen === 'home') { pickHint(); demo.start(); S.engine.wake(); }
     $('app').dataset.screen = screen;
     for (const d of document.querySelectorAll('.dock-inner')) {
       const on = d.dataset.for === screen;
@@ -235,6 +235,16 @@ function go(screen) {
   setTimeout(once, 180); // never wait on an animation that a busy or hidden page may not run
 }
 
+/* ---------------- a browser that cannot send ---------------- */
+/** Firefox on Android and the browsers inside other apps (Instagram, TikTok) cannot hand photos to WhatsApp. People have to hear
+ *  that before they sort a whole night, and one tap has to be enough to go on in a browser that can. */
+const CAN_SEND = (() => { try { return navigator.canShare({ files: [new File(['.'], 'photo.jpg', { type: 'image/jpeg' })] }); } catch (_) { return false; } })();
+const ELSEWHERE = CAN_SEND || !/Android/.test(navigator.userAgent) ? null : /; wv\)/.test(navigator.userAgent) ? 'your browser' : 'Chrome';
+function openElsewhere() { // https://developer.chrome.com/docs/android/intents
+  const app = ELSEWHERE === 'Chrome' ? `package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome')};` : '';
+  location.href = `intent://${location.host}${location.pathname}#Intent;scheme=${location.protocol.slice(0, -1)};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;${app}end`;
+}
+
 /* ---------------- picking and scanning ---------------- */
 function pickPhotos() {
   S.engine.wake();
@@ -248,8 +258,36 @@ $('picker').addEventListener('change', (e) => {
   const files = Array.from(e.target.files || []);
   e.target.value = '';
   donePicking();
-  if (files.length) scanFiles(files);
+  if (!files.length) return;
+  tookPhotos(files);
+  scanFiles(files);
 });
+
+/* Safari turns every photo into a JPEG, one at a time, and the page hears nothing before the last one is done. Only the person can
+ * switch that off, in the photo picker (iOS 17 or later): Options, then Current. Since iOS 26, Options are behind the ••• button. */
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Safari stopped telling the iOS version after 18, but not its own, which is the same number. */
+const iosVersion = Math.max(...['Version/', ' OS '].map((w) => parseInt(navigator.userAgent.split(w)[1], 10) || 0));
+function pickHint() {
+  const b = (t) => h('b', {}, t);
+  if (!CAN_SEND && (ELSEWHERE || IOS)) {
+    const anyway = h('button', { type: 'button', class: 'link' }, 'Choose photos anyway');
+    anyway.addEventListener('click', pickPhotos);
+    if (ELSEWHERE) { $('pick').textContent = `Open in ${ELSEWHERE}`; $('engine-line').hidden = true; }
+    $('pick-hint').hidden = false;
+    $('pick-hint').replaceChildren('This browser cannot send photos. ', ELSEWHERE ? anyway : 'Open ab3ath in Safari.');
+    return;
+  }
+  $('pick-hint').hidden = !(IOS && iosVersion >= 17) || local.get('asTheyAre', false);
+  $('pick-hint').replaceChildren('Faster: in the picker tap ', ...(iosVersion >= 26 ? [b('•••'), ', '] : []), b('Options'), ', ', b('Current'));
+}
+/** What came out of the picker, for the report. */
+function tookPhotos(files) {
+  const kinds = {};
+  for (const f of files) { const k = isHeic(f) ? 'HEIC' : (f.type || 'unknown').replace('image/', '').toUpperCase(); kinds[k] = (kinds[k] || 0) + 1; }
+  logEvent(`${files.length} photos from the picker: ${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')}, ${Math.round(files.reduce((s, f) => s + f.size, 0) / 1e6)} MB`);
+  if (IOS && kinds.HEIC) local.set('asTheyAre', true); // this person knows
+}
 
 function extFor(type) { return type === 'image/png' ? 'png' : /hei[cf]/.test(type) ? 'heic' : type === 'image/webp' ? 'webp' : 'jpg'; }
 /** The file a friend gets: the photo itself, under a plain name. */
@@ -757,8 +795,8 @@ function shareGroup(g, btn) {
   const size = S.settings.batch > 0 ? S.settings.batch : pool.length;
   const slice = pool.slice(0, size);
   const who = g.name || 'this person';
-  if (!navigator.share || !navigator.canShare) {
-    toast('This browser cannot share photos to other apps. Open ab3ath on your phone to send them.');
+  if (!CAN_SEND) {
+    toast(ELSEWHERE || IOS ? `This browser cannot send photos. Open ab3ath in ${ELSEWHERE || 'Safari'}.` : 'This browser cannot send photos. Open ab3ath on your phone to send them.');
     logEvent('Share not supported here');
     return Promise.resolve(false);
   }
@@ -1321,7 +1359,7 @@ function reportText() {
     `Matching: ${(STRICT[S.settings.strict] || STRICT[2]).label}`,
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
     `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
-    `Can share files: ${navigator.canShare ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made${Copies.ours ? ' (by the app, this browser cannot save pictures)' : ''}, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
+    `Can share files: ${CAN_SEND ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made${Copies.ours ? ' (by the app, this browser cannot save pictures)' : ''}, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
     `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, JSPI ${JSPI ? 'yes' : 'no'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
     ...(S.log.length ? S.log : ['(no events yet)']),
@@ -1401,8 +1439,7 @@ function toast(msg, actionLabel, onAction) {
 /* ---------------- install tip (iPhone Safari, not yet on the Home Screen) ---------------- */
 (function installTip() {
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('install-tip').hidden = standalone || !iOS || local.get('tipDismissed', false);
+  $('install-tip').hidden = standalone || !IOS || local.get('tipDismissed', false);
   $('install-tip-x').addEventListener('click', () => {
     local.set('tipDismissed', true);
     const tip = $('install-tip');
@@ -1413,7 +1450,7 @@ function toast(msg, actionLabel, onAction) {
 })();
 
 /* ---------------- wiring ---------------- */
-$('pick').addEventListener('click', pickPhotos);
+$('pick').addEventListener('click', () => (ELSEWHERE ? openElsewhere() : pickPhotos()));
 $('add-more').addEventListener('click', pickPhotos);
 $('add-during').addEventListener('click', pickPhotos);
 
@@ -1440,6 +1477,7 @@ function startServiceWorker() {
   renderHomePeople();
   $('screen-home').classList.add('entering');
   setTimeout(() => $('screen-home').classList.remove('entering'), 700);
+  pickHint();
   demo.start();
   if (local.get('copiesLeft', false)) { // copies of the last visit
     local.del('copiesLeft');

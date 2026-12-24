@@ -160,6 +160,7 @@
     <div class="dock-inner" data-for="home">
       <button class="btn" id="pick" type="button">Choose photos</button>
       <p class="foot-line engine-line" id="engine-line" data-state="loading"><span class="arc" hidden></span><span id="engine-text">Getting ready</span></p>
+      <p class="foot-line hint" id="pick-hint" hidden></p>
     </div>
     <div class="dock-inner" data-for="scan" hidden>
       <button class="btn quiet" id="stop-scan" type="button">Stop</button>
@@ -175,8 +176,8 @@
 <!-- accept is exactly image/*. Naming formats next to it (.heic) makes Safari on a Mac convert every photo to HEIC first
      (before 26.4, https://bugs.webkit.org/show_bug.cgi?id=303803), and older Androids open the file browser instead of
      the photo picker. On iPhones it changes nothing: their picker converts every photo to JPEG, one at a time, and the page
-     gets nothing before the last one is done. Only the person can switch that off: Options, Format, Current. Then the photos
-     come as they are (HEIC) and app.js makes JPEG copies for sending. -->
+     gets nothing before the last one is done. Only the person can switch that off: Options, Format, Current (#pick-hint says
+     so). Then the photos come as they are (HEIC) and app.js makes JPEG copies for sending. -->
 <input type="file" id="picker" class="file-input" accept="image/*" multiple tabindex="-1" aria-hidden="true">
 
 <!-- one person, opened in place under their line -->
