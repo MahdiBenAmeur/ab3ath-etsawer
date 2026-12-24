@@ -1,10 +1,11 @@
 /* Drives the app like a person would, minus the photo picker: waits for "Ready", hands it photos, waits for the
  * results, then keeps the page open for a while (the iOS 26 crash comes seconds AFTER the work). Old syntax on purpose.
- * Options in the address: n = how many photos, ext = jpg|heic, hold = seconds to stay open at the end, wait = max seconds. */
+ * Options in the address: n = how many photos, ext = jpg|heic, hold = seconds to stay open at the end, wait = max seconds,
+ * all = 1: wait until every scanner is ready (for timing). The app's own test switches (mode, lanes, runtime) work too. */
 (function () {
   var LAB = window.__lab, q = LAB.q, log = LAB.log;
   var N = parseInt(q.n || '8', 10), HOLD = parseInt(q.hold || '45', 10), WAIT = parseInt(q.wait || '240', 10);
-  var last = '', started = Date.now(), phase = 'start', tScan = 0;
+  var crew = 0, last = '', started = Date.now(), phase = 'start', tScan = 0;
 
   function app() { return window.__ab3ath; }
   function every(ms, fn) { var id = setInterval(function () { if (fn() === false) clearInterval(id); }, ms); }
@@ -42,7 +43,7 @@
     var a = app(), S = a && a.S, r = { ok: ok, why: why, loads: LAB.load, seconds: Math.round((Date.now() - started) / 1000) };
     if (S) {
       var main = (S.groups || []).filter(function (g) { return g.photos.size > 1 && !g.faceless; });
-      r.engine = S.engine.stats; r.photos = S.photos.length; r.badPhotos = S.photos.filter(function (p) { return p.error; }).length;
+      r.way = S.engine.way || S.engine.mode; r.engine = S.engine.stats; r.photos = S.photos.length; r.badPhotos = S.photos.filter(function (p) { return p.error; }).length;
       r.faces = S.instances.filter(function (i) { return i.face; }).length; r.bodies = S.instances.filter(function (i) { return i.body; }).length;
       r.groups = S.groups.length; r.main = main.map(function (g) { return g.photos.size; }).sort(function (x, y) { return y - x; });
       r.scanMs = S.scan.lastMs && Math.round(S.scan.lastMs); r.perPhoto = S.scan.lastMs && Math.round(S.scan.lastMs / S.scan.lastN);
@@ -62,7 +63,9 @@
     }
     var S = a.S, e = S.engine, now = e.state + ' ' + e.pct + '% | ' + text('engine-text');
     if (now !== last && (e.state !== 'loading' || e.pct % 20 === 0)) { last = now; log('engine', now + (e.error ? ' | ' + e.error : '')); }
-    if (phase === 'start' && e.state === 'ready') {
+    var up = e.crew ? e.crew.filter(function (l) { return l.ready; }).length : 1;
+    if (up !== crew) { crew = up; if (e.crew) log('scanners', up + ' of ' + e.lanes + ' ready'); }
+    if (phase === 'start' && e.state === 'ready' && (!q.all || !e.crew || e.mode !== 'cpu' || up >= e.lanes)) {
       phase = 'photos';
       log('ready', e.stats);
       getPhotos(function (files) {

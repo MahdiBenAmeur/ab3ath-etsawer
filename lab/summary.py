@@ -25,7 +25,13 @@ for r in log:
     seen.add(key); print(s)
 loads = max([r.get('load') or 0 for r in log] or [0])
 sc = [r for r in log if r['kind'] == 'scanned']; dn = [r for r in log if r['kind'] == 'done']
-if sc: print('SCANNED :', json.dumps(sc[-1]['data']))
+if sc:
+    d = sc[-1]['data']; e = d.get('engine') or {}
+    print(f"SCANNED : {d.get('way')} ({e.get('runtime')}, {e.get('model')}, {e.get('lanes') or e.get('threads')} side by side) {d.get('photos')} photos, {d.get('badPhotos')} bad, {d.get('faces')} faces, {d.get('bodies')} bodies, {d.get('title')!r}, {d.get('scanMs')} ms = {d.get('perPhoto')} per photo")
+rp = [r for r in log if r['kind'] == 'report']
+if rp:
+    for l in str(rp[-1]['data']).split('\n'):
+        if l.startswith(('Per photo', 'Model download', 'Browser:')) or 'witching' in l or 'rror' in l: print('  ', l[:200])
 last = [r for r in log if r['kind'] == 'alive']
 if last and not dn: print('LAST SEEN:', last[-1]['data'])
 print('RESULT  :', ('OK' if dn and dn[-1]['data'].get('ok') and loads == 1 else 'FAILED'), '| loads', loads, '|', dn[-1]['data'].get('why') if dn else 'never finished')

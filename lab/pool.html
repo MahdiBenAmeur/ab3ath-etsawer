@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>pool bench</title><pre id="o"></pre>
+<script>
+/* How fast is a batch with one scanner using several cores, against several one-core scanners side by side?
+ * window.runPool(files, {n, mode, runtime, app}) -> ms per photo and the numbers found */
+window.runPool = async (files, { n = 1, mode = 'safe', runtime, app = '/', gpu } = {}) => {
+  const t0 = performance.now();
+  const ws = await Promise.all(Array.from({ length: n }, () => new Promise((res, rej) => {
+    const w = new Worker(app + 'engine/worker.js');
+    w.onmessage = (e) => { if (e.data.type === 'ready') { w.stats = e.data.stats; res(w); } else if (e.data.type === 'error') rej(new Error(e.data.message)); };
+    w.onerror = (e) => rej(new Error(e.message));
+    w.postMessage({ type: 'init', base: new URL(app, location.href).href, opts: { mode, runtime, webkit: /Apple/.test(navigator.vendor) } });
+  })));
+  const ready = performance.now() - t0;
+  const t1 = performance.now();
+  let next = 0, faces = 0, bodies = 0, bad = 0;
+  const stage = {};
+  await Promise.all(ws.map((w) => new Promise((res) => {
+    const give = () => { if (next >= files.length) { res(); return; } const i = next++; w.postMessage({ type: 'scan', jobId: 1, base: i, files: [files[i]] }); };
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'photo') {
+        if (m.error) bad++; else {
+          for (const i of m.result.instances) { if (i.face) faces++; if (i.body) bodies++; }
+          for (const k in m.result.timing) stage[k] = (stage[k] || 0) + m.result.timing[k];
+        }
+        give();
+      }
+    };
+    give();
+  })));
+  const ms = performance.now() - t1;
+  ws.forEach((w) => w.terminate());
+  for (const k in stage) stage[k] = Math.round(stage[k] / files.length);
+  return { n, mode, threads: ws[0].stats.threads, backend: ws[0].stats.backend, runtime: ws[0].stats.runtime, readyMs: Math.round(ready), perPhoto: Math.round(ms / files.length), total: Math.round(ms), faces, bodies, bad, stage };
+};
+</script>

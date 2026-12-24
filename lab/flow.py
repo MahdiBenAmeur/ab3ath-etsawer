@@ -3,8 +3,10 @@
     python lab/flow.py [chromium|webkit] [test names...]        (the app must be served on http://localhost:8765)
 
 Normal use:   first (first visit), pick (file picker), name, send, more (add more photos), settings
+              during (add photos in the middle of a scan)
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
-              badphoto (one photo always kills it), gpufail, gpuwrong (graphics chip miscounts), offline
+              memory (room for one scanner only), badphoto (one photo always kills it), gpufail, gpuwrong (graphics chip
+              miscounts), offline
 """
 import asyncio, json, os, sys, time
 from playwright.async_api import async_playwright
@@ -17,6 +19,7 @@ PHOTOS = os.environ.get('PHOTOS', 'testphotos')
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOTS = os.environ.get('SHOTS', '')
 results = []
+LANES = 2 if BROWSER == 'webkit' else 4  # this WebKit has no OffscreenCanvas, like an iPhone before iOS 16.4: two scanners
 
 
 def check(name, ok, info=''):
@@ -41,6 +44,8 @@ class Phone:
         await self.pg.add_init_script("navigator.share = async (d) => { (window.__shared = window.__shared || []).push(d.files.map(f => f.name)); }; navigator.canShare = () => true;")
 
     async def __aexit__(self, *a):
+        try: await self.ctx.unroute_all(behavior='ignoreErrors')
+        except Exception: pass
         await self.ctx.close()
 
     async def open(self, q='', ready=True):
@@ -68,7 +73,7 @@ class Phone:
         await self.pg.wait_for_timeout(700)
 
     async def info(self):
-        return await self.js("""() => { const S = window.__ab3ath.S; return { mode: S.engine.mode, stats: S.engine.stats, screen: S.screen, photos: S.photos.length,
+        return await self.js("""() => { const S = window.__ab3ath.S; return { mode: S.engine.mode, way: S.engine.way, stats: S.engine.stats, screen: S.screen, photos: S.photos.length,
           ok: S.photos.filter(p => p.thumbUrl).length, bad: S.photos.filter(p => p.error).length, faces: S.instances.filter(i => i.face).length,
           dup: S.instances.length - new Set(S.instances.map(i => i.photoId + ':' + (i.face ? 'f' + i.face.box.map(Math.round) : 'b' + i.body.box.map(Math.round)))).size,
           main: [...document.querySelectorAll('#people-list .row .meta')].map(e => e.textContent), title: document.getElementById('results-title').textContent,
@@ -93,7 +98,8 @@ async def t_first(b):
         await p.open('?mode=cpu')
         i = await p.info()
         check('scanner ready', i['stats'], (i['stats'] or {}) if i['stats'] else i['log'])
-        check('page uses several cores on the first visit', i['isolated'] and i['stats']['threads'] > 1, f"isolated {i['isolated']}, threads {i['stats'] and i['stats']['threads']}")
+        await p.pg.wait_for_function('window.__ab3ath.S.engine.crew.filter(l => l.ready).length === %d' % LANES, timeout=60000)
+        check('scanners side by side on the first visit', True, LANES)
         await p.shot('home')
         await p.pick(p.files('meetup')); await p.done()
         i = await p.info(); await p.shot('results')
@@ -117,7 +123,7 @@ async def t_first(b):
         # settings and report
         await p.pg.locator('#open-settings').click(); await p.pg.wait_for_timeout(400); await p.shot('settings')
         rep = await p.js("() => document.getElementById('st-report').textContent")
-        check('report', 'cpu mode' in rep and 'plain runtime' in rep)
+        check('report', 'cpu mode' in rep and 'single runtime' in rep and f'{LANES} side by side' in rep)
         check('no errors', not p.errs, p.errs)
         # the saved person is recognised on the next visit
         await p.open('?mode=cpu'); await p.pick(p.files('meetup')); await p.done()
@@ -130,33 +136,31 @@ async def t_crash(b):
     print('the phone closed the page in the middle of a scan')
     async with Phone(b) as p:
         await p.open('?x')
-        mode = (await p.info())['mode']
-        await p.js("(m) => localStorage.setItem('ab3ath:flight', JSON.stringify({ phase: 'scan', mode: m, ua: navigator.userAgent, away: false }))", mode)
+        way = (await p.info())['way']
         # open the page again without the "closed on purpose" note overwriting ours
-        await p.pg.add_init_script("if (sessionStorage.getItem('t') !== '1') { sessionStorage.setItem('t', '1'); localStorage.setItem('ab3ath:flight', JSON.stringify({ phase: 'scan', mode: '%s', ua: navigator.userAgent, away: false })); }" % mode)
+        await p.pg.add_init_script("if (sessionStorage.getItem('t') !== '1') { sessionStorage.setItem('t', '1'); localStorage.setItem('ab3ath:flight', JSON.stringify({ phase: 'scan', way: '%s', running: %d, ua: navigator.userAgent, away: false })); }" % (way, LANES))
         await p.open('?x')
         i = await p.info(); await p.shot('after-crash')
-        check('moved to a lighter mode', i['mode'] == {'gpu': 'cpu', 'cpu': 'safe'}[mode], f"{mode} -> {i['mode']}")
+        check('moved to a lighter mode', i['way'] == {'gpu': f'cpu x{LANES}', 'cpu x4': 'cpu x2', 'cpu x2': 'cpu x1'}[way], f"{way} -> {i['way']}")
         check('says what happened', 'lighter mode' in i['toast'], i['toast'])
         await p.pick(p.files('meetup')); await p.done(); i = await p.info()
         check('scan works in the lighter mode', i['ok'] == 7 and len(i['main']) == 6, i['main'])
-        check('one core, one photo at a time', i['stats']['threads'] == 1, i['stats'])
+        check('half the scanners', i['stats']['lanes'] == LANES // 2, i['stats'])
         # a normal reload is not a crash
         await p.pg.reload(); await p.ready(); j = await p.info()
-        check('reloading is not a crash', j['mode'] == i['mode'] and 'closed the page' not in ' '.join(j['log']), j['mode'])
+        check('reloading is not a crash', j['way'] == i['way'] and 'closed the page' not in ' '.join(j['log']), j['way'])
 
 
 async def t_hang(b):
-    print('the scanner stops answering at photo 4')
+    print('every scanner stops answering at its third photo')
     async with Phone(b, service_workers='block') as p:
-        await patched(p, 'async function analyse(dec) {', 'let __n = 0;\nasync function analyse(dec) {\n  if (++__n === 4) await new Promise(() => {});')
-        await p.open('?mode=cpu'); await p.pick(p.files('party', 12))
-        await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 3', timeout=120000)
-        await p.js('() => { window.__ab3ath.S.engine.quiet = 88; }')
-        # every restarted scanner hangs again at its own 4th photo
-        for _ in range(4):
-            await p.pg.wait_for_timeout(4000)
-            await p.js("() => { const S = window.__ab3ath.S; if (S.scan.running && S.engine.state === 'ready') S.engine.quiet = Math.max(S.engine.quiet, 88); }")
+        await patched(p, 'async function analyse(dec) {', 'let __n = 0;\nasync function analyse(dec) {\n  if (++__n === 3) await new Promise(() => {});')
+        await p.open('?mode=cpu&lanes=2'); await p.pick(p.files('party', 12))
+        await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 4', timeout=120000)
+        for _ in range(40): # nobody waits 90 s for a test
+            if not await p.js('() => window.__ab3ath.S.scan.running'): break
+            await p.pg.wait_for_timeout(1500)
+            await p.js("() => { for (const l of window.__ab3ath.S.engine.crew) if (l.ready && l.busy.length && l.quiet >= 6) l.quiet = 88; }")
         await p.done(); i = await p.info()
         check('finished anyway', i['ok'] == 12, f"{i['ok']} of 12, bad {i['bad']}")
         check('no photo counted twice', i['dup'] == 0); check('log', any('stopped at photo' in l for l in i['log']), i['log'][-6:])
@@ -171,16 +175,32 @@ async def t_throw(b):
         check('no photo counted twice', i['dup'] == 0)
 
 
-async def t_badphoto(b):
-    print('one photo always kills the scanner')
+async def t_memory(b):
+    print('no memory for more than one scanner')
     async with Phone(b, service_workers='block') as p:
-        await patched(p, 'const load = (i) => decode(files[i])', "const load = (i) => (files[i].size === __BAD__ ? Promise.resolve({ work: null, w: 1, h: 1 }) : decode(files[i]))".replace('__BAD__', str(os.path.getsize(p.files('party')[4]))))
+        # with more than one side by side, every scanner runs out at its second photo
+        async def handle(route):
+            r = await route.fetch(); body = await r.text()
+            body = body.replace('async function analyse(dec) {', "self.__k = 0;\nasync function analyse(dec) {\n  if (sideBySide && ++self.__k > 1) throw new RangeError('Out of memory');")
+            await route.fulfill(response=r, body=body)
+        await p.ctx.route('**/engine/worker.js*', handle)
         await p.open('?mode=cpu'); await p.pick(p.files('party', 9)); await p.done(); i = await p.info()
-        check('the other photos are fine', i['ok'] == 8 and i['bad'] == 1, f"ok {i['ok']} bad {i['bad']}")
-        check('one bad photo does not slow the phone down for good', i['mode'] == 'cpu', [l[:120] for l in i['log'][-6:]])
+        check('all photos checked, none blamed', i['ok'] == 9 and i['bad'] == 0, i['log'][-7:])
+        check('went on with one', i['way'] == 'cpu x1', i['way'])
         check('no photo counted twice', i['dup'] == 0)
 
 
+async def t_badphoto(b):
+    print('one photo always kills the scanner')
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, 'async function decode(file) {', "async function decode(file) {\n  if (file.size === __BAD__) return { work: null, w: 1, h: 1, ms: 0 };".replace('__BAD__', str(os.path.getsize(p.files('party')[4]))))
+        await p.open('?mode=cpu'); await p.pick(p.files('party', 9)); await p.done(); i = await p.info()
+        check('the other photos are fine', i['ok'] == 8 and i['bad'] == 1, f"ok {i['ok']} bad {i['bad']}")
+        check('one bad photo does not slow the phone down for good', i['way'] == f'cpu x{LANES}', [l[:120] for l in i['log'][-6:]])
+        check('no photo counted twice', i['dup'] == 0)
+
+
+# (inside the worker there is no graphics chip here, so the fake one is only seen by the page)
 FAKE_GPU = "Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => ({}) } });"
 
 
@@ -199,16 +219,34 @@ async def t_gpuwrong(b):
     print('the graphics chip returns wrong numbers')
     async with Phone(b, service_workers='block') as p:
         await p.pg.add_init_script(FAKE_GPU)
-        await patched(p, "function checkError(data, rows, want) {", "function checkError(data, rows, want) {\n  if (self.__gpu) data = data.map((v, i) => v + Math.sin(i));")
-        await p.ctx.unroute('**/engine/worker.js*')
         async def handle(route):
             r = await route.fetch(); body = await r.text()
             body = body.replace("function checkError(data, rows, want) {", "function checkError(data, rows, want) {\n  if (self.__gpu) data = data.map((v, i) => v + Math.sin(i));")
-            body = body.replace("  oneAtATime = opts.mode === 'safe';", "  oneAtATime = opts.mode === 'safe'; self.__gpu = opts.mode === 'gpu';")
+            # no graphics chip in this browser's worker: the processor plays the part
+            body = body.replace("  await loadRuntime(opts);", "  self.__gpu = opts.mode === 'gpu'; await loadRuntime(self.__gpu ? { ...opts, mode: 'safe' } : opts);")
+            assert '__gpu ?' in body
             await route.fulfill(response=r, body=body)
         await p.ctx.route('**/engine/worker.js*', handle)
         await p.open(); i = await p.info()
         check('caught before any photo', i['mode'] == 'cpu' and any('wrong numbers' in l for l in i['log']), i['log'])
+
+
+async def t_during(b):
+    print('photos added in the middle of a scan')
+    async with Phone(b) as p:
+        await p.open('?mode=cpu'); await p.pick(p.files('party', 10))
+        await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 2', timeout=120000)
+        await p.shot('scan'); await p.pick(p.files('meetup'), '#add-during'); await p.pg.wait_for_timeout(200)
+        i = await p.info(); check('still the same scan', i['screen'] == 'scan' and i['photos'] == 17, i['photos'])
+        await p.done(); i = await p.info()
+        check('all of them checked', i['ok'] == 17 and i['bad'] == 0 and i['dup'] == 0, i['title'])
+        check('in the order they were chosen', await p.js("() => { const a = window.__ab3ath.S.instances.map(x => x.photoId); return a.every((v, k) => !k || v >= a[k - 1]); }"))
+        # stop in the middle keeps what was checked
+        await p.pick(p.files('party', 12, 12), '#add-more'); await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 19', timeout=120000)
+        await p.pg.locator('#stop-scan').click(); await p.done(); i = await p.info()
+        check('stopping keeps the checked ones', 19 <= i['photos'] < 29 and i['ok'] == i['photos'], i['photos'])
+        await p.pick(p.files('party', 4, 30), '#add-more'); n = i['photos']; await p.done(); i = await p.info()
+        check('and scanning goes on after a stop', i['photos'] == n + 4 and i['ok'] == n + 4 and i['dup'] == 0, i['photos'])
 
 
 async def t_offline(b):

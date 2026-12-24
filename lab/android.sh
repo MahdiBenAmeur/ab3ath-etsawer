@@ -1,0 +1,66 @@
+#!/bin/bash
+# lab/android.sh <API level> <memory MB> <runs>   runs: target|query|tag|browser;...   browser: chrome (the one that came with
+# this Android, never updated) or new (today's Chromium). Boots an Android phone, opens the app, lets it drive itself, records it.
+set -u
+API=$1; RAM=$2; RUNS=$3
+export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+export ANDROID_AVD_HOME=$HOME/avd; mkdir -p "$ANDROID_AVD_HOME" /tmp/lab
+IMG="system-images;android-$API;google_apis;x86_64"
+yes | sdkmanager --install emulator "$IMG" > /tmp/lab/sdk.txt 2>&1 || { tail -5 /tmp/lab/sdk.txt; echo "::warning::no emulator image for Android API $API"; exit 0; }
+echo no | avdmanager --silent create avd -n phone -k "$IMG" -d pixel_5 --force || exit 0
+emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none -memory "$RAM" -cores 4 > /tmp/lab/emulator-$API.txt 2>&1 &
+timeout 120 adb wait-for-device
+for i in $(seq 1 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+adb root > /dev/null 2>&1; sleep 4; timeout 60 adb wait-for-device
+OS=$(adb shell getprop ro.build.version.release | tr -d '\r')
+echo "Android $OS (API $API), $(adb shell cat /proc/meminfo | head -1 | tr -d '\r')"
+adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
+adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell input keyevent 82
+
+if [[ "$RUNS" == *"|new"* ]]; then
+  N=$(curl -s https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/LAST_CHANGE)
+  curl -s -o /tmp/chromium.zip "https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/$N/chrome-android-desktop.zip"
+  unzip -l /tmp/chromium.zip 2>/dev/null | grep -i apk || curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=AndroidDesktop_x64/$N/" | grep -o '<Key>[^<]*'
+  mkdir -p /tmp/chromium && unzip -q -o /tmp/chromium.zip -d /tmp/chromium && APK=$(find /tmp/chromium -iname '*ChromePublic*.apk' | head -1) && adb install -r -g "$APK" 2>&1 | tail -1
+fi
+echo 'chrome --disable-fre --no-default-browser-check --no-first-run --disable-notifications' > /tmp/flags; adb push /tmp/flags /data/local/tmp/chrome-command-line >/dev/null; adb push /tmp/flags /data/local/tmp/chromium-command-line >/dev/null
+adb shell chmod 644 /data/local/tmp/chrome-command-line /data/local/tmp/chromium-command-line
+
+IFS=';' read -ra LIST <<< "$RUNS"
+for r in "${LIST[@]}"; do
+  IFS='|' read -r TARGET QUERY TAG WHICH <<< "$r"
+  PKG=com.android.chrome; [ "${WHICH:-chrome}" = new ] && PKG=org.chromium.chrome
+  V=$(adb shell dumpsys package $PKG | grep -m1 versionName | sed 's/.*=//' | tr -d '\r')
+  [ -z "$V" ] && { echo "::warning::Android $OS has no $PKG"; continue; }
+  RUN="android${OS}-chrome${V%%.*}-${TARGET}${TAG:+-$TAG}"; LOG=/tmp/lab/$RUN.jsonl; MEM=/tmp/lab/$RUN.mem.jsonl
+  node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 & SRV=$!
+  adb shell pm clear $PKG > /dev/null; adb shell am set-debug-app --persistent $PKG
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
+  adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
+  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; echo "== $RUN  $URL"
+  go() { adb shell "am start -a android.intent.action.VIEW -n $PKG/com.google.android.apps.chrome.Main -d '$URL'" > /dev/null 2>&1; }
+  go; T0=$(date +%s)
+  for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
+    sleep 1
+    adb shell 'ps -A -o RSS,NAME 2>/dev/null || ps' 2>/dev/null | grep -E "$PKG|chrome" | python3 -c '
+import sys,json,time
+web=gpu=0
+for l in sys.stdin:
+    f=l.split()
+    try: mb=int(f[0] if len(f)==2 else f[4])/1024
+    except Exception: continue
+    n=f[-1]
+    if "privileged" in n: gpu=max(gpu,mb)
+    elif "sandboxed" in n: web=max(web,mb)
+print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.argv[2]),"web":round(web),"gpu":round(gpu),"both":round(web+gpu)}))' "$RUN" "$T0" >> "$MEM"
+    grep -q '"kind":"done"' "$LOG" 2>/dev/null && break
+    if [ $i -eq 20 ] || [ $i -eq 90 ]; then adb exec-out screencap -p > "/tmp/lab/$RUN.$i.png"; fi
+    if [ $i -eq 25 ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; go; fi
+  done
+  adb exec-out screencap -p > "/tmp/lab/$RUN.end.png"
+  adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller|lmkd|am_kill|FATAL|chromium.*(crash|error)|Process .*chrome.* died" | tail -25 > "/tmp/lab/$RUN.logcat.txt"
+  kill $SRV; wait $SRV 2>/dev/null
+  python3 lab/summary.py "$LOG" "$MEM" | tee -a "$GITHUB_STEP_SUMMARY"
+  [ -s "/tmp/lab/$RUN.logcat.txt" ] && head -8 "/tmp/lab/$RUN.logcat.txt"
+done
+adb emu kill > /dev/null 2>&1; true
