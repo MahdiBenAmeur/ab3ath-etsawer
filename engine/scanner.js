@@ -128,6 +128,17 @@ export class Scanner {
     if (this.mode === 'cpu' && this.crew.length < this.lanes && this.crew.every((l) => l.ready)) this.hire();
   }
 
+  /** Gives its memory back, hundreds of megabytes, until there are more photos. */
+  rest() {
+    const at = this.flight.note && this.flight.note.phase;
+    if (this.running || this.state !== 'ready' || at === 'pick') return;
+    while (this.crew.length) this.dismiss(this.crew[0]);
+    this.kit = null;
+    this.state = 'resting';
+    if (at !== 'copy') this.flight.clear();
+  }
+  wake() { if (this.state === 'resting') this.begin(); }
+
   /* ---------- photos ---------- */
   /** More photos, also in the middle of a scan. */
   add(photos) {
@@ -135,7 +146,7 @@ export class Scanner {
     this.photos.push(...photos);
     if (!this.running) { this.running = true; this.job++; this.restarts = 0; this.fedAt = 0; }
     this.flight.set('scan');
-    if (this.state === 'error') this.begin();
+    if (this.state === 'error' || this.state === 'resting') this.begin();
     this.feed();
   }
   /** Stops the scan. Photos not checked yet are dropped. */
