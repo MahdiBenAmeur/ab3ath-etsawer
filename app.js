@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=60';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=60';
+import { groupPeople, PROFILES } from './engine/group.js?v=61';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=61';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '60';
+const BUILD = '61';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
