@@ -538,7 +538,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
           add('cat', CAT, { ...dims, e }, [xs[0], Y, xs[1], xs[2], xs[3]], area * Y.s);
         } else if (s.op === 'rows') {
           const xs = s.xs.map((t) => T[t]), [c0, c1 = 0, c2 = 0] = s.cols;
-          const d = { hi: xs[0].h, wi: xs[0].w, k: s.per, s: s.row, nz: batch, os: this.keep, act: this.keep ? 1 : 0, add: this.name === 'yolox_nano' ? 1 : 0, e: [c0, c1, c2, s.sig], f: [this.name === 'yolox_nano' ? 0.4 : 0.5, 0, 0, 0] };
+          const d = { hi: xs[0].h, wi: xs[0].w, k: s.per, s: s.row, nz: batch, os: this.keep, act: this.keep ? 1 : 0, add: this.name === 'people' ? 1 : 0, e: [c0, c1, c2, s.sig], f: [this.name === 'people' ? 0.4 : 0.5, 0, 0, 0] };
           add('rows', ROWS, d, [xs[0], 'answers', xs[1], xs[2]], xs[0].h * xs[0].w * s.per);
         } else throw new Error('unknown step ' + s.op);
         for (const t of uses(s)) if (last[t] === i) busy.delete(T[t].slot);
@@ -594,7 +594,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
   }
 
   class Gpu {
-    /** plan: engine/gpu.json. files: { scrfd: { onnx }, r50: { onnx, pack }, ... } as ArrayBuffers, or promises of them: the
+    /** plan: engine/gpu.json. files: { faces: { onnx, pack }, r50: { onnx, pack }, ... } as ArrayBuffers, or promises of them: the
      *  shaders are built while the files are still coming.
      *  opts: batch: { r50: 4, ... }, half: false for full precision, profile: true to time every step. For comparing: mix and
      *  wmix (block shape and weight order of the 1 x 1, and of the fast 3 x 3), wino: { m4, m2 } (the fewest tiles for which the
@@ -618,7 +618,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
       g.vec = g.half ? 8 : 16; // bytes in a group of four
       g.slots = []; g.unpack = []; g.smalls = []; g.pipes = new Map(); g.stages = [];
       g.nets = {};
-      const batch = { scrfd: 1, yolox_nano: 1, r50: 4, osnet_ain: 4, ...opts.batch };
+      const batch = { faces: 1, people: 1, r50: 4, osnet_ain: 4, ...opts.batch };
       for (const name of Object.keys(files)) { const net = new Net(g, name, plan[name], files[name], batch[name]); net.plot(); g.nets[name] = net; }
       try { await Promise.race([g.make(), g.dead]); } catch (e) { g.close(); throw e; }
       return g;

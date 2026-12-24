@@ -3,6 +3,7 @@
  *   needs no network. All of them are saved together when a new version arrives, so versions never mix.
  * - The page itself comes from the network, so updates show up on the next open; when the connection is slow (2.5 s)
  *   or gone, the saved page opens instead.
+ * - It starts after the scanners on a first visit (startServiceWorker in app.js), so nothing waits for it.
  * - Models and the ONNX runtime: saved once, by the scanner itself (fetchModel in engine/worker.js, which has the same cache
  *   names). They are large and their addresses never change content (bump MODEL_CACHE when a model file changes).
  */
@@ -12,10 +13,13 @@ const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (dr
 const RUNTIME_CACHE = 'ab3ath-runtime-v2';
 const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/gpu.js', 'engine/gpu.json', 'engine/heic.js', 'engine/copies.js', 'engine/jpeg.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
 
+const EXTRAS = [...['inter-latin', 'inter-800-solid'].map((f) => `assets/fonts/${f}.woff2`), ...['amira', 'hamza', 'ines', 'karim', 'mehdi', 'nour', 'sarra', 'youssef'].map((f) => `assets/avatars/${f}.svg`), 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
     await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
+    await Promise.all(EXTRAS.map((u) => cache.add(u).catch(() => {}))); // the page has them already: they come from the browser's own cache
     await self.skipWaiting();
   })());
 });
@@ -28,6 +32,8 @@ self.addEventListener('activate', (event) => {
     for (const name of await caches.keys()) if (name.startsWith('ab3ath-') && !keep.includes(name)) await caches.delete(name);
     const runtimes = await caches.open(RUNTIME_CACHE); // 18 to 29 MB that the graphics mode needed before build 61
     for (const r of await runtimes.keys()) if (/jspi|asyncify/.test(r.url)) await runtimes.delete(r);
+    const models = await caches.open(MODEL_CACHE); // replaced by smaller files. (They stay on the server for a while, for pages that are still open.)
+    for (const old of ['scrfd.onnx', 'yolox_nano.onnx']) await models.delete(new URL('models/' + old, self.registration.scope).href);
     await self.clients.claim();
   })());
 });
