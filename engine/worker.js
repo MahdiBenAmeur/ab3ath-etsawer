@@ -417,14 +417,25 @@ function similarity(src, dst) {
   return { a, b, tx: mdx - (a * msx - b * msy), ty: mdy - (b * msx + a * msy) };
 }
 
+/* A crowd goes through in portions. Safari takes the graphics away for good when a piece of work is not done after 3 s
+ * (WebKit's Queue.mm; reported in https://github.com/microsoft/onnxruntime/issues/33753), and thirty faces at once can take
+ * a slower iPhone that long. On the processor it keeps the memory down. */
+const AT_ONCE = 8;
+const portions = async (one, work, list) => {
+  const out = [];
+  for (let i = 0; i < list.length; i += AT_ONCE) out.push(...await one(work, list.slice(i, i + AT_ONCE)));
+  return out;
+};
+
 const alignCanvas = canvas(112, 112);
 const alignCtx = alignCanvas.getContext('2d', { willReadFrequently: true });
 
-/** All faces of a photo in one batch: align each to 112x112, one model run, one GPU read.
+/** The faces of a photo in one batch: align each to 112x112, one model run, one GPU read.
  *  Returns { desc, q }: q is the fingerprint's length before normalising. Dark, blurry or tiny faces
  *  come out short (test photos: below 17 they rarely match anyone), so grouping trusts them less. */
 async function faceFingerprints(work, faces) {
   if (!faces.length) return [];
+  if (faces.length > AT_ONCE) return portions(faceFingerprints, work, faces);
   const plane = 112 * 112, n = faces.length;
   const input = new Float32Array(n * 3 * plane);
   faces.forEach((f, k) => {
@@ -504,6 +515,7 @@ const bodyCtx = bodyCanvas.getContext('2d', { willReadFrequently: true });
 
 async function bodyFingerprints(work, people) {
   if (!people.length) return [];
+  if (people.length > AT_ONCE) return portions(bodyFingerprints, work, people);
   const n = people.length, plane = 256 * 128;
   const input = new Float32Array(n * 3 * plane);
   const casts = [];

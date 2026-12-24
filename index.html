@@ -222,6 +222,14 @@
     <p>ab3ath needs JavaScript. <a style="color:#fff" href="how-it-works.html">How it works</a> · <a style="color:#fff" href="privacy.html">Privacy, terms and credits</a></p>
   </div>
 </noscript>
+<script>
+/* A browser that is too old cannot even read app.js. This part it can, and it says so instead of "Getting ready" for ever. */
+window.addEventListener('error', function (e) {
+  var t = document.getElementById('engine-text');
+  if (t && /SyntaxError|Unexpected token/.test(e.message || '')) t.textContent = /iPhone|iPad/.test(navigator.userAgent) ? 'ab3ath needs a newer iOS. Update it in Settings, then come back.' : 'This browser is too old for ab3ath. Update it, then come back.';
+});
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); }; // Chrome before 86
+</script>
 <script type="module" src="app.js?v=59"></script>
 </body>
 </html>

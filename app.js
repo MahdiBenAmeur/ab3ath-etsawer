@@ -199,7 +199,7 @@ function renderEngine() {
   } else {
     arc.style.setProperty('--off', '100');
     text.textContent = S.engine.offline ? 'No connection. It continues when you are back online.'
-      : WEBKIT ? 'ab3ath cannot run in this browser. Update iOS and try again.' : 'ab3ath cannot run in this browser. Open it in Chrome.';
+      : WEBKIT ? 'ab3ath could not start here. Update iOS and try again.' : 'ab3ath could not start here. Update Chrome, then open it there.';
   }
   renderScanTitle();
 }
