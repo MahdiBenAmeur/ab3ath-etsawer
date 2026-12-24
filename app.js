@@ -651,7 +651,7 @@ function nameInRow(anchor, main) {
  * show as a file and older phones cannot open. So engine/copies.js converts them while the results are already on screen:
  * whoever was tapped first, then the people from the top of the list. */
 const Copies = {
-  worker: null, now: null, timer: 0, wanted: null, made: 0, failed: 0, ms: 0,
+  worker: null, now: null, timer: 0, wanted: null, made: 0, failed: 0, ms: 0, ours: false,
   left: (photos) => photos.filter((p) => !p.shareFile).length,
   /** Starts on the next copy, unless one is being made or a scan needs the phone. */
   next() {
@@ -689,7 +689,7 @@ const Copies = {
     clearTimeout(this.timer);
     this.now = null;
     if (S.photos.includes(p)) {
-      if (why) { this.failed++; logEvent(`No JPEG copy of photo ${p.id}: ${why}. It goes out as it is`); } else { this.made++; this.ms += m.ms; }
+      if (why) { this.failed++; logEvent(`No JPEG copy of photo ${p.id}: ${why}. It goes out as it is`); } else { this.made++; this.ms += m.ms; this.ours = m.ours; }
       p.shareFile = why ? forSending(p.id, p.file, p.file.type || 'image/heic') : forSending(p.id, m.file, 'image/jpeg');
     }
     this.show();
@@ -1320,7 +1320,7 @@ function reportText() {
     `Matching: ${(STRICT[S.settings.strict] || STRICT[2]).label}`,
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
     `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
-    `Can share files: ${navigator.canShare ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
+    `Can share files: ${navigator.canShare ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made${Copies.ours ? ' (by the app, this browser cannot save pictures)' : ''}, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
     `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
     ...(S.log.length ? S.log : ['(no events yet)']),

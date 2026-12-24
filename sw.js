@@ -10,7 +10,7 @@ const V = '61'; // the release (lab/release.py sets it everywhere)
 const SHELL_CACHE = 'ab3ath-shell-' + V;
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
 const RUNTIME_CACHE = 'ab3ath-runtime-v2';
-const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/gpu.js', 'engine/gpu.json', 'engine/heic.js', 'engine/copies.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
+const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/gpu.js', 'engine/gpu.json', 'engine/heic.js', 'engine/copies.js', 'engine/jpeg.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

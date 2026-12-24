@@ -6,7 +6,7 @@
  * Messages in:  { id, file, small }  make a copy (small: this phone has run out of memory doing it, so at half the size)
  *               { empty }            the batch is gone
  *               { tidy }             throw away what earlier visits left, then answer
- * Messages out: { id, file, ms } or { id, error }, or { tidied } */
+ * Messages out: { id, file, ms, ours } or { id, error }, or { tidied } (ours: written by engine/jpeg.js, not by the browser) */
 'use strict';
 importScripts('heic.js' + self.location.search);
 
@@ -57,11 +57,27 @@ async function toDisk(blob, name) {
 const SIZES = [67e6, 25e6, 16.7e6, 8e6];
 const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent); // and every browser on an iPhone
 let step = 0;
+
+/* Safari 27 on a Mac with macOS 26 cannot save any picture, whichever way it is asked. Then the copy is written here, from its pixels. */
+let ours = false;
+async function savesPictures() {
+  const c = new OffscreenCanvas(8, 8);
+  c.getContext('2d').fillRect(0, 0, 8, 8);
+  return c.convertToBlob({ type: 'image/jpeg' }).then((b) => b.size > 0, () => false);
+}
+function writeOurs(bmp) {
+  if (typeof writeJpeg === 'undefined') importScripts('jpeg.js' + self.location.search);
+  const { width: w, height: h } = bmp, c = new OffscreenCanvas(w, Math.min(h, 256)), x = c.getContext('2d', { alpha: false, willReadFrequently: true });
+  const strip = (top, rows) => { x.drawImage(bmp, 0, top, w, rows, 0, 0, w, rows); return x.getImageData(0, 0, w, rows).data; };
+  try { return writeJpeg(w, h, strip, QUALITY); } finally { c.width = c.height = 1; bmp.close(); }
+}
+
 async function toJpeg(file, info, small) {
   for (; ; step++) {
     const how = { imageOrientation: 'from-image' };
     if (small && info && info.w * info.h > 8e6) how.resizeWidth = Math.round(info.w / 2); // opened at half the size it takes a quarter of the memory
     const bmp = await createImageBitmap(file, how), { width: w, height: h } = bmp;
+    if (ours) return writeOurs(bmp);
     const k = Math.min(1, Math.sqrt(SIZES[step] / (w * h))), c = new OffscreenCanvas(Math.floor(w * k), Math.floor(h * k));
     let blob = null;
     try {
@@ -69,7 +85,11 @@ async function toJpeg(file, info, small) {
       if (over) over.transferFromImageBitmap(bmp); // takes it over: no second copy in memory. (Chrome loses how the photo is turned)
       else c.getContext('2d', { alpha: false, colorSpace: 'display-p3' }).drawImage(bmp, 0, 0, c.width, c.height);
       blob = await c.convertToBlob({ type: 'image/jpeg', quality: QUALITY });
-    } catch (e) { if (step + 1 >= SIZES.length) { step = 0; throw e; } }
+    } catch (e) {
+      ours = !(await savesPictures());
+      if (ours) step = -1; // the same photo once more, our way
+      else if (step + 1 >= SIZES.length) { step = 0; throw e; }
+    }
     bmp.close();
     c.width = c.height = 1; // gives the memory back now, not some time later
     if (blob && blob.type === 'image/jpeg' && blob.size > 1000) return blob;
@@ -138,6 +158,6 @@ onmessage = ({ data: m }) => {
       return;
     }
     const t = now();
-    try { const file = await copy(m); postMessage({ id: m.id, file, ms: Math.round(now() - t) }); } catch (e) { postMessage({ id: m.id, error: String((e && e.message) || e) }); }
+    try { const file = await copy(m); postMessage({ id: m.id, file, ms: Math.round(now() - t), ours }); } catch (e) { postMessage({ id: m.id, error: String((e && e.message) || e) }); }
   }).catch(() => {});
 };
