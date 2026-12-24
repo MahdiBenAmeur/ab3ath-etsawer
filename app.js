@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=61';
-import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=61';
+import { groupPeople, PROFILES } from './engine/group.js?v=62';
+import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=62';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '61';
+const BUILD = '62';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1717,7 +1717,7 @@ function startServiceWorker() {
   setTimeout(() => $('screen-home').classList.remove('entering'), 700);
   pickHint();
   demo.start();
-  if (Night.found || local.get('kept', false) || local.get('copiesLeft', false)) Night.look(); // (copiesLeft: builds before 63)
+  if (Night.found || local.get('kept', false) || local.get('copiesLeft', false)) Night.look(); // (copiesLeft: builds before 62)
   local.del('copiesLeft');
 })();
 

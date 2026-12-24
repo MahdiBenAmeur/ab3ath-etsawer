@@ -24,7 +24,7 @@
 
 const VERSION = 1;          // of the notes. Raise it when a change makes old notes useless
 const HOURS = 24;           // how long a night waits for somebody to come back
-const OURS = /^(night|copies)-/; // (copies-: before build 63)
+const OURS = /^(night|copies)-/; // (copies-: before build 62)
 const utf8 = new TextEncoder(), text = new TextDecoder(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let root = null, until = 0, folder = null, end = 0, unlock = null;
 
