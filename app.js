@@ -1195,7 +1195,7 @@ function reportText() {
     `Engine: ${e.backend || S.engine.state}${e.model ? `, face model ${e.model}` : ''}${e.lanes > 1 ? `, ${e.lanes} side by side` : ''}, ${S.engine.mode} mode${e.runtime ? `, ${e.runtime} runtime` : ''}${e.check != null ? `, self-check ${e.check}` : ''}`,
     `Model download ${e.downloadMs ?? '-'} ms, setup ${e.createMs ?? '-'} ms, warm-up ${e.warmupMs ?? '-'} ms`,
     `Photos scanned: ${scanned}${S.scan.lastN ? `, last batch ${S.scan.lastN} in ${(S.scan.lastMs / 1000).toFixed(1)} s` : ''}`,
-    `Per photo: decode ${per('decode')}, faces ${per('faceDetect')} + ${per('faceEmbed')}, people ${per('personDetect')} + ${per('bodyEmbed')}`,
+    `Per photo: decode ${per('decode')}, faces ${per('faceDetect')} + ${per('faceEmbed')}, people ${per('personDetect')} + ${per('bodyEmbed')}, previews ${per('crops')}`,
     `Found: ${S.instances.filter((i) => i.face).length} faces, ${S.instances.filter((i) => i.body).length} bodies, ${n} people sightings, ${S.groups.length} groups`,
     `Matching: ${(STRICT[S.settings.strict] || STRICT[2]).label}`,
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,

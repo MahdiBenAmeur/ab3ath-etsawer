@@ -155,36 +155,51 @@ function inlineWeights(model, weights) {
   return out;
 }
 
-async function fetchOnce(url, onBytes) {
-  const res = await fetch(url);
-  const name = url.split('/').pop();
-  if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
-  const expected = MODEL_BYTES[name] || Number(res.headers.get('content-length')) || 1;
-  if (!res.body) { const b = await res.arrayBuffer(); onBytes(b.byteLength, b.byteLength); return b; }
-  const reader = res.body.getReader();
-  const chunks = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); got += value.byteLength;
-    onBytes(Math.min(got, expected), Math.max(expected, got));
-  }
-  const out = new Uint8Array(got);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
-  onBytes(got, got);
-  return out.buffer;
-}
+/* The scanner saves its files on the phone itself; the service worker only hands out what is saved. When the service worker
+ * did both at once, Chrome 138 stopped for good after the first 512 KB of a file. */
+const SAVED_MODELS = 'ab3ath-models-v6', SAVED_RUNTIME = 'ab3ath-runtime-v2'; // the names in sw.js
+const PATIENCE = 8000; // ms without a single byte, then the rest of the file is asked for again
+let heard = 0;         // bytes that came in, all files together
+const within = (ms, work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ms); })]).finally(() => clearTimeout(t)); };
 
-/** Party wifi drops: each file gets a few tries before we give up on it. */
+/** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
+ *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page. */
 async function fetchModel(url, onBytes) {
-  for (let i = 0; ; i++) {
-    try { return await fetchOnce(url, onBytes); } catch (e) {
-      if (i >= 3) throw new Error('download: ' + (e && e.message || e));
-      await new Promise((r) => setTimeout(r, 700 * (i + 1) * (i + 1)));
+  const name = url.split('/').pop(), size = MODEL_BYTES[name];
+  let store = null;
+  try {
+    store = await caches.open(url.startsWith(self.location.origin) ? SAVED_MODELS : SAVED_RUNTIME);
+    const hit = await store.match(url), file = hit && await hit.arrayBuffer();
+    if (file && file.byteLength === size) { onBytes(size, size); return file; }
+    if (file) await store.delete(url);
+  } catch (_) { /* nothing can be saved here (private tabs in some browsers) */ }
+  const out = new Uint8Array(size);
+  let got = 0, misses = 0, wrong = 0;
+  while (got < size) {
+    const before = heard, stop = new AbortController();
+    try {
+      const res = await within(PATIENCE * 2, fetch(url, { signal: stop.signal, cache: store ? 'no-store' : 'default', headers: got ? { Range: `bytes=${got}-` } : {} }));
+      if (!res.ok || /text\/html/.test(res.headers.get('content-type'))) throw new Error('HTTP ' + res.status);
+      if (res.status !== 206) got = 0; // this server only does whole files
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await within(PATIENCE, reader.read());
+        if (done) break;
+        if (got + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
+        out.set(value, got);
+        got += value.length; heard += value.length;
+        onBytes(got, size);
+      }
+      if (got < size) { wrong++; throw new Error('too short'); }
+    } catch (e) {
+      stop.abort();
+      misses = heard === before ? misses + 1 : 0; // slow is fine, as long as something comes in
+      if (misses > 3 || wrong > 3) throw new Error(`download: ${name}: ${e && e.message || e}`);
+      await new Promise((r) => setTimeout(r, 700 * misses * misses));
     }
   }
+  if (store) store.put(url, new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } })).catch(() => {});
+  return out.buffer;
 }
 
 /** The runtime's own file is as big as the models. The first time, it comes down next to them (instead of after
@@ -200,7 +215,7 @@ async function giveModule(module, bytes) {
   const url = cdn() + RUNTIMES[runtime].wasm, get = self.fetch, start = WebAssembly.instantiate;
   if (!module) {
     module = bytes ? await WebAssembly.compile(bytes)
-      : await WebAssembly.compileStreaming(get(url)).catch(async () => WebAssembly.compile(await fetchModel(url, () => {})));
+      : await WebAssembly.compileStreaming(caches.match(url).then((hit) => hit || get(url))).catch(async () => WebAssembly.compile(await fetchModel(url, () => {})));
   }
   self.fetch = (u, o) => (u === url ? Promise.resolve(new Response('')) : get(u, o));
   WebAssembly.instantiateStreaming = async (_, imports) => ({ module, instance: await start(module, imports) });
@@ -546,38 +561,116 @@ async function bodyFingerprints(work, people) {
 }
 
 // ---------- crops for the interface ----------
+/** A small picture as a file. Where the browser cannot save a JPEG (seen in Safari on a virtual Mac: "The encoding operation
+ *  failed") a plain bitmap does, which every browser can show: a missing preview must never stop a scan. */
+let saveFails = 0; // in a row
+async function toPicture(c, quality) {
+  if (saveFails < 3) {
+    try {
+      const b = await c.convertToBlob({ type: 'image/jpeg', quality });
+      if (b && b.size) { saveFails = 0; return b; }
+    } catch (_) { /* below */ }
+    saveFails++;
+  }
+  const w = c.width, h = c.height, px = c.getContext('2d').getImageData(0, 0, w, h).data, row = (w * 3 + 3) & ~3;
+  const file = new ArrayBuffer(54 + row * h), head = new DataView(file), to = new Uint8Array(file, 54);
+  head.setUint16(0, 0x424d); // "BM", then sizes, 1 plane, 24 bits, rows from the bottom up
+  for (const [at, v] of [[2, file.byteLength], [10, 54], [14, 40], [18, w], [22, h], [26, 1 | 24 << 16], [34, row * h]]) head.setUint32(at, v, true);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0, i = (h - 1 - y) * w * 4, o = y * row; x < w; x++, i += 4, o += 3) { to[o] = px[i + 2]; to[o + 1] = px[i + 1]; to[o + 2] = px[i]; }
+  }
+  return new Blob([file], { type: 'image/bmp' });
+}
+
 async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
   side = Math.min(side, w, h);
   const x = Math.min(Math.max(0, cx - side / 2), w - side), y = Math.min(Math.max(0, cy - side / 2), h - side);
   const c = canvas(size, size);
-  c.getContext('2d').drawImage(work, x, y, side, side, 0, 0, size, size);
-  return c.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+  c.getContext('2d', { willReadFrequently: true }).drawImage(work, x, y, side, side, 0, 0, size, size); // not on the graphics chip: it would only go there and straight back
+  return toPicture(c, 0.82);
 }
 
 // ---------- one photo ----------
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
 let sideBySide = false;
 async function decode(file) {
+  const t = now(), size = await jpegSize(file).catch(() => null);
+  if (size) {
+    const frame = await openReduced(file, size).catch(() => null);
+    if (frame) return workingCopy(frame, t);
+  }
   let mine = false;
   if (sideBySide && navigator.locks) {
-    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file); }); }
+    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file, size); }); }
     catch (e) { if (mine) throw e; } // no locks on this page: go ahead without
   }
-  return openOne(file);
+  return openOne(file, size);
 }
-async function openOne(file) {
-  const t = now();
+const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent); // and every browser on an iPhone
+async function openOne(file, size) {
+  const t = now(), how = {};
+  /* Safari unpacks a photo above 5 megapixels at a half, a quarter or an eighth of its size, but only when it is asked for a small
+   * picture straight away (WebKit's BitmapImageDescriptor.cpp). A 24 megapixel photo then takes 6 MB of memory instead of 98. */
+  const long = size ? Math.max(size.w, size.h) : 0;
+  if (SAFARI && long > WORK_MAX) how.resizeWidth = Math.round(size.w * WORK_MAX / long); // it works out the height itself
   // respect the photo's EXIF rotation, or portrait shots are analysed sideways (faces lying down)
   let bmp;
-  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
-  catch (_) { bmp = await createImageBitmap(file); }
-  const w0 = bmp.width, h0 = bmp.height;
-  const s = Math.min(1, WORK_MAX / Math.max(w0, h0));
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image', ...how }); }
+  catch (_) { bmp = await createImageBitmap(file, how).catch(() => createImageBitmap(file)); } // older browsers turn it without being told, and do not know the word
+  return workingCopy(bmp, t);
+}
+function workingCopy(bmp, t) {
+  const w0 = bmp.displayWidth || bmp.width, h0 = bmp.displayHeight || bmp.height;
+  const long = Math.max(w0, h0), s = long > WORK_MAX + 1 ? WORK_MAX / long : 1; // + 1: browsers round up
   const w = Math.round(w0 * s), h = Math.round(h0 * s);
   const work = canvas(w, h);
   work.getContext('2d', { willReadFrequently: readFast }).drawImage(bmp, 0, 0, w, h);
   bmp.close();
   return { work, w, h, ms: now() - t };
+}
+
+/* Chrome can unpack a big JPEG at 1/8, 2/8 or 3/8 of its size: up to three times faster, and a 200 megapixel photo takes 12 MB
+ * of memory instead of 800. Browsers that do not know how a frame is turned are left out: a photo could come out sideways. */
+const REDUCES = typeof ImageDecoder === 'function' && typeof VideoFrame === 'function' && 'rotation' in VideoFrame.prototype;
+async function openReduced(file, size) {
+  const eighths = Math.ceil(8 * WORK_MAX / Math.max(size.w, size.h));
+  if (!REDUCES || eighths > 3) return null;
+  const [w, h] = size.turned ? [size.h, size.w] : [size.w, size.h]; // as stored
+  const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(w * eighths / 8), desiredHeight: Math.ceil(h * eighths / 8) });
+  try {
+    const { image } = await d.decode();
+    if (image.displayWidth > image.displayHeight === size.w > size.h) return image;
+    image.close(); return null; // not turned upright: open it the usual way
+  } finally { d.close(); }
+}
+/** How many pixels a JPEG has once it is upright, from its first bytes. null: not a JPEG, or an odd one. */
+async function jpegSize(file) {
+  let from = 0, d = new DataView(await file.slice(0, 1 << 17).arrayBuffer()), turned = false;
+  if (d.byteLength < 12 || d.getUint16(0) !== 0xffd8) return null;
+  for (let p = 2, parts = 0; parts < 300; parts++) {
+    if (p + 10 > from + d.byteLength) { // some cameras put megabytes of notes before the picture
+      from = p; d = new DataView(await file.slice(p, p + (1 << 16)).arrayBuffer());
+      if (d.byteLength < 10) return null;
+    }
+    const q = p - from, kind = d.getUint8(q + 1);
+    if (d.getUint8(q) !== 0xff) return null;
+    if (kind === 0xe1) turned = turned || exifTurned(d, q + 4);
+    if (kind >= 0xc0 && kind <= 0xcf && kind !== 0xc4 && kind !== 0xc8 && kind !== 0xcc) {
+      const h = d.getUint16(q + 5), w = d.getUint16(q + 7);
+      return w && h ? (turned ? { w: h, h: w, turned } : { w, h, turned }) : null;
+    }
+    p += 2 + d.getUint16(q + 2);
+  }
+  return null;
+}
+/** Does the camera's note (EXIF) at this place say that the photo lies on its side? */
+function exifTurned(d, at) {
+  try {
+    if (d.getUint32(at) !== 0x45786966) return false; // "Exif"
+    const t = at + 6, little = d.getUint16(t) === 0x4949, list = t + d.getUint32(t + 4, little);
+    for (let i = 0, n = d.getUint16(list, little); i < n; i++) if (d.getUint16(list + 2 + 12 * i, little) === 0x112) return d.getUint16(list + 10 + 12 * i, little) >= 5;
+  } catch (_) { /* cut short or damaged: treat it as upright */ }
+  return false;
 }
 
 /* ---------- GPU mode: photos are opened next door ----------
@@ -724,8 +817,8 @@ async function build(work, w, h, faces, people, t) {
     });
   }
   const tc = canvas(Math.round(w * Math.min(1, THUMB_MAX / Math.max(w, h))), Math.round(h * Math.min(1, THUMB_MAX / Math.max(w, h))));
-  tc.getContext('2d').drawImage(work, 0, 0, tc.width, tc.height);
-  const thumb = await tc.convertToBlob({ type: 'image/jpeg', quality: 0.78 });
+  tc.getContext('2d', { willReadFrequently: true }).drawImage(work, 0, 0, tc.width, tc.height);
+  const thumb = await toPicture(tc, 0.78);
   t.crops = now() - t0;
   return { w, h, thumb, instances, timing: t };
 }
