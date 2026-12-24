@@ -44,11 +44,12 @@ function handler(req, res) {
     res.end(JSON.stringify(list));
     return;
   }
-  const odd = path.join(opt.photos || '.', '..', 'odd'); // photos stored in every odd way (lab/odd.py)
-  if (p === '/lab/odd.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(fs.existsSync(odd) ? fs.readdirSync(odd).sort() : [])); return; }
+  // odd: photos stored in every odd way (lab/odd.py). heic: the same as iPhones keep them (lab/heic.sh)
+  const [, set, list] = p.match(/^\/lab\/(odd|heic)(\.json|\/)/) || [], dir = set && path.join(opt.photos || '.', '..', set);
+  if (list === '.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [])); return; }
   let file = '';
   if (p.startsWith('/lab/photos/')) file = path.join(opt.photos, path.basename(p));
-  else if (p.startsWith('/lab/odd/')) file = path.join(odd, path.basename(p));
+  else if (list === '/') file = path.join(dir, path.basename(p));
   else if (p.startsWith('/lab/')) file = path.join(here, path.basename(p));
   else {
     const [, name, ...rest] = p.split('/');

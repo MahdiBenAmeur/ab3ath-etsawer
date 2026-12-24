@@ -18,7 +18,7 @@ xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1
 node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
-URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; esac
+URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; copytest) URL="http://localhost:8080/lab/copies.html?lab=$RUN&$QUERY";; esac
 echo "== $RUN  $URL"
 xcrun simctl openurl "$UDID" "$URL"
 for i in $(seq 1 ${LAB_TIMEOUT:-360}); do

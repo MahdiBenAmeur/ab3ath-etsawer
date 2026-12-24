@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><title>JPEG copies test</title><script src="/lab/early.js"></script></head>
+<body style="font:14px system-ui"><pre id="out">running</pre>
+<script>
+/* iPhone originals (HEIC) in the app's own workers: read their size and notes (engine/heic.js), open them for the scan
+ * (engine/worker.js), make JPEG copies (engine/copies.js). ?app=next : which copy of the app. ?n=16 : how many for the timing */
+(async function () {
+  var L = window.__lab, q = L.q, base = location.origin + '/' + (q.app || 'next') + '/', bad = [];
+  function say(kind, d) { L.log(kind, d); document.getElementById('out').textContent += '\n' + kind + ' ' + (typeof d === 'string' ? d : JSON.stringify(d)); }
+  function done(ok, why) { say('done', { ok: ok, why: why, loads: 1 }); }
+  setTimeout(function () { done(false, 'timed out'); }, 280000);
+  var small = async function (blob, w, h) { var b = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0, w, h); var r = [x.getImageData(0, 0, w, h).data, b.width, b.height]; b.close(); return r; };
+  var differ = function (a, b) { var s = 0, i; for (i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return +(s / a.length).toFixed(2); };
+  function maker() {
+    var w = new Worker(base + 'engine/copies.js?v=lab'), waits = {};
+    w.onmessage = function (e) { var f = waits[e.data.id]; if (f) f(e.data); };
+    w.onerror = function (e) { say('worker-error', e.message); for (var k in waits) waits[k]({ error: 'worker: ' + e.message }); };
+    return { make: function (id, file, small) { return new Promise(function (r) { waits[id] = r; w.postMessage({ id: id, file: file, small: small }); }); }, end: function () { w.terminate(); } };
+  }
+  try {
+    var names = await (await fetch('/lab/heic.json')).json(), files = {};
+    for (var n of names) files[n] = new File([await (await fetch('/lab/heic/' + n)).blob()], n, { type: 'image/heic' });
+    try { (await createImageBitmap(files[names[0]])).close(); } catch (e) { return done(true, 'this browser does not open HEIC: ' + e); }
+    var info = new Function(await (await fetch(base + 'engine/heic.js')).text() + '; return heicInfo;')(), one = maker(), id = 0;
+    for (n of names.filter(function (x) { return !/^night/.test(x); })) {
+      var f = files[n], r = { file: n, kb: Math.round(f.size / 1000) };
+      try {
+        var i = await info(f), notes = i && await i.notes(); r.info = i && i.w + 'x' + i.h + (i.turned ? ' turned' : '') + (notes ? ', notes ' + notes.byteLength : ', no notes');
+        var t = performance.now(), full = await createImageBitmap(f); r.open = [full.width + 'x' + full.height, Math.round(performance.now() - t)];
+        if (!i || i.w !== full.width || i.h !== full.height) bad.push(n + ' size read wrong');
+        t = performance.now(); var less = await createImageBitmap(f, { resizeWidth: Math.round(full.width * 1280 / Math.max(full.width, full.height)) }); r.small = [less.width + 'x' + less.height, Math.round(performance.now() - t)]; full.close(); less.close();
+        for (var how of [false, true]) {
+          var m = await one.make(++id, f, how), k = how ? 'half' : 'copy';
+          if (m.error) { r[k] = m.error; bad.push(n + ' ' + k + ' ' + m.error); continue; }
+          var W = 640, H = Math.round(640 * r.open[0].split('x')[1] / r.open[0].split('x')[0]), a = await small(f, W, H), b = await small(m.file, W, H), d = differ(a[0], b[0]);
+          var head = new TextDecoder('latin1').decode(await m.file.slice(0, 700).arrayBuffer());
+          r[k] = [b[1] + 'x' + b[2], m.ms + ' ms', Math.round(m.file.size / 1000) + ' KB', 'differs ' + d, (head.match(/20\d\d:\d\d:\d\d \d\d:\d\d:\d\d/) || ['no date'])[0], m.file instanceof File ? 'on disk' : 'in memory'];
+          if (d > 4) bad.push(n + ' ' + k + ' looks different: ' + d);
+          if (!how && Math.max(b[1], b[2]) < Math.min(5000, Math.max(a[1], a[2]))) say('smaller', n + ' came out at ' + b[1] + 'x' + b[2]);
+        }
+      } catch (e) { r.error = String(e); bad.push(n + ' ' + e); }
+      say('copy', r);
+    }
+    // what quality costs, next to the JPEG the iPhone's own picker makes
+    var c = await createImageBitmap(files['night00.heic']), o = new OffscreenCanvas(c.width, c.height), sizes = {}; o.getContext('2d', { colorSpace: 'display-p3' }).drawImage(c, 0, 0); c.close();
+    for (var p of [0.95, 0.92, 0.9, 0.85, 0.8, 0.7]) { t = performance.now(); try { sizes[p] = [Math.round((await o.convertToBlob({ type: 'image/jpeg', quality: p })).size / 1000) + ' KB', Math.round(performance.now() - t) + ' ms']; } catch (e) { sizes[p] = String(e); } } o.width = o.height = 1;
+    say('quality', sizes);
+    // a night of photos: one after another, then two side by side
+    var night = names.filter(function (x) { return /^night/.test(x); }), N = +(q.n || 16), two = maker(), shared = [];
+    var run = async function (crew) { var at = 0, t = performance.now(); await Promise.all(crew.map(async function (w) { while (at < N) { var m = await w.make(++id, files[night[at++ % night.length]]); if (m.error) bad.push('night: ' + m.error); else shared.push(m.file); } })); return Math.round((performance.now() - t) / N); };
+    say('night', { photos: N, 'ms each, one maker': await run([one]), 'ms each, two makers': await run([one, two]) });
+    try { say('can share', navigator.canShare ? navigator.canShare({ files: shared.slice(0, 10).map(function (x, i) { return new File([x], 'photo-' + i + '.jpg', { type: 'image/jpeg' }); }) }) : 'no canShare'); } catch (e) { say('can share', String(e)); }
+    try { var e2 = await navigator.storage.estimate(); say('disk', { usedMB: Math.round(e2.usage / 1e6), quotaMB: Math.round(e2.quota / 1e6) }); } catch (e) { /* not here */ }
+    one.end(); two.end();
+    done(!bad.length, bad.length ? bad.join('; ').slice(0, 300) : 'all copies right');
+  } catch (e) { done(false, String(e && (e.stack || e.message) || e)); }
+})();
+</script></body></html>

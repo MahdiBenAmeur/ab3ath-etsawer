@@ -50,7 +50,7 @@ jobs:
       - name: app versions, HEIC copies
         run: |
           for t in $(jq -r '.refs | keys[]' lab/plan.json); do git worktree add --detach "$RUNNER_TEMP/app-$t" "$(jq -r --arg t $t '.refs[$t]' lab/plan.json)" 2>&1 | tail -1; done
-          for f in /tmp/lab-photos/jpg/*.jpg; do sips -s format heic -s formatOptions 80 "$f" --out "${f%.jpg}.heic" >/dev/null; done
+          bash lab/heic.sh /tmp/lab-photos
           xcrun simctl list runtimes; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu
       - name: run
         env: { RUNS: "${{ matrix.runs }}" }
@@ -106,6 +106,7 @@ jobs:
       - name: app versions
         run: |
           for t in $(jq -r '.refs | keys[]' lab/plan.json); do git worktree add --detach "$RUNNER_TEMP/app-$t" "$(jq -r --arg t $t '.refs[$t]' lab/plan.json)" 2>&1 | tail -1; done
+          bash lab/heic.sh /tmp/lab-photos
           sw_vers; system_profiler SPDisplaysDataType | head -30
       - name: run
         env: { RUNS: "${{ matrix.runs }}" }

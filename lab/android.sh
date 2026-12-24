@@ -8,7 +8,8 @@ export ANDROID_AVD_HOME=$HOME/avd; mkdir -p "$ANDROID_AVD_HOME" /tmp/lab
 IMG="system-images;android-$API;google_apis;x86_64"
 yes | sdkmanager --install emulator "$IMG" > /tmp/lab/sdk.txt 2>&1 || { tail -5 /tmp/lab/sdk.txt; echo "::warning::no emulator image for Android API $API"; exit 0; }
 echo no | avdmanager --silent create avd -n phone -k "$IMG" -d pixel_5 --force || exit 0
-emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none -memory "$RAM" -cores 4 > /tmp/lab/emulator-$API.txt 2>&1 &
+[ "${API%%.*}" -ge 37 ] && MORE="-feature -ReadColorBufferDma" # Android 17 crashes over it when the graphics are drawn in software
+emulator ${MORE:-} -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none -memory "$RAM" -cores 4 > /tmp/lab/emulator-$API.txt 2>&1 &
 timeout 120 adb wait-for-device
 for i in $(seq 1 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb root > /dev/null 2>&1; sleep 4; timeout 60 adb wait-for-device

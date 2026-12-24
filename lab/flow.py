@@ -7,6 +7,8 @@ Normal use:   first (first visit), pick (file picker), name, send, more (add mor
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
               gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages)
+iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page). This PC cannot open
+              HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
 """
 import asyncio, json, os, sys, threading, time
 from collections import Counter
@@ -85,13 +87,13 @@ class Phone:
         if SHOTS: await self.pg.screenshot(path=os.path.join(SHOTS, f'{BROWSER}-{name}.png'))
 
 
-async def patched(phone, find, put):
-    """Serve the scanner with a fault built in."""
+async def patched(phone, find, put, script='worker'):
+    """Serve the scanner (or another worker) with a fault built in."""
     async def handle(route):
         r = await route.fetch(); body = await r.text()
         assert find in body, 'patch point not found: ' + find
         await route.fulfill(response=r, body=body.replace(find, put))
-    await phone.ctx.route('**/engine/worker.js*', handle)
+    await phone.ctx.route(f'**/engine/{script}.js*', handle)
 
 
 async def t_first(b):
@@ -132,6 +134,88 @@ async def t_first(b):
         names = await p.js("() => [...document.querySelectorAll('#people-list .row-name')].map(e => e.textContent)")
         check('remembered next time', 'Sara' in names, names)
         i = await p.info(); check('runtime came from the phone\'s storage', i['stats']['downloadMs'] < 4000, i['stats'])
+
+
+def originals(paths):
+    return [{'name': f'IMG_{1000 + i}.HEIC', 'mimeType': 'image/heic', 'buffer': open(f, 'rb').read()} for i, f in enumerate(paths)]
+
+SHARES = """() => window.__ab3ath.S.photos.map(p => p.shareFile && [p.shareFile.name, p.shareFile.type, p.shareFile.size, p.file.size])"""
+FOLDERS = """async () => { const out = {}; try { const root = await navigator.storage.getDirectory(); for await (const [n, d] of root.entries()) { out[n] = 0; if (d.keys) for await (const x of d.keys()) out[n]++; } } catch (e) { out.error = String(e); } return out; }"""
+
+async def t_copies(b):
+    print('originals from an iPhone: JPEG copies for sending')
+    slow = lambda ms: ('async function copy(m) {', 'async function copy(m) {\n  await new Promise((r) => setTimeout(r, %d));' % ms, 'copies')
+    can = BROWSER == 'chromium' # this WebKit has no OffscreenCanvas; the real ones that open HEIC do
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, *slow(300))
+        await p.open('?mode=cpu'); await p.pick(originals(p.files('meetup'))); await p.done(); i = await p.info()
+        check('originals are scanned like any photo', i['ok'] == 7 and len(i['main']) == 6 and not i['bad'], i['main'])
+        await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000)
+        sh = await p.js(SHARES)
+        if not can:
+            check('no copies possible here: the originals go out', all(n.endswith('.heic') for n, *_ in sh), sh[0]); return
+        check('every photo has a JPEG copy', [x[0] for x in sh] == [f'photo-00{k}.jpg' for k in range(1, 8)] and all(x[1] == 'image/jpeg' and x[2] > 20000 for x in sh), sh[:2])
+        size = await p.js("""async () => { const out = []; for (const x of window.__ab3ath.S.photos) { const a = await createImageBitmap(x.file), b = await createImageBitmap(x.shareFile); out.push(a.width === b.width && a.height === b.height); } return out; }""")
+        check('in full size', all(size), size)
+        f = await p.js(FOLDERS); check('kept on disk, not in memory', list(f.values()) == [7], f)
+        check('nothing left to do', await p.js("() => window.__ab3ath.S.engine.flight.note === null"))
+        rep = await p.js('() => window.__ab3ath.reportText()'); check('in the report', 'JPEG copies: 7 made' in rep, [l for l in rep.split('\n') if 'copies' in l])
+        await p.pg.locator('#people-list .pill').nth(0).click(); await p.pg.wait_for_timeout(500)
+        got = await p.js('() => window.__shared'); check('sent as JPEG', got and len(got[0]) == 7 and all(n.endswith('.jpg') for n in got[0]), got)
+        # the next batch, then another visit
+        await p.js("() => window.__ab3ath.go('home')"); await p.pg.wait_for_timeout(700)
+        await p.pick(originals(p.files('meetup', 3))); await p.done(); await p.pg.wait_for_function('window.__ab3ath.S.photos.length === 3 && window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000)
+        f = await p.js(FOLDERS); check('a new batch takes the place of the old one', list(f.values()) == [3], f)
+        two = await p.ctx.new_page(); await two.goto(URL + '?mode=cpu'); await two.wait_for_timeout(4000)
+        f = await p.js(FOLDERS); check('another tab leaves them alone', list(f.values()) == [3], f); await two.close()
+        await p.js("() => localStorage.setItem('ab3ath:copiesLeft', 'true')")
+        await p.open('?mode=cpu'); await p.pg.wait_for_timeout(1500)
+        f = await p.js(FOLDERS); check('the next visit tidies up', f == {}, f)
+        check('no errors', not p.errs, p.errs)
+    async with Phone(b, service_workers='block') as p: # tapped before they are ready
+        await patched(p, *slow(900))
+        await p.open('?mode=cpu'); await p.js("() => { window.__made = []; const w = Worker.prototype.postMessage; Worker.prototype.postMessage = function (m, ...r) { if (m && m.id && m.file) window.__made.push(m.id); return w.call(this, m, ...r); }; }")
+        await p.pick(originals(p.files('party', 12))); await p.done()
+        rows = await p.js("() => { const { S } = window.__ab3ath; return [...document.querySelectorAll('.rows [data-anchor]')].map((li) => [+li.dataset.anchor, [...S.byInstance.get(+li.dataset.anchor).photos], S.photos.filter(x => !x.count).map(x => x.id)]); }")
+        few = [k for k, r in enumerate(rows) if 2 <= len(set(r[1] + r[2])) <= 3 and k > 0][:1] or [len(rows) - 1]
+        anchor, photos, empty = rows[few[0]]; want = set(photos + empty)
+        before = await p.js('() => window.__made.length')
+        if await p.js("() => !document.getElementById('others').open"): await p.js("() => { document.getElementById('others').open = true; }")
+        pill = p.pg.locator(f'.rows [data-anchor="{anchor}"] .pill'); await pill.click(); await p.pg.wait_for_timeout(300)
+        t = await pill.text_content(); await p.shot('getting-ready')
+        check('the button says how far they are', t.endswith('%'), t)
+        await p.pg.wait_for_function('window.__shared', timeout=20000)
+        made = await p.js('() => window.__made'); got = await p.js('() => window.__shared[0]')
+        need = want - set(made[:before]); check('they go first', set(made[before:before + len(need)]) == need and len(got) == len(want), f'{made} wanted {sorted(want)}, {before} made before')
+        check('and the share sheet opens by itself', all(n.endswith('.jpg') for n in got), got)
+    async with Phone(b, service_workers='block') as p: # it takes too long for one tap
+        await patched(p, *slow(2500))
+        await p.open('?mode=cpu'); await p.pick(originals(p.files('meetup', 4))); await p.done()
+        await p.pg.locator('#send-all').click(); await p.pg.wait_for_timeout(300); await p.pg.locator('#send-all').click(); await p.pg.wait_for_timeout(400)
+        t = await p.js("() => document.getElementById('send-all').textContent"); await p.shot('getting-ready-all'); check('the big button too', 'Getting ready' in t, t)
+        await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000); await p.pg.wait_for_timeout(300)
+        i = await p.info(); check('says when they are ready', 'Tap Send' in i['toast'], i['toast'])
+        check('nothing was sent without a tap', not await p.js('() => window.__shared'))
+        await p.pg.locator('#send-all').click(); await p.pg.wait_for_timeout(500)
+        check('the next tap sends', len((await p.js('() => window.__shared'))[0]) == 4)
+
+
+async def t_badcopy(b):
+    print('JPEG copies go wrong')
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, 'async function copy(m) {', "async function copy(m) {\n  if (m.id === 2) throw new Error('no picture');\n  if (m.id === 4) setTimeout(() => { throw new Error('dead'); });\n  if (m.id === 4) await new Promise(() => {});", 'copies')
+        await p.open('?mode=cpu'); await p.pick(originals(p.files('meetup'))); await p.done()
+        await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000)
+        sh = await p.js(SHARES); names = [x[0] for x in sh]
+        if BROWSER == 'chromium': check('two that fail go out as they are, the others as JPEG', names == ['photo-001.jpg', 'photo-002.heic', 'photo-003.jpg', 'photo-004.heic', 'photo-005.jpg', 'photo-006.jpg', 'photo-007.jpg'], names)
+        way = (await p.info())['way']
+        for expected in ('small', 'off'): # the page dies while copies are made
+            await p.pg.add_init_script("if (sessionStorage.getItem('t') !== '%s') { sessionStorage.setItem('t', '%s'); localStorage.setItem('ab3ath:flight', JSON.stringify({ phase: 'copy', way: '%s', running: 1, ua: navigator.userAgent, away: false })); }" % (expected, expected, way))
+            await p.open('?mode=cpu'); i = await p.info()
+            how = await p.js("() => (JSON.parse(localStorage.getItem('ab3ath:copies')) || {}).how")
+            check(f'the page died making copies: {expected}', how == expected and i['way'] == way and 'closed the page' in i['toast'], f"{how}, still {i['way']}")
+            await p.pick(originals(p.files('meetup', 2))); await p.done(); await p.pg.wait_for_function('window.__ab3ath.S.photos.every(x => x.shareFile)', timeout=60000)
+            sh = await p.js(SHARES); check('photos can be sent', len(sh) == 2 and (expected != 'off' or all(x[0].endswith('.heic') for x in sh)), sh)
 
 
 async def t_crash(b):

@@ -49,6 +49,7 @@
       r.scanMs = S.scan.lastMs && Math.round(S.scan.lastMs); r.perPhoto = S.scan.lastMs && Math.round(S.scan.lastMs / S.scan.lastN);
       r.firstError = (S.photos.filter(function (p) { return p.error; })[0] || {}).error;
       try { r.title = text('results-title'); } catch (e) { /* no title */ }
+      var kinds = {}; S.photos.forEach(function (p) { var k = p.file.type + ' > ' + (p.shareFile ? p.shareFile.type : 'not yet'); kinds[k] = (kinds[k] || 0) + 1; }); r.sends = kinds; // originals from an iPhone become JPEG copies
     }
     return r;
   }
@@ -86,7 +87,9 @@
       phase = 'hold';
       log('scanned', report(true, ''));
       try { log('report', a.reportText()); } catch (e2) { log('report', String(e2)); }
-      setTimeout(function () { phase = 'finished'; log('done', report(true, 'stayed open ' + HOLD + ' s after the scan')); }, HOLD * 1000);
+      var t0 = Date.now(), all = function () { return S.photos.every(function (p) { return p.shareFile; }); };
+      every(200, function () { if (!all()) return; var r = report(true, ''); log('copies', { ms: Date.now() - t0, sends: r.sends }); return false; });
+      setTimeout(function () { phase = 'finished'; log('done', report(all(), all() ? 'stayed open ' + HOLD + ' s after the scan' : 'photos not ready to send')); }, HOLD * 1000);
     }
     if (phase === 'scan' && Date.now() - tScan > 3000 && !S.scan.running && S.screen !== 'results' && S.screen !== 'scan') {
       phase = 'finished';
