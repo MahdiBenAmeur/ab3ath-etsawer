@@ -20,6 +20,7 @@ final class Robot: XCTestCase {
     var labPage = ""
     var labCount = 12
     var labStep = 0
+    var settingsWay: String?
     let started = Date()
     var allowed: TimeInterval = 1200
 
@@ -129,22 +130,92 @@ final class Robot: XCTestCase {
         return ok
     }
 
-    /// Opens the picker's Options, and chooses a format there if one is given.
-    func options(_ title: String, _ format: String?) -> Bool {
-        guard touch(["Options"], wait: 3) else { return false }
+    /// Taps "Choose photos", then "Photo Library", and waits for the photos.
+    func openPicker(_ title: String) -> Bool {
+        var menu = false
+        for _ in 0..<3 { // Safari's own hints can swallow the first tap
+            guard touch(["Choose photos"], wait: 20) else { look(title + "-nobutton", names: true); openPage(again: true); continue }
+            if touch(["Photo Library"], wait: 8) { menu = true; break }
+            look(title + "-nomenu", names: true)
+        }
+        if !menu { say("no menu"); return false }
+        for _ in 0..<30 { if photos().count >= 4 { break }; usleep(700_000) }
+        // the picker's note about private access takes the room of a row of photos
+        if let x = things().last(where: { $0.label == "Close" && $0.kind == .button && $0.frame.minY > 100 && $0.frame.minY < 300 }) { press(x.frame); sleep(1) }
+        return true
+    }
+
+    /// The formats are only on the screen while the picker's settings are open.
+    func row(_ names: [String]) -> Thing? {
+        let kinds: [XCUIElement.ElementType] = [.button, .cell, .menuItem, .switch, .staticText, .other]
+        let all = things().filter { $0.frame.width > 4 && $0.frame.height > 4 && kinds.contains($0.kind) }
+        for n in names {
+            if let t = all.last(where: { $0.label == n }) { return t }
+            if let t = all.last(where: { $0.label.hasPrefix(n + ",") || $0.label.hasPrefix(n + "\n") }) { return t }
+        }
+        return nil
+    }
+    func settingsOpen() -> Bool { return row(["Most Compatible", "Format", "Photo Format"]) != nil }
+
+    /// Opens the picker's settings: by a button named Options, by the menu in the bottom left corner, or by the pill in the middle.
+    func openSettings(_ title: String, _ way: String) -> Bool {
+        if way == "button" {
+            guard touch(["Options"], wait: 1) else { return false }
+        } else if way == "menu" {
+            guard touch(["Sort and Filter", "More", "Filter"], wait: 1) else { return false }
+        } else {
+            let s = safari.frame
+            guard let p = things().last(where: { $0.kind == .button && $0.frame.midY > s.height * 0.8 && $0.frame.width > 60 && ($0.label.contains("Photo") || $0.label.contains("Location")) }) else { say("missing", ["labels": ["the pill"]]); return false }
+            say("tap", ["label": p.label, "frame": "\(p.frame)"])
+            press(p.frame)
+        }
         sleep(2)
-        look(title + "-options", names: true)
-        if let f = format {
-            if find([f], wait: 1) == nil { touch(["Format", "Photo Format", "File Format"], wait: 2); sleep(1); look(title + "-format", names: true) }
-            touch([f], wait: 2)
+        look(title + "-" + way, names: true)
+        if settingsOpen() { return true }
+        if way == "button" { return false }
+        guard let t = things().last(where: { $0.label.lowercased().contains("option") && $0.frame.width > 4 && $0.frame.height > 4 }) else { say("missing", ["labels": ["something with options"]]); return false }
+        say("tap", ["label": t.label, "frame": "\(t.frame)"])
+        press(t.frame)
+        sleep(2)
+        look(title + "-" + way + "-options", names: true)
+        return settingsOpen()
+    }
+
+    /// Looks behind each of the picker's buttons once, to learn where its settings are.
+    func explore() {
+        say("run", ["name": "explore"])
+        for way in ["button", "menu", "pill"] {
+            guard openPicker("explore") else { return }
+            if way == "button" { look("explore-grid", names: true) }
+            let there = openSettings("explore", way)
+            say("way", ["way": way, "there": there])
+            if there && settingsWay == nil { settingsWay = way }
+            openPage(again: true)
+        }
+    }
+
+    /// Opens the picker's settings, and chooses a format there if one is given.
+    func options(_ title: String, _ name: String?) -> Bool {
+        guard let way = settingsWay, openSettings(title, way) else { return false }
+        if let f = name {
+            if row([f]) == nil, let r = row(["Format", "Photo Format"]) { say("tap", ["label": r.label]); press(r.frame); sleep(2); look(title + "-format", names: true) }
+            guard let t = row([f]) else { say("missing", ["labels": [f]]); return false }
+            say("tap", ["label": t.label, "frame": "\(t.frame)"])
+            press(t.frame)
             sleep(1)
             look(title + "-set", names: true)
         }
-        if !touch(["Done", "Close", "Back", "Dismiss"], wait: 2) { // no name we know: the button in the top right corner, or drag the sheet down
-            look(title + "-stuck", names: true)
-            if let b = corner() { press(b.frame) }
+        let s = safari.frame
+        for k in 0..<5 { // back to the photos, whatever this version calls the button
+            if !settingsOpen() { return true }
+            let buttons = things().filter { $0.kind == .button && $0.id != "Add" && $0.frame.width > 32 }
+            if k < 2, let b = buttons.last(where: { ["Done", "Back", "Close", "Dismiss", "Options"].contains($0.label) }) { say("tap", ["label": b.label, "id": b.id]); press(b.frame) }
+            else if k == 2, let b = corner(), b.id != "Add" { say("tap", ["label": b.label, "id": b.id]); press(b.frame) }
+            else if k == 3 { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.1, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97))) }
+            else { press(CGRect(x: s.midX - 60, y: s.height * 0.11, width: 20, height: 20)) }
+            sleep(2)
         }
-        sleep(1)
+        look(title + "-stuck", names: true)
         return true
     }
 
@@ -154,28 +225,17 @@ final class Robot: XCTestCase {
         return things().filter { $0.kind == .button && $0.frame.midX > s.width * 0.75 && $0.frame.midY < s.height * 0.25 && $0.frame.width > 10 }.max { $0.frame.midX < $1.frame.midX }
     }
 
-    func pick(_ title: String, count: Int, format: String? = nil, show: Bool = false) {
+    func pick(_ title: String, count: Int, format name: String? = nil) {
         guard Date().timeIntervalSince(started) < allowed else { say("no time left", ["run": title]); return }
         say("run", ["name": title])
-        var menu = false
-        for _ in 0..<3 { // Safari's own hints can swallow the first tap
-            guard touch(["Choose photos"], wait: 20) else { look(title + "-nobutton", names: true); openPage(again: true); continue }
-            if touch(["Photo Library"], wait: 8) { menu = true; break }
-            look(title + "-nomenu", names: true)
-        }
-        if !menu { say("no menu"); return }
-        var cells: [CGRect] = []
-        for _ in 0..<30 { cells = photos(); if cells.count >= 4 { break }; usleep(700_000) }
-        look(title + "-grid", names: title == "automatic" || cells.isEmpty)
+        guard openPicker(title) else { return }
+        if name != nil && !options(title, name) { say("no options button"); look(title + "-nooptions", names: true); openPage(again: true); return }
+        let cells = photos()
+        look(title + "-grid", names: cells.isEmpty)
         if cells.isEmpty { say("no photos"); openPage(again: true); return }
-        let ask = format != nil || show
-        var asked = ask ? options(title, format) : true
-        if ask && asked { cells = photos() }
         for f in cells.prefix(count) { press(f) }
         say("chosen", ["cells": cells.count, "chosen": min(count, cells.count)])
-        look(title + "-chosen", names: title == "automatic" || !asked)
-        if !asked { asked = options(title, format) }
-        if !asked { say("no options button"); look(title + "-nooptions", names: true) }
+        look(title + "-chosen", names: true)
         let before = got()
         var add = find(["Add", "Done", "Choose", "Confirm", "Select", "Add Photos", "checkmark"], wait: 3)
         if add == nil { add = corner() }
@@ -198,15 +258,14 @@ final class Robot: XCTestCase {
 
     func testPicking() {
         guard openPage() else { return }
+        explore()
         pick("automatic", count: labCount)
+        pick("automatic-again", count: labCount)
         pick("current", count: labCount, format: "Current")
-        pick("remembered", count: labCount, show: true)
+        pick("remembered", count: labCount)
         openPage(again: true)
-        pick("restarted", count: labCount, show: true)
-        pick("compatible", count: labCount, format: "Most Compatible")
-        if openPage("&accept=image/heic") { pick("heic-only", count: 4) }
-        if openPage("&accept=") { pick("anything", count: 4) }
-        pick("back-to-automatic", count: labCount, format: "Automatic")
+        pick("restarted", count: labCount)
+        pick("automatic-set", count: labCount, format: "Automatic")
         say("finished", ["seconds": Date().timeIntervalSince(started)])
     }
 }

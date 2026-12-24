@@ -7,6 +7,7 @@ picks = [r for r in page if r['kind'] == 'picked']; run = '?'
 for r in robot:
     if r['kind'] == 'run': run = r['name']
     elif r['kind'] in ('missing', 'no photos', 'no add button', 'no options button', 'no page', 'no button', 'no menu'): print(f"{run:18} {r['kind']} {r.get('labels', '')}")
+    elif r['kind'] == 'way': print(f"{run:18} settings behind the {r['way']}: {r['there']}")
     elif r['kind'] == 'chosen': print(f"{run:18} chose {r['chosen']} of {r['cells']} on screen")
     elif r['kind'] == 'add':
         p = next((x for x in picks if x['data']['at'] >= r['ms'] - 500), None)

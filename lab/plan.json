@@ -6,52 +6,19 @@
  },
  "ios": [],
  "mac": [],
- "android": [
+ "android": [],
+ "pick": [
   {
-   "api": "26",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||1465706"
+   "os": "macos-26-intel",
+   "runs": "26.5|iPhone 17|heic|8"
   },
   {
-   "api": "28",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||1465706"
+   "os": "macos-26",
+   "runs": "26.5|iPhone 17|heic|12;26.5|iPhone 17|jpg|12"
   },
   {
-   "api": "29",
-   "ram": 4096,
-   "runs": "opentest|n=8||new;next|n=8&hold=20||new"
-  },
-  {
-   "api": "30",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||new"
-  },
-  {
-   "api": "31",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||chrome"
-  },
-  {
-   "api": "33",
-   "ram": 3072,
-   "runs": "next|n=8&hold=20||chrome;next|n=8&hold=20||new"
-  },
-  {
-   "api": "34",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||chrome;gpu|n=8&hold=20||new"
-  },
-  {
-   "api": "35",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||chrome;next|n=8&hold=20||new"
-  },
-  {
-   "api": "36",
-   "ram": 4096,
-   "runs": "next|n=8&hold=20||chrome;next|n=8&hold=20||new"
+   "os": "xcode-27",
+   "runs": "27.2|iPhone 17|heic|12"
   }
- ],
- "pick": []
+ ]
 }
