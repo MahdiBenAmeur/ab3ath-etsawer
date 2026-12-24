@@ -9,8 +9,8 @@
 const V = '59'; // the release (lab/release.py sets it everywhere)
 const SHELL_CACHE = 'ab3ath-shell-' + V;
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
-const RUNTIME_CACHE = 'ab3ath-runtime-v2'; // v2: the lighter GPU build (drops the 29 MB one)
-const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
+const RUNTIME_CACHE = 'ab3ath-runtime-v2';
+const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/gpu.js', 'engine/gpu.json', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -26,6 +26,8 @@ self.addEventListener('activate', (event) => {
     const shells = (await caches.keys()).filter((n) => n.startsWith('ab3ath-shell-') && n !== SHELL_CACHE);
     const keep = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE, shells[shells.length - 1]];
     for (const name of await caches.keys()) if (name.startsWith('ab3ath-') && !keep.includes(name)) await caches.delete(name);
+    const runtimes = await caches.open(RUNTIME_CACHE); // 18 to 29 MB that the graphics mode needed before build 60
+    for (const r of await runtimes.keys()) if (/jspi|asyncify/.test(r.url)) await runtimes.delete(r);
     await self.clients.claim();
   })());
 });

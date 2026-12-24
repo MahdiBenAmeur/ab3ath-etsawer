@@ -4,7 +4,7 @@
  * have since iOS 27 (on iOS 26 it made Safari use gigabytes and close the page), and is several times slower on these
  * networks. This file does only what they need, and nothing in it waits inside WebAssembly.
  *
- * models/gpu.json lists the steps (made by lab/make_gpu.py on the device-lab branch); the weights are read out of the same
+ * engine/gpu.json lists the steps (made by lab/make_gpu.py on the device-lab branch); the weights are read out of the same
  * model files the processor uses.
  *
  * Numbers are kept four channels at a time: a picture of C x H x W is C/4 slices of H x W groups of four. They are half
@@ -455,7 +455,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
   /** One network, ready to run on up to `batch` pictures at once. */
   class Net {
     constructor(gpu, name, plan, files, batch) {
-      Object.assign(this, { gpu, name, plan, batch, files, steps: [], T: plan.t.map(([c, h, w]) => ({ c, s: up4(c), h, w })) });
+      Object.assign(this, { gpu, name, plan, batch, files: { ...files }, steps: [], T: plan.t.map(([c, h, w]) => ({ c, s: up4(c), h, w })) });
       const P = plan.picture;
       this.inW = P.fold ? this.T[0].w * 2 : this.T[0].w; this.inH = P.fold ? this.T[0].h * 2 : this.T[0].h;
       this.inBytes = this.inW * this.inH * 4;
@@ -527,9 +527,11 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
         else if (s.op === 'pool') add('pool', POOL, { ...dims, e: [s.max, 0, 0, 0] }, [X, Y], area * Y.s);
         else if (s.op === 'gap') add('gap', GAP, dims, [X, Y], 0, Y.s);
         else if (s.op === 'inorm') {
-          const w = this.numbers(s.w), b = this.numbers(s.b), both = new Float32Array(Y.s * 8);
-          for (let c = 0; c < Y.c; c++) { both[(c >> 2) * 8 + (c & 3)] = w[c]; both[(c >> 2) * 8 + 4 + (c & 3)] = b[c]; }
-          add('inorm', INORM, { ...dims, f: [s.eps, 0, 0, 0] }, [X, Y, gpu.small(both), 'zeros', A], 0, Y.s);
+          const both = gpu.small(Y.s * 8, (out) => {
+            const w = this.numbers(s.w), b = this.numbers(s.b);
+            for (let c = 0; c < Y.c; c++) { out[(c >> 2) * 8 + (c & 3)] = w[c]; out[(c >> 2) * 8 + 4 + (c & 3)] = b[c]; }
+          });
+          add('inorm', INORM, { ...dims, f: [s.eps, 0, 0, 0] }, [X, Y, both, 'zeros', A], 0, Y.s);
         } else if (s.op === 'cat') {
           const xs = s.xs.map((t) => T[t]); let sum = 0;
           const e = range(4).map((j) => (sum += xs[j] ? xs[j].s : 0));
@@ -553,30 +555,30 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
 
     /** Hands the weights of a convolution to the chip's own unpacking (see WEIGHTS). */
     weight(s, X, Y, M, Q, lay) {
-      const b = this.bytes(s.w), kk = s.k * s.k, co = Y.c, ci = s.dw ? 1 : X.c, os = Math.ceil(Y.s / Q) * Q;
+      const [t, , n, c] = this.plan.w[s.w], kk = s.k * s.k, co = Y.c, ci = s.dw ? 1 : X.c, os = Math.ceil(Y.s / Q) * Q;
       const count = s.dw ? Y.s * kk : Y.s * X.s * (M ? 1 : kk); // invocations: one per group of 4 (dw), 4 x 4, or 4 x 4 x 9 (fast)
       const out = { bytes: (s.dw ? count : os * X.s * 4 * (M ? (M + 2) ** 2 : kk)) * this.gpu.vec };
-      let src = b.src;
-      if (s.bn) { // a batch norm behind it: goes into the weights and the bias
-        const n = this.norm(s.bn, s.bneps);
-        if (b.t === 'i') { src = src.slice(); const sc = new Float32Array(src.buffer, 0, b.c); n.mul.forEach((m, c) => { sc[c] *= m; }); } else {
-          const f = this.numbers(s.w), per = f.length / n.mul.length; src = new Uint8Array(f.map((v, k) => v * n.mul[Math.floor(k / per)]).buffer);
-        }
-        s.after = n;
-      }
-      this.gpu.unpack.push({ src, out, count, M, Q, lay, os, dw: s.dw ? 1 : 0, bytes: b.t === 'i' ? b.c : 0, co, ci, kk, cs: X.s });
+      const read = () => {
+        const { src } = this.bytes(s.w);
+        if (!s.bn) return src;
+        const after = this.norm(s.bn, s.bneps); // a batch norm behind it: goes into the weights and the bias
+        if (t === 'i') { const own = src.slice(), sc = new Float32Array(own.buffer, 0, c); after.mul.forEach((m, k) => { sc[k] *= m; }); return own; }
+        const f = this.numbers(s.w), per = f.length / after.mul.length;
+        return new Uint8Array(f.map((v, k) => v * after.mul[Math.floor(k / per)]).buffer);
+      };
+      this.gpu.unpack.push({ read, size: t === 'i' ? 4 * c + n : 4 * n, out, count, M, Q, lay, os, dw: s.dw ? 1 : 0, bytes: t === 'i' ? c : 0, co, ci, kk, cs: X.s });
       return out;
     }
     /** Bias and slope of each output slice, then what the input is scaled and shifted by. */
     extras(s, X, Y) {
-      const out = new Float32Array(Y.s * 8 + (s.pre ? X.s * 8 : 0));
-      const put = (list, at) => list && list.forEach((v, c) => { if (at + (c >> 2) * 8 < out.length) out[at + (c >> 2) * 8 + (c & 3)] = v; });
-      let bias = s.b == null ? null : this.numbers(s.b).slice(0, Y.c);
-      if (s.after) bias = s.after.add.map((v, c) => v + (bias ? bias[c] : 0) * s.after.mul[c]);
-      put(bias, 0);
-      if (s.slope != null) put(this.numbers(s.slope), 4);
-      if (s.pre) { const n = this.norm(s.pre, s.eps); put(n.mul, Y.s * 8); put(n.add, Y.s * 8 + 4); }
-      return this.gpu.small(out);
+      return this.gpu.small(Y.s * 8 + (s.pre ? X.s * 8 : 0), (out) => {
+        const put = (list, at) => list && list.forEach((v, c) => { if (at + (c >> 2) * 8 < out.length) out[at + (c >> 2) * 8 + (c & 3)] = v; });
+        let bias = s.b == null ? null : this.numbers(s.b).slice(0, Y.c);
+        if (s.bn) { const after = this.norm(s.bn, s.bneps); bias = after.add.map((v, c) => v + (bias ? bias[c] : 0) * after.mul[c]); }
+        put(bias, 0);
+        if (s.slope != null) put(this.numbers(s.slope), 4);
+        if (s.pre) { const n = this.norm(s.pre, s.eps); put(n.mul, Y.s * 8); put(n.add, Y.s * 8 + 4); }
+      });
     }
 
     encode(pass, n, from = 0, to = this.steps.length) {
@@ -592,7 +594,8 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
   }
 
   class Gpu {
-    /** plan: models/gpu.json. files: { scrfd: { onnx }, r50: { onnx, pack }, ... } as ArrayBuffers.
+    /** plan: engine/gpu.json. files: { scrfd: { onnx }, r50: { onnx, pack }, ... } as ArrayBuffers, or promises of them: the
+     *  shaders are built while the files are still coming.
      *  opts: batch: { r50: 4, ... }, half: false for full precision, profile: true to time every step. */
     static async start(plan, files, opts = {}) {
       const adapter = opts.adapter || await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -605,7 +608,7 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
       g.device = await adapter.requestDevice({ requiredFeatures: want });
       g.timing = want.includes('timestamp-query');
       g.dead = new Promise((_, no) => {
-        g.device.lost.then((i) => no(new Error('the graphics chip went away: ' + (i.message || i.reason))));
+        g.device.lost.then((i) => { if (!g.closed) no(new Error('the graphics chip went away: ' + (i.message || i.reason))); });
         g.fail = (e) => no(e);
       });
       g.dead.catch(() => {});
@@ -615,9 +618,10 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
       g.nets = {};
       const batch = { scrfd: 1, yolox_nano: 1, r50: 4, osnet_ain: 4, ...opts.batch };
       for (const name of Object.keys(files)) { const net = new Net(g, name, plan[name], files[name], batch[name]); net.plot(); g.nets[name] = net; }
-      await Promise.race([g.make(), g.dead]);
+      try { await Promise.race([g.make(), g.dead]); } catch (e) { g.close(); throw e; }
       return g;
     }
+    close() { this.closed = true; this.device.destroy(); }
 
     pipe(kind, code) {
       if (!this.pipes.has(kind)) {
@@ -635,9 +639,9 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
       return this.pipes.get(kind);
     }
 
-    /** Small lists of numbers (biases and such) share one buffer. */
-    small(list) {
-      const s = { at: 0, list, bytes: Math.max(list.length, 4) * this.vec / 4 };
+    /** Small lists of numbers (biases and such) share one buffer. fill: writes them, once the files are here. */
+    small(length, fill) {
+      const s = { at: 0, length, fill, bytes: Math.max(length, 4) * this.vec / 4 };
       this.smalls.push(s);
       return s;
     }
@@ -645,12 +649,12 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
     async make() {
       const d = this.device, U = GPUBufferUsage, align = 256;
       const pad = (n) => Math.ceil(n / align) * align;
-      const t0 = performance.now();
-      // the numbers of the model files, side by side
       const pipes = [this.pipe('weights', WEIGHTS)];
       for (const M of [2, 4]) if (this.unpack.some((u) => u.M === M)) pipes[M] = this.pipe('weights' + M, winoWeights(M));
-      let rawSize = 0, wSize = 0;
-      for (const u of this.unpack) { u.at = rawSize; rawSize += pad(u.src.length); u.out.at = wSize; wSize += pad(u.out.bytes); }
+      for (const net of Object.values(this.nets)) for (const k in net.files) net.files[k] = await net.files[k];
+      const t0 = performance.now();
+      let wSize = 0;
+      for (const u of this.unpack) { u.out.at = wSize; wSize += pad(u.out.bytes); }
       this.weights = d.createBuffer({ size: wSize, usage: U.STORAGE });
       // small lists
       let sSize = 0;
@@ -658,10 +662,13 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
       const small = d.createBuffer({ size: Math.max(sSize, align), usage: U.STORAGE, mappedAtCreation: true });
       {
         const all = small.getMappedRange();
-        for (const s of this.smalls) (this.half ? new Uint16Array(all, s.at, s.list.length) : new Float32Array(all, s.at, s.list.length)).set(this.half ? Uint16Array.from(s.list, toHalf) : s.list);
+        for (const s of this.smalls) {
+          const list = new Float32Array(s.length);
+          s.fill(list); s.fill = null; s.buffer = small;
+          if (this.half) new Uint16Array(all, s.at, s.length).set(Uint16Array.from(list, toHalf)); else new Float32Array(all, s.at, s.length).set(list);
+        }
         small.unmap();
       }
-      for (const s of this.smalls) { s.buffer = small; delete s.list; }
       for (const u of this.unpack) u.out.buffer = this.weights;
       const zeros = { buffer: d.createBuffer({ size: 16384, usage: U.STORAGE }), at: 0, bytes: 16384 };
       const none = { buffer: d.createBuffer({ size: align, usage: U.STORAGE }), at: 0, bytes: align };
@@ -686,10 +693,10 @@ ${range(9).map((t) => `    let k${t} = vec4<f32>(number(o, i + c, ${t}u), number
       const wp = await Promise.all(Array.from(pipes, (x) => x && x.ready)), PORTION = 16 << 20;
       for (let a = 0; a < this.unpack.length;) {
         let b = a, size = 0;
-        while (b < this.unpack.length && (b === a || size + pad(this.unpack[b].src.length) <= PORTION)) { this.unpack[b].at = size; size += pad(this.unpack[b].src.length); b++; }
+        while (b < this.unpack.length && (b === a || size + pad(this.unpack[b].size) <= PORTION)) { this.unpack[b].at = size; size += pad(this.unpack[b].size); b++; }
         const raw = d.createBuffer({ size, usage: U.STORAGE, mappedAtCreation: true }), all = new Uint8Array(raw.getMappedRange());
         const part = this.unpack.slice(a, b);
-        for (const u of part) { all.set(u.src, u.at); u.src = null; }
+        for (const u of part) { all.set(u.read(), u.at); u.read = null; }
         raw.unmap();
         const first = i;
         for (const u of part) {

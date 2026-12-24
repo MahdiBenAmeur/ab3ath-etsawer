@@ -1,5 +1,5 @@
 import { groupPeople, PROFILES } from './engine/group.js?v=59';
-import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=59';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=59';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
@@ -1201,7 +1201,7 @@ function reportText() {
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
     `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
     `Can share files: ${navigator.canShare ? 'yes' : 'no'}`,
-    `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, JSPI ${JSPI ? 'yes' : 'no'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
+    `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
     ...(S.log.length ? S.log : ['(no events yet)']),
   ].join('\n');
