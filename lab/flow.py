@@ -6,7 +6,8 @@ Normal use:   first (first visit), pick (file picker), name, send, more (add mor
               during (add photos in the middle of a scan)
 Broken phone: crash (page was closed mid-scan), hang (scanner stops answering), throw (scanner fails on a photo),
               memory (room for one scanner only), nosave (previews cannot be saved), badphoto (one photo always kills it),
-              gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages)
+              gpufail, gpuwrong (graphics chip miscounts), offline, badwifi (pauses, breaks and login pages), lost and stuck (the app's own files)
+Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgone, chiplost, chiphang, chipwrong, chipaway
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page). This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
 """
@@ -88,10 +89,10 @@ class Phone:
 
 
 async def patched(phone, find, put, script='worker'):
-    """Serve the scanner (or another worker) with a fault built in."""
+    """Serve the scanner (or another worker) with a fault built in. find: part of one line."""
     async def handle(route):
         r = await route.fetch(); body = await r.text()
-        assert find in body, 'patch point not found: ' + find
+        if find not in body: check('the place for the fault is there', False, find) # an exception here would only leave the page waiting
         await route.fulfill(response=r, body=body.replace(find, put))
     await phone.ctx.route(f'**/engine/{script}.js*', handle)
 
@@ -312,8 +313,81 @@ async def t_gpufail(b):
         await p.pg.reload(); await p.ready(); j = await p.info(); check('remembers it', j['mode'] == 'cpu')
 
 
+CHIP, COUNT = "  if (chip) { // both in one go", "\n    self.__n = (self.__n || 0) + 1;\n    "
+WRONG = "function checkError(data, rows, want) {"
+NO_CHIP = '        skipped: no graphics chip here, or another engine (CHANNEL=chromium uses the one of this PC)'
+
+
+def own(i): return str((i['stats'] or {}).get('runtime')).startswith('own')
+
+
+async def on_chip(b, name, find, put, photos, script=None, before=None):
+    """Our own graphics engine (engine/gpu.js) on a real graphics chip, with a fault built in. Returns the phone's state after a scan, or None without a chip."""
+    print(name)
+    async with Phone(b, service_workers='block') as p:
+        if find: await patched(p, find, put)
+        if script: await patched(p, *script)
+        if before: await before(p)
+        await p.open(); i = await p.info()
+        if not own(i) and not any('wrong numbers' in l for l in i['log']): print(NO_CHIP); return None, i
+        first = i
+        await p.pick(photos); await p.done(); i = await p.info(); i['errs'] = p.errs
+        return i, first
+
+
+async def t_chip(b):
+    async with Phone(b) as p:
+        print('the graphics chip')
+        await p.open(); i = await p.info()
+        if not own(i): print(NO_CHIP); return
+        await p.pick(p.files('meetup')); await p.done(); i = await p.info()
+        check('scans', i['ok'] == 7 and i['bad'] == 0 and len(i['main']) == 6 and not p.errs, [i['stats'], i['main'], p.errs])
+        await p.pick(p.files('party', 6), '#add-more'); await p.done(); i = await p.info(); check('and more photos', i['ok'] == 13 and i['dup'] == 0)
+        await p.pg.reload(); await p.ready(); i = await p.info(); check('and on the next visit', own(i), i['stats'])
+
+
+async def t_chipgone(b):
+    photos = Phone(b).files('party', 9)
+    i, _ = await on_chip(b, 'the graphics chip goes away once', CHIP, CHIP + COUNT + "if (self.__n === 3 && !(await caches.has('gone'))) { await caches.open('gone'); chip.device.destroy(); }", photos)
+    if i: check('starts again, stays on the graphics chip', i['mode'] == 'gpu' and i['ok'] == 9 and i['bad'] == 0 and i['dup'] == 0, i['log'])
+
+
+async def t_chiplost(b):
+    i, _ = await on_chip(b, 'the graphics chip goes away every time', CHIP, CHIP + COUNT + "if (self.__n === 3) chip.device.destroy();", Phone(b).files('party', 9))
+    if i: check('on to the processor', i['mode'] == 'cpu' and i['ok'] == 9 and i['bad'] == 0 and i['dup'] == 0, i['log'])
+
+
+async def t_chiphang(b):
+    i, _ = await on_chip(b, 'the graphics chip never answers', CHIP, CHIP + COUNT + "if (self.__n === 3) await new Promise(() => {});", Phone(b).files('party', 9), ('gpu: 40,', 'gpu: 5,', 'scanner'))
+    if i: check('on to the processor', i['mode'] == 'cpu' and i['ok'] == 9 and i['bad'] == 0 and i['dup'] == 0, i['log'])
+
+
+async def t_chipwrong(b):
+    photos = Phone(b).files('meetup')
+    i, f = await on_chip(b, 'the graphics chip miscounts in half precision', WRONG, WRONG + "\n  if (chip && chip.half) data = data.map((v, i) => v + Math.sin(i));", photos)
+    if i: check('goes on in full precision', f['stats']['runtime'] == 'own f32' and i['ok'] == 7 and len(i['main']) == 6, [f['stats'], i['main']])
+    i, f = await on_chip(b, 'the graphics chip always miscounts', WRONG, WRONG + "\n  if (chip) data = data.map((v, i) => v + Math.sin(i));", photos)
+    if i: check('caught before any photo', f['mode'] == 'cpu' and any('wrong numbers' in l for l in f['log']) and i['ok'] == 7, f['log'])
+
+
+async def t_chipaway(b):
+    print('locked phone or another app: the phone takes the graphics chip away')
+    async with Phone(b, service_workers='block') as p:
+        await patched(p, "  if (m.type === 'init') enqueue(", "  if (m.type === 'gone') { chip.device.destroy(); return; }\n  if (m.type === 'init') enqueue(")
+        await p.pg.add_init_script("let away = false; Object.defineProperty(document, 'hidden', { get: () => away }); window.__away = (v) => { away = v; document.dispatchEvent(new Event('visibilitychange')); };")
+        await p.open(); i = await p.info()
+        if not own(i): print(NO_CHIP); return
+        await p.pick(p.files('bday')); await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 3', timeout=60000)
+        await p.js("() => { window.__away(true); window.__ab3ath.S.engine.crew[0].w.postMessage({ type: 'gone' }); }"); await p.pg.wait_for_timeout(1500)
+        n = await p.js('() => window.__ab3ath.S.scan.done'); await p.js('() => window.__away(false)'); await p.done(); i = await p.info()
+        check('goes on where it was', i['mode'] == 'gpu' and n < 50 and i['ok'] == 50 and i['bad'] == 0 and i['dup'] == 0, [n, i['log']])
+
+
 async def t_gpuwrong(b):
     print('the graphics chip returns wrong numbers')
+    async with Phone(b, service_workers='block') as p:
+        await p.open(); i = await p.info()
+        if str((i['stats'] or {}).get('runtime')).startswith('own'): print('        skipped: see chip'); return
     async with Phone(b, service_workers='block') as p:
         await p.pg.add_init_script(FAKE_GPU)
         async def handle(route):
@@ -360,6 +434,55 @@ async def t_offline(b):
         await p.done(); i = await p.info()
         check('goes on by itself', i['ok'] == 7, f"{time.time() - t:.0f} s, {i['ok']} photos, {i['text']}")
         check('no error', not p.errs, p.errs)
+
+
+async def opened(b, routes, wait=40, fast=False):
+    """Opens the app with a hand in the way of some of its files. routes: pattern -> what to do with the nth request."""
+    def on(fn, count):
+        async def handle(route): count.append(1); await fn(route, len(count))
+        return handle
+    async with Phone(b, service_workers='block') as p:
+        for pattern, fn in routes.items(): await p.ctx.route(pattern, on(fn, []))
+        if fast: # the watchdog of the page, in a hurry
+            async def page(r):
+                a = await r.fetch(); await r.fulfill(response=a, body=(await a.text()).replace('setTimeout(again, 30000)', 'setTimeout(again, 4000)'))
+            await p.ctx.route(URL, page)
+        t = time.time(); texts = []; up = blue = None
+        await p.pg.goto(URL, wait_until='commit')
+        while time.time() - t < wait:
+            try: up, text, blue = await p.js("() => [!!(window.__ab3ath && window.__ab3ath.S.engine.stats), (document.getElementById('engine-text') || {}).textContent, document.body && getComputedStyle(document.body).backgroundColor]")
+            except Exception: await p.pg.wait_for_timeout(100); continue # in the middle of opening
+            if text and (not texts or texts[-1] != text): texts.append(text)
+            if up: break
+            await p.pg.wait_for_timeout(200)
+        return up, blue, texts, round(time.time() - t, 1)
+
+
+async def t_lost(b):
+    print("bad wifi loses one of the app's own files")
+    async def twice(r, n): await (r.abort() if n <= 2 else r.continue_())
+    async def once(r, n): await (r.abort() if n == 1 else r.continue_())
+    up, blue, texts, s = await opened(b, {'**/engine/group.js*': twice})
+    check('starts by itself when the file can be had again', up, [s, texts])
+    async def thrice(r, n): await (r.abort() if n <= 3 else r.continue_())
+    up, blue, texts, s = await opened(b, {'**/app.js*': thrice})
+    check('says that there is no connection meanwhile', up and any('No connection' in t for t in texts), [s, texts])
+    up, blue, texts, s = await opened(b, {'**/styles.css*': once})
+    check('gets its looks back', up and blue == 'rgb(31, 79, 163)', [s, blue])
+
+
+async def t_stuck(b):
+    print('one of the files never arrives, or cannot run')
+    async def later(r, n):
+        if n > 1: await r.continue_() # the first one is left without an answer
+    up, blue, texts, s = await opened(b, {'**/engine/scanner.js*': later}, fast=True)
+    check('does not wait for ever for a file', up, [s, texts])
+    async def broken(r, n): await r.fulfill(status=200, content_type='text/javascript', body='null.x;')
+    up, blue, texts, s = await opened(b, {'**/app.js*': broken}, wait=6, fast=True)
+    check('says why it could not start', texts and 'could not start here' in texts[-1], texts)
+    async def new(r, n): await r.fulfill(status=200, content_type='text/javascript', body='let a = 1 ?!? 2;')
+    up, blue, texts, s = await opened(b, {'**/app.js*': new}, wait=6, fast=True)
+    check('says that the browser is too old', texts and 'too old' in texts[-1], texts)
 
 
 class BadWifi(SimpleHTTPRequestHandler):
@@ -414,7 +537,7 @@ async def t_badwifi(b):
 
 async def main():
     async with async_playwright() as pw:
-        b = await getattr(pw, BROWSER).launch()
+        b = await getattr(pw, BROWSER).launch(**({'channel': os.environ['CHANNEL']} if os.environ.get('CHANNEL') else {}))  # CHANNEL=chromium: with this PC's graphics chip
         print(BROWSER, b.version)
         tests = {k[2:]: v for k, v in globals().items() if k.startswith('t_')}
         for name, fn in tests.items():
