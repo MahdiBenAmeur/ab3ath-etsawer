@@ -1,65 +1,57 @@
-/* Service worker.
- * - App files (html, js, css, manifest, icons): network first, revalidated every time, so updates
- *   show up on the next open. Falls back to the cached copy when offline.
- * - Models and the ONNX runtime: cache first. They are large and their URLs never change content
- *   (bump MODEL_CACHE when a model file changes). After the first visit the app starts offline.
+/* Service worker: the app opens fast and works offline after the first visit.
+ * - The app's own files carry their version in the address (app.js?v=58), so a saved copy is always the right one and
+ *   needs no network. All of them are saved together when a new version arrives, so versions never mix.
+ * - The page itself comes from the network, so updates show up on the next open; when the connection is slow (2.5 s)
+ *   or gone, the saved page opens instead.
+ * - Models and the ONNX runtime: saved once. They are large and their addresses never change content (bump MODEL_CACHE
+ *   when a model file changes).
  */
-const SHELL_CACHE = 'ab3ath-shell-v39'; // v39: one core on iPhones
+const V = '59'; // the release (lab/release.py sets it everywhere)
+const SHELL_CACHE = 'ab3ath-shell-' + V;
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
 const RUNTIME_CACHE = 'ab3ath-runtime-v2'; // v2: the lighter GPU build (drops the 29 MB one)
-const KEEP = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE];
+const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
 
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
+});
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (!KEEP.includes(name)) await caches.delete(name);
+    // the version before this one stays: a page that is still open may need its files
+    const shells = (await caches.keys()).filter((n) => n.startsWith('ab3ath-shell-') && n !== SHELL_CACHE);
+    const keep = [SHELL_CACHE, MODEL_CACHE, RUNTIME_CACHE, shells[shells.length - 1]];
+    for (const name of await caches.keys()) if (name.startsWith('ab3ath-') && !keep.includes(name)) await caches.delete(name);
     await self.clients.claim();
   })());
 });
 
-async function cacheFirst(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const hit = await cache.match(request, { ignoreSearch: true });
+const plain = (url) => url.split(/[?#]/)[0];
+/** Our own version first: the one before it may still be there. */
+const find = async (key) => (await (await caches.open(SHELL_CACHE)).match(key)) || caches.match(key);
+
+/** Saved copy, or fetch it and save it. */
+async function saved(request, cacheName, key = request) {
+  const hit = await find(key);
   if (hit) return hit;
   const res = await fetch(request);
-  if (res.ok || res.type === 'opaque') cache.put(plainKey(request), res.clone()).catch(() => {});
+  if (res.ok || res.type === 'opaque') (await caches.open(cacheName)).put(key, res.clone()).catch(() => {});
   return res;
 }
 
-/* Cross-origin isolation lets the CPU fallback use several threads (SharedArrayBuffer).
- * GitHub Pages cannot send these headers, so the service worker adds them to our own
- * pages and scripts. Everything else we load (jsDelivr) already allows cross-origin use. */
-function isolate(res) {
-  if (!res || res.status === 0 || res.type === 'opaque') return res;
-  const headers = new Headers(res.headers);
-  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
-  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-}
-
-/** One cache entry per file: app.js?v=7 and app.js?v=8 share the key app.js, so the cache never grows. */
-function plainKey(request) {
-  const u = new URL(request.url);
-  return u.origin + u.pathname;
-}
-
-async function networkFirst(request) {
-  const cache = await caches.open(SHELL_CACHE);
-  try {
-    const res = await fetch(request, { cache: 'no-cache' });
-    if (res.ok) cache.put(plainKey(request), res.clone()).catch(() => {});
-    return isolate(res);
-  } catch (err) {
-    const hit = await cache.match(request, { ignoreSearch: true });
-    if (hit) return isolate(hit);
-    if (request.mode === 'navigate') {
-      const index = await cache.match('./', { ignoreSearch: true }) || await cache.match('index.html', { ignoreSearch: true });
-      if (index) return isolate(index);
-    }
-    throw err;
-  }
+/** Network, unless it is slow or gone and there is a saved copy. */
+async function fresh(request, key) {
+  const net = fetch(request, { cache: 'no-cache' }).then(async (res) => {
+    if (res.ok) (await caches.open(SHELL_CACHE)).put(key, res.clone()).catch(() => {});
+    return res;
+  });
+  const old = await find(key) || (request.mode === 'navigate' && await find('./'));
+  if (!old) return net;
+  return Promise.race([net.catch(() => old), new Promise((r) => setTimeout(() => r(old), 2500))]);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -68,11 +60,11 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
     if (url.pathname.includes('/testphotos/')) return;
-    if (url.pathname.includes('/models/')) { event.respondWith(cacheFirst(req, MODEL_CACHE).then(isolate)); return; }
-    event.respondWith(networkFirst(req));
-    return;
-  }
-  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/onnxruntime-web@')) {
-    event.respondWith(cacheFirst(req, RUNTIME_CACHE));
+    if (url.pathname.includes('/models/')) event.respondWith(saved(req, MODEL_CACHE, plain(req.url)));
+    else if (url.searchParams.has('v')) event.respondWith(saved(req, SHELL_CACHE));
+    else if (/\/(assets|icons)\//.test(url.pathname)) event.respondWith(saved(req, SHELL_CACHE, plain(req.url))); // fonts, faces, icons
+    else event.respondWith(fresh(req, plain(req.url)));
+  } else if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/onnxruntime-web@')) {
+    event.respondWith(saved(req, RUNTIME_CACHE, plain(req.url)));
   }
 });

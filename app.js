@@ -1,11 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js';
+import { groupPeople, PROFILES } from './engine/group.js?v=59';
+import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=59';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
-   Everything runs on the phone. The heavy lifting is in engine/worker.js.
+   Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '58';
+const BUILD = '59';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -32,7 +33,7 @@ function groupOpts() {
 
 const S = {
   screen: 'home',
-  engine: { state: 'loading', worker: null, ready: null, stats: null, pct: 0, error: null },
+  engine: null,          // the scanner (engine/scanner.js)
   photos: [],            // { id, shareFile, thumbUrl, count, error }
   instances: [],         // { id, photoId, face, body, avatarUrl, size }
   groups: [],
@@ -47,7 +48,7 @@ const S = {
   // v2: photos with nobody in them (decor, food, the venue) go to everyone by default, also for phones that
   // had the old "off" saved without ever choosing it
   settings: (({ v, ...saved }) => ({ batch: 0, strict: 2, ...saved, noFace: v >= 2 ? saved.noFace !== false : true, v: 2 }))(local.get('settings', {})),
-  scan: { job: 0, running: false, total: 0, done: 0, t0: 0, stage: {} },
+  scan: { running: false, total: 0, done: 0, startIndex: 0, t0: 0, stage: {} },
   live: [],              // quick face-only grouping shown while scanning
   log: [],
   nextPhoto: 1,
@@ -139,12 +140,8 @@ async function loadPeople() {
  * naming then adds real samples from the photos. */
 const relearning = new Set();
 function relearnPeople() {
-  if (S.engine.state !== 'ready') return;
-  for (const p of S.people) {
-    if (p.descs.length || !p.avatar || relearning.has(p.id)) continue;
-    relearning.add(p.id);
-    S.engine.worker.postMessage({ type: 'avatar', id: p.id, blob: p.avatar });
-  }
+  if (S.engine.state !== 'ready' || S.engine.stats.model !== S.faceModel) return;
+  for (const p of S.people) if (!p.descs.length && p.avatar && !relearning.has(p.id) && S.engine.learn(p.id, p.avatar)) relearning.add(p.id);
 }
 async function onAvatarFace(m) {
   relearning.delete(m.id);
@@ -159,181 +156,34 @@ async function onAvatarFace(m) {
   if (S.instances.length) { regroup(); if (S.screen === 'results') renderResults(false); }
 }
 
-/* ---------------- engine ----------------
- * Three ways to scan. The app picks the best one this phone can run, and moves down by itself when one fails:
- *   gpu   on the graphics chip, with the accurate face model
- *   cpu   on several processor cores, with the light face model
- *   safe  on one core, one photo at a time: the least memory
- * A step down is remembered until the browser is updated (or two weeks, if the phone closed the page over it). */
-const WEBKIT = /Apple/.test(navigator.vendor || ''); // Safari, and every browser on an iPhone
-const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function';
-const STEP_DOWN = { gpu: 'cpu', cpu: 'safe' };
-const TEST = new URLSearchParams(location.search); // for the device tests: ?mode=cpu, ?runtime=asyncify, ?face=r50
-
-async function bestMode() {
-  if (TEST.get('mode')) return TEST.get('mode');
-  const saved = local.get('mode', null);
-  if (saved && (saved.ua === navigator.userAgent || saved.until > Date.now())) return saved.mode;
-  // Safari 26 has a GPU mode too, but not one the scanner survives there (see engine/worker.js)
-  if (navigator.gpu && (JSPI || !WEBKIT)) {
-    try {
-      const adapter = await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(r, 3000))]);
-      if (adapter) return 'gpu';
-    } catch (_) { /* no usable GPU */ }
-  }
-  return 'cpu';
-}
-function stepDown(why, days = 0) {
-  const from = S.engine.mode, to = STEP_DOWN[from];
-  if (!to) return false;
-  logEvent(`${why}. Switching from ${from} to ${to} mode`);
-  S.engine.mode = to;
-  local.set('mode', { mode: to, ua: navigator.userAgent, until: Date.now() + days * 864e5, why });
-  return true;
-}
-
-/* Flight recorder. A phone that runs out of memory closes the page without a word, and Safari opens it again as if
- * nothing happened. So while the scanner works, a note in storage says what it was doing. A note still there at the
- * next start means the page died, and the app goes on in a simpler mode instead of dying again. */
-const flight = {
-  note: null,
-  timer: 0,
-  set(phase) { // 'start' the scanner, 'pick' photos, 'scan' them, and 'after': the seconds after the work, when Safari 26 used to die
-    clearTimeout(this.timer);
-    this.note = { phase, mode: S.engine.mode, ua: navigator.userAgent, away: document.hidden };
-    local.set('flight', this.note);
-    if (phase === 'after') this.timer = setTimeout(() => this.clear(), 20000);
+/* ---------------- engine ---------------- */
+const TEST = new URLSearchParams(location.search); // for the device tests: ?mode=cpu, ?lanes=2, ?runtime=asyncify, ?face=r50
+S.engine = new Scanner({
+  version: BUILD, store: local, log: logEvent,
+  test: { mode: TEST.get('mode'), lanes: Number(TEST.get('lanes')), runtime: TEST.get('runtime'), face: TEST.get('face') },
+  on: {
+    state: renderEngine,
+    ready: syncModel,
+    photo: onPhoto,
+    rescan,
+    finished: finishScan,
+    avatar: onAvatarFace,
+    giveUp() {
+      toast(S.engine.offline ? 'No connection yet. ab3ath needs it the first time, to get ready.'
+        : S.instances.length ? 'The scanner keeps stopping on this phone. These are the photos it could check.' : 'The scanner could not start on this phone.');
+      dropUnscanned();
+    },
   },
-  away(yes) { if (this.note) { this.note.away = yes; local.set('flight', this.note); } },
-  clear() { clearTimeout(this.timer); this.note = null; local.del('flight'); },
-  /** what the page was doing if the phone closed it last time, else null */
-  last() {
-    const f = local.get('flight', null);
-    local.del('flight');
-    return f && !f.away && f.ua === navigator.userAgent ? f : null;
-  },
-};
-// closed, reloaded or left by the person: not a crash
-document.addEventListener('visibilitychange', () => flight.away(document.hidden));
-window.addEventListener('pagehide', () => flight.away(true));
-window.addEventListener('pageshow', () => flight.away(document.hidden));
+});
 
-function newReady() {
-  S.engine.ready = new Promise((resolve, reject) => { S.engine._res = resolve; S.engine._rej = reject; });
-  S.engine.ready.catch(() => {});
-}
-newReady();
-
-function startEngine() {
-  try { S.engine.worker && S.engine.worker.terminate(); } catch (_) { /* already gone */ }
-  const w = new Worker('engine/worker.js?v=' + BUILD);
-  S.engine.worker = w;
-  // whoever is already waiting for the scanner keeps waiting while it moves to a simpler mode
-  if (S.engine.state !== 'loading') newReady();
-  S.engine.state = 'loading';
-  S.engine.pct = 0;
-  S.engine.step = '';
-  S.engine.quiet = 0;
-  w.onmessage = (e) => { if (S.engine.worker === w) onEngine(e.data); };
-  w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); if (S.engine.worker === w) engineFailed(e.message || 'The scanner stopped unexpectedly'); };
-  if (!S.scan.running) flight.set('start');
-  w.postMessage({ type: 'init', base: location.href, opts: { mode: S.engine.mode, webkit: WEBKIT, runtime: TEST.get('runtime'), faceModel: TEST.get('face') } });
-  renderEngine();
-}
-
-function engineFailed(msg) {
-  logEvent('Engine error: ' + msg);
-  if (S.engine.state === 'ready') {
-    if (S.scan.running) recoverScan(msg);
-    else if ((S.engine.deaths = (S.engine.deaths || 0) + 1) < 4) startEngine(); // died while idle: have a fresh one waiting
-    else engineError(msg);
-    return;
-  }
-  const offline = /^download:/.test(msg);
-  if (!offline && stepDown(msg)) { startEngine(); return; }
-  engineError(msg, offline);
-}
-function engineError(msg, offline) {
-  S.engine.state = 'error';
-  S.engine.error = msg;
-  S.engine.offline = !!offline;
-  flight.clear();
-  try { S.engine.worker && S.engine.worker.terminate(); } catch (_) { /* already gone */ }
-  S.engine._rej(new Error(msg));
-  renderEngine();
-}
-// the download failed: try again as soon as the phone is back online or the app is opened again
-const retryEngine = () => { if (S.engine.state === 'error' && S.engine.offline && !document.hidden) startEngine(); };
-window.addEventListener('online', retryEngine);
-document.addEventListener('visibilitychange', retryEngine);
-
-/* Nobody should sit in front of a scanner that stopped answering: seconds without a sign of life, counted only while
- * the page is on screen (a locked phone pauses everything, and that is fine). */
-setInterval(() => {
-  if (document.hidden || S.engine.state === 'error') return;
-  S.engine.quiet = (S.engine.quiet || 0) + 1;
-  if (S.engine.state === 'loading') {
-    const working = /^(setup|warm-up)/.test(S.engine.step);
-    if (S.engine.quiet < 60) return;
-    if (working) engineFailed(`No answer for 60 s during ${S.engine.step}`);
-    else { logEvent('The download stalled; trying again'); startEngine(); } // keeps what is already saved on the phone
-  } else if (S.scan.running && S.scan.sent && S.engine.quiet >= (S.engine.mode === 'gpu' ? 40 : 90)) {
-    recoverScan(`No answer for ${S.engine.quiet} s`);
-  }
-}, 1000);
-
-function onEngine(m) {
-  S.engine.quiet = 0;
-  if (m.type === 'loading') {
-    S.engine.pct = m.total ? Math.round((m.got / m.total) * 100) : 0;
-    renderEngine();
-  } else if (m.type === 'step') {
-    S.engine.step = m.step;
-  } else if (m.type === 'ready') {
-    S.engine.state = 'ready';
-    S.engine.stats = m.stats;
-    logEvent(`Engine ready on ${m.stats.backend} (${m.stats.model}, ${m.stats.runtime}): download ${m.stats.downloadMs} ms, setup ${m.stats.createMs} ms, warm-up ${m.stats.warmupMs} ms`);
-    if (m.stats.model !== S.faceModel) { S.faceModel = m.stats.model; local.set('faceModel', S.faceModel); loadPeople().then(relearnPeople); }
-    else relearnPeople();
-    if (!S.scan.running) flight.set('after');
-    S.engine._res();
-    renderEngine();
-  } else if (m.type === 'error') {
-    if (m.where === 'init') engineFailed(m.message);
-    else { logEvent('Scan error: ' + m.message); if (S.scan.running) recoverScan(m.message); }
-  } else if (m.type === 'decode' || m.type === 'encode') {
-    pagePixels(m, S.engine.worker);
-  } else if (m.type === 'avatar') {
-    onAvatarFace(m);
-  } else if (m.type === 'photo') {
-    if (m.jobId === S.scan.job) onPhoto(m);
-  } else if (m.type === 'done') {
-    if (m.jobId === S.scan.job && S.scan.running && S.scan.done >= S.scan.total) finishScan();
-  }
-}
-
-/** iPhones before iOS 16.4 can only open and save pictures on the page itself, so the scanner asks us to (engine/oldphone.js). */
-async function pagePixels(m, worker) {
-  const c = document.createElement('canvas'), ctx = c.getContext('2d');
-  try {
-    if (m.type === 'decode') {
-      const img = new Image(), url = URL.createObjectURL(m.file);
-      try {
-        await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('This photo cannot be opened here')); img.src = url; });
-        const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
-        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-        ctx.drawImage(img, 0, 0, c.width, c.height);
-      } finally { URL.revokeObjectURL(url); }
-      const data = ctx.getImageData(0, 0, c.width, c.height).data.buffer;
-      worker.postMessage({ type: 'page', id: m.id, w: c.width, h: c.height, data }, [data]);
-    } else {
-      c.width = m.w; c.height = m.h;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(m.data), m.w, m.h), 0, 0);
-      const blob = await new Promise((res) => c.toBlob(res, m.mime, m.quality));
-      worker.postMessage({ type: 'page', id: m.id, blob });
-    }
-  } catch (e) { worker.postMessage({ type: 'page', id: m.id, error: String((e && e.message) || e) }); }
-  c.width = c.height = 0; // Safari keeps a canvas's memory until it is emptied
+/** Names and matching use the face model this batch was read with, or else the scanner's. */
+function syncModel() {
+  const model = S.engine.model || (S.engine.stats && S.engine.stats.model);
+  if (!model) return;
+  if (model === S.faceModel) { relearnPeople(); return; }
+  S.faceModel = model;
+  local.set('faceModel', model);
+  loadPeople().then(relearnPeople);
 }
 
 function renderEngine() {
@@ -351,11 +201,7 @@ function renderEngine() {
     text.textContent = S.engine.offline ? 'No connection. It continues when you are back online.'
       : WEBKIT ? 'ab3ath cannot run in this browser. Update iOS and try again.' : 'ab3ath cannot run in this browser. Open it in Chrome.';
   }
-  // photos picked before the scanner is ready: say what we are waiting for
-  if (S.screen === 'scan' && S.scan.running && S.scan.done === S.scan.startIndex) {
-    $('scan-title').textContent = S.engine.state === 'ready' ? 'Finding people'
-      : S.engine.pct > 0 && S.engine.pct < 100 ? `Getting ready ${S.engine.pct}%` : 'Getting ready';
-  }
+  renderScanTitle();
 }
 
 /* ---------------- screens ---------------- */
@@ -390,11 +236,10 @@ function go(screen) {
 
 /* ---------------- picking and scanning ---------------- */
 function pickPhotos() {
-  S.picking = true;
-  if (!S.scan.running) flight.set('pick');
+  if (!S.scan.running) S.engine.flight.set('pick');
   $('picker').click();
 }
-function donePicking() { S.picking = false; if (flight.note && flight.note.phase === 'pick') flight.clear(); }
+function donePicking() { const f = S.engine.flight; if (f.note && f.note.phase === 'pick') f.clear(); }
 
 $('picker').addEventListener('cancel', donePicking);
 $('picker').addEventListener('change', (e) => {
@@ -406,8 +251,10 @@ $('picker').addEventListener('change', (e) => {
 
 function extFor(type) { return type === 'image/png' ? 'png' : type === 'image/heic' ? 'heic' : type === 'image/webp' ? 'webp' : 'jpg'; }
 
-async function scanFiles(files) {
-  const fresh = S.screen !== 'results';
+/** Scans these photos: a new batch, more for the one on screen, or more in the middle of a scan. */
+function scanFiles(files) {
+  const during = S.scan.running;
+  const fresh = !during && S.screen !== 'results';
   if (fresh) resetBatch(false);
   const first = S.photos.length;
   const added = files.map((file) => {
@@ -416,114 +263,79 @@ async function scanFiles(files) {
     return { id, file, shareFile: new File([file], `photo-${String(id).padStart(3, '0')}.${extFor(type)}`, { type }), thumbUrl: '', count: 0, error: null };
   });
   S.photos.push(...added);
-  S.scan = { job: S.scan.job, running: true, total: S.photos.length, done: first, t0: performance.now(), stage: {}, startIndex: first, restarts: 0 };
+  if (!during) S.scan = { running: true, done: first, startIndex: first, t0: performance.now(), stage: {} };
+  S.scan.total = S.photos.length;
   keepAwake(true);
-  renderScanStart(fresh);
+  if (!during) { $('scan-grid').replaceChildren(); $('live-people').replaceChildren(); S.live = []; }
+  addTiles(added);
+  updateScanCount();
+  renderScanTitle();
   go('scan');
-  logEvent(`Scanning ${files.length} photos`);
-  if (S.engine.state === 'error') startEngine();
-  runScan();
+  logEvent(during ? `${files.length} more photos` : `Scanning ${files.length} photos`);
+  S.engine.add(added);
 }
 
-/** Hands the photos that are not done yet to the scanner, as soon as it is ready. */
-async function runScan() {
-  const job = ++S.scan.job;
-  S.scan.sent = false;
-  flight.set('scan');
-  try { await S.engine.ready; } catch (_) {
-    if (!S.scan.running || S.scan.job !== job) return;
-    toast(S.engine.offline ? 'No connection yet. ab3ath needs it the first time, to get ready.' : 'The scanner could not start on this phone.');
-    dropUnscanned();
-    return;
+/** The scanner moved to another face model in the middle of a batch: everything is read again. */
+function rescan() {
+  S.instances = []; S.live = []; $('live-people').replaceChildren(); $('scan-grid').replaceChildren();
+  for (const p of S.photos) {
+    if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
+    p.thumbUrl = ''; p.count = 0; p.error = null;
   }
-  if (!S.scan.running || S.scan.job !== job) return;
-  if (S.batchModel && S.batchModel !== S.faceModel && S.instances.length) {
-    // The scanner moved to another mode with another face model. Fingerprints of two models cannot be compared,
-    // so everything is scanned again and every face speaks the same language.
-    S.instances = []; S.live = []; $('live-people').replaceChildren();
-    for (const p of S.photos) {
-      if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
-      p.thumbUrl = ''; p.count = 0; p.error = null;
-      const t = $('scan-grid').querySelector(`[data-photo="${p.id}"]`);
-      if (t) { t.replaceChildren(); t.classList.add('pending'); }
-    }
-    S.scan.startIndex = 0; S.scan.done = 0; S.scan.stage = {}; S.scan.firstAt = 0;
-    updateScanCount();
-  }
-  S.scan.sent = true;
-  S.engine.quiet = 0;
-  S.engine.worker.postMessage({ type: 'scan', jobId: job, base: S.scan.done, files: S.photos.slice(S.scan.done).map((p) => p.file) });
-}
-
-/**
- * The scanner failed or stopped answering in the middle of a batch. Start it again and carry on with the photos that
- * are left. Once can be bad luck (the phone was locked and took the graphics chip away). The same photo twice: on the
- * graphics chip, move to the processor and try it there; on the processor, that photo is the problem and is skipped.
- * Failures at two different photos, or no memory left, also move the phone to the next simpler mode.
- */
-function recoverScan(why) {
-  const at = S.scan.done, again = S.scan.stuckAt === at;
-  logEvent(`The scanner stopped at photo ${at + 1} of ${S.scan.total}: ${why}`);
-  S.scan.restarts++;
-  S.scan.stuckAt = at;
-  if (again && S.engine.mode !== 'gpu') onPhoto({ index: at, error: 'It stopped the scanner twice', decodeError: true });
-  else if (again || S.scan.restarts > 1 || /memory|allocat/i.test(why)) stepDown(why);
-  if (S.scan.done >= S.scan.total) { startEngine(); finishScan(); return; }
-  if (S.scan.restarts > 10) { startEngine(); toast('The scanner keeps stopping on this phone. These are the photos it could check.'); dropUnscanned(); return; }
-  $('scan-title').textContent = 'One moment';
-  startEngine();
-  runScan();
+  addTiles(S.photos);
+  Object.assign(S.scan, { startIndex: 0, done: 0, stage: {} });
+  updateScanCount();
+  syncModel();
 }
 
 /** Ends a batch early with whatever was checked. */
 function dropUnscanned() {
   S.scan.running = false;
-  S.scan.job++; // ignore anything still coming
-  const keep = new Set(S.instances.map((i) => i.photoId));
-  S.photos = S.photos.filter((p) => p.thumbUrl || keep.has(p.id));
+  S.photos = S.photos.filter((p) => p.thumbUrl);
   if (!S.photos.length) { go('home'); return; }
+  inPhotoOrder();
   regroup();
   renderResults(true);
   go('results');
 }
+/** Photos come back in any order; the matching should not depend on it. */
+function inPhotoOrder() { S.instances.sort((a, b) => a.photoId - b.photoId || a.id - b.id); }
 
-function renderScanStart(fresh) {
-  $('scan-title').textContent = S.engine.state === 'ready' ? 'Finding people' : 'Getting ready';
-  if (fresh) { $('scan-grid').replaceChildren(); $('live-people').replaceChildren(); S.live = []; }
+function addTiles(photos) {
   const frag = document.createDocumentFragment();
-  for (const p of S.photos.slice(S.scan.startIndex)) frag.append(h('div', { class: 't pending', 'data-photo': p.id }));
+  for (const p of photos) { p.tile = h('div', { class: 't pending' }); frag.append(p.tile); }
   $('scan-grid').append(frag);
-  updateScanCount();
+}
+
+function renderScanTitle() {
+  if (!S.scan.running) return;
+  const e = S.engine;
+  $('scan-title').textContent = e.state === 'ready' ? 'Finding people'
+    : S.scan.done > S.scan.startIndex ? 'One moment' // a scanner stopped and a new one is starting
+      : e.pct > 0 && e.pct < 100 ? `Getting ready ${e.pct}%` : 'Getting ready';
 }
 
 function updateScanCount() {
   $('scan-done').textContent = String(S.scan.done);
   $('scan-total').textContent = String(S.scan.total);
   $('scan-bar').style.transform = `scaleX(${S.scan.total ? S.scan.done / S.scan.total : 0})`;
-  // time left from the real pace since the first photo came back (not counting the warm-up wait)
+  // time left from the real pace since the scanner got the first photo (not counting the wait to get ready)
   const done = S.scan.done - S.scan.startIndex, left = S.scan.total - S.scan.done;
   let eta = '';
-  if (S.scan.firstAt && done >= 3 && left > 0) {
-    const per = (performance.now() - S.scan.firstAt) / (done - 1);
-    const s = Math.ceil((per * left) / 1000);
+  if (S.engine.fedAt && done >= 3 && left > 0) {
+    const s = Math.ceil(((performance.now() - S.engine.fedAt) / done) * left / 1000);
     eta = s <= 3 ? 'Almost done' : s < 60 ? `About ${s} s left` : `About ${Math.ceil(s / 60)} min left`;
   }
   $('scan-eta').textContent = eta;
 }
 
-function onPhoto(m) {
-  const photo = S.photos[m.index];
-  if (!photo) return;
-  if (m.error && !m.decodeError) { recoverScan(m.error); return; } // the scanner's fault, not the photo's
-  if (S.engine.state === 'ready') $('scan-title').textContent = 'Finding people';
-  const tile = $('scan-grid').querySelector(`[data-photo="${photo.id}"]`);
+function onPhoto(photo, m) {
+  const tile = photo.tile;
   if (m.error) {
     photo.error = m.error;
     logEvent(`Photo ${photo.id} could not be read: ${m.error}`);
-    if (tile) tile.classList.remove('pending');
   } else {
     const r = m.result;
-    S.batchModel = S.faceModel;
     photo.thumbUrl = URL.createObjectURL(r.thumb);
     photo.count = r.instances.length;
     for (const k in r.timing) S.scan.stage[k] = (S.scan.stage[k] || 0) + r.timing[k];
@@ -536,9 +348,10 @@ function onPhoto(m) {
       S.instances.push(it);
       if (it.face) addLive(it);
     }
-    if (tile) { tile.classList.remove('pending'); tile.append(h('img', { src: photo.thumbUrl, alt: '' })); }
+    if (tile) tile.append(h('img', { src: photo.thumbUrl, alt: '' }));
   }
-  if (!S.scan.firstAt) S.scan.firstAt = performance.now();
+  if (tile) tile.classList.remove('pending');
+  photo.tile = null;
   S.scan.done++;
   updateScanCount();
 }
@@ -609,11 +422,11 @@ setInterval(() => { if (!S.scan.running && wakeLock) keepAwake(false); }, 2000);
 
 function finishScan() {
   S.scan.running = false;
-  flight.set('after');
   const ms = performance.now() - S.scan.t0;
   const n = S.scan.total - S.scan.startIndex;
   S.scan.lastMs = ms; S.scan.lastN = n;
   logEvent(`Scanned ${n} photos in ${(ms / 1000).toFixed(1)} s (${Math.round(ms / Math.max(1, n))} ms per photo)`);
+  inPhotoOrder();
   regroup();
   renderResults(true);
   go('results');
@@ -621,8 +434,7 @@ function finishScan() {
 
 $('stop-scan').addEventListener('click', () => {
   if (!S.scan.running) return;
-  S.engine.worker && S.engine.worker.postMessage({ type: 'cancel', jobId: S.scan.job });
-  flight.set('after');
+  S.engine.stop();
   logEvent('Scan stopped');
   dropUnscanned();
 });
@@ -1323,9 +1135,9 @@ function fillSettings() {
 $('st-gpu').addEventListener('click', async () => {
   if (S.scan.running) { toast('Wait for the scan to finish first.'); return; }
   local.del('mode');
-  S.engine.mode = await bestMode();
-  logEvent(`Trying ${S.engine.mode} mode again`);
-  startEngine();
+  await S.engine.choose();
+  logEvent(`Trying ${S.engine.way} mode again`);
+  S.engine.begin();
   $('st-gpu').hidden = true;
   toast('Trying the faster mode again. If it fails, the app switches back by itself.');
 });
@@ -1361,8 +1173,9 @@ $('st-copy').addEventListener('click', async () => {
 });
 
 function resetBatch(log) {
-  if (S.scan.running) { S.engine.worker && S.engine.worker.postMessage({ type: 'cancel', jobId: S.scan.job }); S.scan.running = false; S.scan.job++; }
-  S.batchModel = null;
+  S.scan.running = false;
+  S.engine.clear();
+  syncModel();
   for (const p of S.photos) if (p.thumbUrl) URL.revokeObjectURL(p.thumbUrl);
   for (const i of S.instances) URL.revokeObjectURL(i.avatarUrl);
   S.photos = []; S.instances = []; S.groups = []; S.byInstance = new Map();
@@ -1379,7 +1192,7 @@ function reportText() {
   return [
     `Device: ${navigator.userAgent}`,
     `Home Screen app: ${navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? 'yes' : 'no'}`,
-    `Engine: ${e.backend || S.engine.state}${e.model ? `, face model ${e.model}` : ''}${e.threads ? `, ${e.threads} thread(s)` : ''}, ${S.engine.mode} mode${e.runtime ? `, ${e.runtime} runtime` : ''}${e.check != null ? `, self-check ${e.check}` : ''}`,
+    `Engine: ${e.backend || S.engine.state}${e.model ? `, face model ${e.model}` : ''}${e.lanes > 1 ? `, ${e.lanes} side by side` : ''}, ${S.engine.mode} mode${e.runtime ? `, ${e.runtime} runtime` : ''}${e.check != null ? `, self-check ${e.check}` : ''}`,
     `Model download ${e.downloadMs ?? '-'} ms, setup ${e.createMs ?? '-'} ms, warm-up ${e.warmupMs ?? '-'} ms`,
     `Photos scanned: ${scanned}${S.scan.lastN ? `, last batch ${S.scan.lastN} in ${(S.scan.lastMs / 1000).toFixed(1)} s` : ''}`,
     `Per photo: decode ${per('decode')}, faces ${per('faceDetect')} + ${per('faceEmbed')}, people ${per('personDetect')} + ${per('bodyEmbed')}`,
@@ -1388,7 +1201,7 @@ function reportText() {
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
     `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}`,
     `Can share files: ${navigator.canShare ? 'yes' : 'no'}`,
-    `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, JSPI ${JSPI ? 'yes' : 'no'}, isolated ${window.crossOriginIsolated ? 'yes' : 'no'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
+    `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, JSPI ${JSPI ? 'yes' : 'no'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
     ...(S.log.length ? S.log : ['(no events yet)']),
   ].join('\n');
@@ -1481,6 +1294,7 @@ function toast(msg, actionLabel, onAction) {
 /* ---------------- wiring ---------------- */
 $('pick').addEventListener('click', pickPhotos);
 $('add-more').addEventListener('click', pickPhotos);
+$('add-during').addEventListener('click', pickPhotos);
 
 const demo = { start() { startMarquee(); }, stop() {} }; // the home rows: started (and measured) whenever home shows
 
@@ -1497,32 +1311,12 @@ async function registerServiceWorker() {
   } catch (e) { logEvent('Offline cache unavailable: ' + (e && e.message)); }
 }
 
-/** Several processor cores are only allowed on an "isolated" page, and our service worker isolates it from the second
- *  load on. So a phone that scans on its processor loads the page twice the very first time, right at the start. */
-function reloadForCores() {
-  // not on iPhones: with several cores the scanner froze on iOS 26.2 and took the page down on iOS 18.5
-  if (WEBKIT || S.engine.mode !== 'cpu' || window.crossOriginIsolated !== false || S.picking || S.scan.running) return false;
-  if (!(navigator.serviceWorker && navigator.serviceWorker.controller)) return false;
-  try {
-    if (sessionStorage.getItem('ab3ath:reloaded')) return false;
-    sessionStorage.setItem('ab3ath:reloaded', '1');
-  } catch (_) { return false; }
-  location.reload();
-  return true;
-}
-
 (async function boot() {
-  const crash = flight.last();
   local.del('forceWasm'); // builds before 57
-  S.engine.mode = await bestMode();
-  if (crash) {
-    logEvent(`Last time the phone closed the page (${crash.phase}, ${crash.mode} mode)`);
-    if (crash.mode === S.engine.mode) stepDown('The phone closed the page', 14);
-    if (crash.phase === 'scan') toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
-  }
+  const crash = await S.engine.prepare();
+  if (crash && crash.phase === 'scan') toast('Your phone closed the page to save memory. ab3ath now uses a lighter mode: choose the photos again.');
   await registerServiceWorker();
-  if (reloadForCores()) return;
-  startEngine();
+  S.engine.begin();
   await loadPeople();
   renderHomePeople();
   $('screen-home').classList.add('entering');

@@ -38,7 +38,7 @@ function start(fp32, extra) {
   ready = new Promise((res, rej) => {
     worker.onmessage = (e) => {
       if (e.data.type === 'ready') { log('ready ' + JSON.stringify(e.data.stats)); res(); }
-      if (e.data.type === 'error') { log('ERROR ' + e.data.where + ': ' + e.data.message); rej(); }
+      if (e.data.type === 'error') { log('ERROR ' + e.data.message); rej(); }
     };
   });
   worker.postMessage({ type: 'init', base: location.href, opts: { ...(extra || {}) } });
@@ -49,14 +49,14 @@ async function run(files) {
   await ready;
   const t0 = performance.now();
   const results = [];
+  let back = 0;
   await new Promise((res) => {
     worker.onmessage = (e) => {
       const m = e.data;
-      if (m.type === 'photo') { results[m.index] = m; if (m.error) log('photo ' + m.index + ' error ' + m.error); }
-      if (m.type === 'done') res();
+      if (m.type === 'photo') { results[m.key] = m; if (m.error) log('photo ' + m.key + ' error ' + m.error); if (++back === files.length) res(); }
       if (m.type === 'error') { log('ERROR ' + m.message); res(); }
     };
-    worker.postMessage({ type: 'scan', jobId: 1, files });
+    files.forEach((file, key) => worker.postMessage({ type: 'photo', job: 1, key, file }));
   });
   const wall = performance.now() - t0;
   const ok = results.filter((r) => r && r.result);

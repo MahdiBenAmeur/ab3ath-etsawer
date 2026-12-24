@@ -9,43 +9,45 @@
 'use strict';
 
 const ORT_VERSION = '1.31.1';
-const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
 let backend = 'wasm';
 
-/* The runtime comes in three builds, and the wrong one takes the whole page down:
+/* The runtime (onnxruntime-web) comes in several builds, and the wrong one takes the whole page down:
  *   jspi      GPU. Needs WebAssembly promise integration (Safari 27+, Chrome 137+). 18 MB, starts fastest.
  *   asyncify  GPU, for browsers without it. 29 MB. Safari 26's compiler spends gigabytes of memory on this
  *             build a few seconds after the models load, and the iPhone closes the page
  *             (https://bugs.webkit.org/show_bug.cgi?id=304810), so Safari and every iPhone browser never get it.
- *   plain     CPU only, for browsers with WebAssembly SIMD (iOS 16.4+, Chrome 91+). 15 MB.
- *   old       CPU only, without SIMD, from the last release that still had it: iPhones on iOS 15 to 16.3. Slow, but it works. */
+ *   single    CPU, one core. From the last release that still had it, and as fast per core as the new one. Its memory
+ *             grows as needed; the new one asks for 4 GB of shared address space, which iPhones can refuse.
+ *   old       The same without WebAssembly SIMD: iPhones on iOS 15 to 16.3. Slow, but it works.
+ *   plain     CPU, the current release: the second chance ('safe') when the others fail. */
 const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
-const RUNTIMES = { // bytes: size on the wire, for the progress
-  jspi: { js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169 },
-  asyncify: { js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404 },
-  plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270 },
-  old: { js: 'ort.wasm.min.js', wasm: 'ort-wasm.wasm', bytes: 1719964, cdn: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/' },
+const CDN = (v) => `https://cdn.jsdelivr.net/npm/onnxruntime-web@${v}/dist/`;
+const RUNTIMES = { // bytes: size on the wire, for the progress. size: unpacked
+  jspi: { gpu: true, js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169, size: 17920659 },
+  asyncify: { gpu: true, js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404, size: 28747738 },
+  plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270, size: 14848852 },
+  single: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd.wasm', bytes: 1804003, size: 10595041, v: '1.18.0', inline: true },
+  old: { js: 'ort.wasm.min.js', wasm: 'ort-wasm.wasm', bytes: 1719964, size: 9758086, v: '1.18.0', inline: true },
 };
-let runtime = 'plain';
-const cdn = () => RUNTIMES[runtime].cdn || ORT_CDN;
+let runtime = 'single';
+const cdn = () => CDN(RUNTIMES[runtime].v || ORT_VERSION);
 // a function that uses one SIMD instruction: does this browser accept it?
 const SIMD = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-const OLD_PHONE = !SIMD || typeof OffscreenCanvas === 'undefined'; // iPhones before iOS 16.4
-if (OLD_PHONE) importScripts('oldphone.js' + self.location.search);
+if (typeof OffscreenCanvas === 'undefined') importScripts('oldphone.js' + self.location.search); // iPhones before iOS 16.4
 
-/** Picks the build for this browser. mode: 'gpu' (when the browser can), 'cpu', or 'safe' (one thread, least memory). */
+/** Picks the build for this browser. mode: 'gpu', 'cpu', or 'safe' (see engine/scanner.js). */
 async function loadRuntime(opts) {
-  runtime = SIMD ? 'plain' : 'old';
-  if (opts.mode === 'gpu' && self.navigator && navigator.gpu && (JSPI || !opts.webkit || opts.runtime)) {
-    try { if (await navigator.gpu.requestAdapter()) runtime = opts.runtime || (JSPI ? 'jspi' : 'asyncify'); } catch (_) { /* no usable GPU */ }
-  }
-  if (opts.mode !== 'gpu' && opts.runtime) { runtime = opts.runtime; if (!OLD_PHONE) importScripts('oldphone.js'); } // device tests
-  backend = runtime === 'plain' || runtime === 'old' ? 'wasm' : 'webgpu';
+  if (opts.runtime) runtime = opts.runtime; // device tests
+  else if (opts.mode === 'gpu') {
+    if (!(self.navigator && navigator.gpu && await navigator.gpu.requestAdapter())) throw new Error('no graphics chip available to the scanner');
+    if (!JSPI && opts.webkit) throw new Error('this Safari cannot run the graphics build');
+    runtime = JSPI ? 'jspi' : 'asyncify';
+  } else runtime = !SIMD ? 'old' : opts.mode === 'safe' ? 'plain' : 'single';
+  backend = opts.mode === 'gpu' && RUNTIMES[runtime].gpu ? 'webgpu' : 'wasm';
   postMessage({ type: 'step', step: 'runtime', backend, runtime });
   importScripts(cdn() + RUNTIMES[runtime].js);
   ort.env.wasm.wasmPaths = cdn();
-  // the GPU does the work in GPU mode, so extra CPU threads would only cost memory there
-  ort.env.wasm.numThreads = runtime === 'plain' && opts.mode !== 'safe' && !opts.webkit && self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  ort.env.wasm.numThreads = 1; // the GPU does the work, or several of these workers run side by side
   if (runtime === 'old') ort.env.wasm.simd = false;
   ort.env.logLevel = 'error';
 }
@@ -65,14 +67,13 @@ const MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 
 let sessions = null;
 let cancelledUpTo = 0;          // jobs up to this one were stopped by the person
-let oneAtATime = false;         // safe mode: never hold two decoded photos
 
 function now() { return performance.now(); }
 
 // Known uncompressed sizes, for a progress bar that is right even when the server compresses
 // (content-length is then the compressed size, smaller than what the stream delivers).
-const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52385, 'r50.q8': 43765708, 'mbf.onnx': 32816, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332, 'check.json': 17145,
-  'ort-wasm-simd-threaded.jspi.wasm': 17920659, 'ort-wasm-simd-threaded.asyncify.wasm': 28747738, 'ort-wasm-simd-threaded.wasm': 14848852, 'ort-wasm.wasm': 9758086 };
+const MODEL_BYTES = { 'scrfd.onnx': 2524811, 'r50.onnx': 52385, 'r50.q8': 43765708, 'mbf.onnx': 32816, 'mbf.q8': 3500824, 'yolox_nano.onnx': 3659407, 'osnet_ain.onnx': 137712, 'osnet_ain.q8': 2343332, 'check.json': 17145 };
+for (const r of Object.values(RUNTIMES)) MODEL_BYTES[r.wasm] = r.size;
 
 /* Face fingerprint model, picked by the phone, never by the user:
  *   r50  ArcFace ResNet-50 (InsightFace w600k_r50): the accurate one, needs the GPU (~50 ms a face)
@@ -105,6 +106,53 @@ function unpackWeights(buf) {
     }
   }
   return new Uint8Array(out.buffer);
+}
+
+/**
+ * The processor builds cannot read weights from a second file, so they are put back inside the model. An .onnx file is a
+ * protobuf: model > field 7 graph > field 5 weights, each with either the numbers in field 9 or the name, offset and
+ * length of an outside file in field 13.
+ */
+function inlineWeights(model, weights) {
+  const text = new TextDecoder();
+  const varint = (n) => { const o = []; do { const b = n % 128; n = Math.floor(n / 128); o.push(n ? b + 128 : b); } while (n); return Uint8Array.from(o); };
+  const fields = (b) => {
+    const out = [];
+    let p = 0;
+    const read = () => { let r = 0, m = 1, x; do { x = b[p++]; r += (x & 127) * m; m *= 128; } while (x > 127); return r; };
+    while (p < b.length) {
+      const at = p, tag = read(), wire = tag % 8;
+      let body = null;
+      if (wire === 0) read();
+      else if (wire === 1) p += 8;
+      else if (wire === 5) p += 4;
+      else { const n = read(); body = b.subarray(p, p + n); p += n; }
+      out.push({ f: Math.floor(tag / 8), body, raw: b.subarray(at, p) });
+    }
+    return out;
+  };
+  const size = (parts) => parts.reduce((s, x) => s + x.length, 0);
+  const field = (f, parts) => [varint(f * 8 + 2), varint(size(parts)), ...parts];
+  const tensor = (body) => {
+    const keep = [], ext = {};
+    for (const t of fields(body)) {
+      if (t.f === 13) { const kv = fields(t.body); ext[text.decode(kv.find((x) => x.f === 1).body)] = text.decode(kv.find((x) => x.f === 2).body); } else if (t.f !== 14) keep.push(t.raw);
+    }
+    if (!ext.location) return null;
+    const o = Number(ext.offset || 0), n = Number(ext.length);
+    return field(5, [...keep, ...field(9, [weights.subarray(o, o + n)])]);
+  };
+  const parts = [];
+  for (const m of fields(model)) {
+    if (m.f !== 7) { parts.push(m.raw); continue; }
+    const graph = [];
+    for (const g of fields(m.body)) graph.push(...((g.f === 5 && tensor(g.body)) || [g.raw]));
+    parts.push(...field(7, graph));
+  }
+  const out = new Uint8Array(size(parts));
+  let at = 0;
+  for (const x of parts) { out.set(x, at); at += x.length; }
+  return out;
 }
 
 async function fetchOnce(url, onBytes) {
@@ -147,6 +195,18 @@ async function fetchRuntime(onBytes) {
   return fetchModel(url, onBytes);
 }
 
+/** The 1.18 builds would download that file once more. They get it from us, already compiled. */
+async function giveModule(module, bytes) {
+  const url = cdn() + RUNTIMES[runtime].wasm, get = self.fetch, start = WebAssembly.instantiate;
+  if (!module) {
+    module = bytes ? await WebAssembly.compile(bytes)
+      : await WebAssembly.compileStreaming(get(url)).catch(async () => WebAssembly.compile(await fetchModel(url, () => {})));
+  }
+  self.fetch = (u, o) => (u === url ? Promise.resolve(new Response('')) : get(u, o));
+  WebAssembly.instantiateStreaming = async (_, imports) => ({ module, instance: await start(module, imports) });
+  return module;
+}
+
 /* The test pattern and its right answers (models/check.json, made by lab/make_check.py). A few phones have graphics
  * drivers that finish without an error and return wrong numbers; that would quietly ruin every match. */
 function pattern(h, w, rows, lo, hi) {
@@ -167,11 +227,20 @@ function checkError(data, rows, want) {
 }
 const CHECK_MAX = 0.1;
 
-async function init(base, opts) {
+async function warmUp(step, check) {
+  if (FACE_IN === 640) await step('det', 'det', pattern(FACE_IN, FACE_IN, 1, -1, 1), [1, 3, FACE_IN, FACE_IN], check.det);
+  await step('yolox', 'yolox', pattern(PERSON_IN, PERSON_IN, 1, 0, 255), [1, 3, PERSON_IN, PERSON_IN], check.yolox);
+  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('face' + n, 'face', pattern(112, 112, n, -1, 1), [n, 3, 112, 112], check[FACE_MODEL], n);
+  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('osnet' + n, 'osnet', pattern(256, 128, n, -2, 2), [n, 3, 256, 128], check.osnet, n);
+}
+
+/** kit: what another scanner already has in hand, so four of them do not load everything four times (see engine/scanner.js):
+ *  { module: the compiled runtime, files: { path: bytes } }. Handed on when this one is ready. */
+async function init({ base, opts, kit }) {
   const t0 = now();
+  const have = (kit && kit.files) || {};
   if (opts.faceIn) FACE_IN = opts.faceIn;
   if (opts.readFast === false) readFast = false;
-  oneAtATime = opts.mode === 'safe';
   await loadRuntime(opts);
   FACE_MODEL = opts.faceModel || (backend === 'webgpu' ? 'r50' : 'mbf');
   const files = {
@@ -192,11 +261,14 @@ async function init(base, opts) {
   };
   const coming = {};
   for (const [k, f] of Object.entries(files)) {
-    coming[k] = fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); });
+    coming[k] = have[f] ? Promise.resolve(have[f]) : fetchModel(new URL(f, base).href, (g, t) => { progress[k] = [g, t]; report(); });
     coming[k].catch(() => {}); // reported where it is awaited
+    if (opts.share) coming[k].then((b) => { have[f] = b; }, () => {});
   }
-  const wasm = await fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
-  if (wasm) ort.env.wasm.wasmBinary = wasm;
+  let module = kit && kit.module;
+  const wasm = module ? null : await fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
+  if (RUNTIMES[runtime].inline) module = await giveModule(module, wasm);
+  else if (wasm) ort.env.wasm.wasmBinary = wasm;
 
   // Each model is set up as soon as it is here, the big one last, so the work overlaps with the download.
   sessions = {};
@@ -208,7 +280,7 @@ async function init(base, opts) {
     const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
     if (coming[k + 'W']) {
       const data = unpackWeights(await coming[k + 'W']);
-      if (runtime === 'old') graph = inlineWeights(new Uint8Array(graph), data);
+      if (RUNTIMES[runtime].inline) graph = inlineWeights(new Uint8Array(graph), data);
       else so.externalData = [{ path: (k === 'face' ? FACE_MODEL : 'osnet_ain') + '.weights', data }];
     }
     const t = now();
@@ -222,7 +294,8 @@ async function init(base, opts) {
   const tLoad = now() - t0 - tCreate;
 
   // Warm-up, so the first real photo is not slow, with the test pattern, so a graphics chip that miscounts is caught.
-  // The face and body models are warmed at the batch sizes a photo usually has.
+  // The face and body models are warmed at the batch sizes a photo usually has. A scanner that got the compiled runtime
+  // from another one skips it: that one already warmed and checked the very same code.
   const t1 = now();
   const warm = {};
   let worst = 0;
@@ -236,29 +309,29 @@ async function init(base, opts) {
     if (!(err < worst)) worst = err;
     if (!(err < CHECK_MAX)) throw new Error(`wrong numbers from ${backend} (${k}: ${err})`);
   };
-  if (FACE_IN === 640) await step('det', 'det', pattern(FACE_IN, FACE_IN, 1, -1, 1), [1, 3, FACE_IN, FACE_IN], check.det);
-  await step('yolox', 'yolox', pattern(PERSON_IN, PERSON_IN, 1, 0, 255), [1, 3, PERSON_IN, PERSON_IN], check.yolox);
-  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('face' + n, 'face', pattern(112, 112, n, -1, 1), [n, 3, 112, 112], check[FACE_MODEL], n);
-  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('osnet' + n, 'osnet', pattern(256, 128, n, -2, 2), [n, 3, 256, 128], check.osnet, n);
+  if (!(kit && kit.module)) await warmUp(step, check);
   const tWarm = now() - t1;
+  if (backend === 'webgpu' && opts.helpers !== 0) startHelpers(opts.helpers || 2);
   prof.warm = warm;
+  sideBySide = !!opts.share;
   postMessage({
     type: 'ready',
+    kit: opts.share ? { module, files: have } : null,
     stats: { backend, runtime, model: FACE_MODEL, downloadMs: Math.round(tLoad), createMs: Math.round(tCreate), warmupMs: Math.round(tWarm), threads: ort.env.wasm.numThreads, check: +worst.toPrecision(2) },
-  });
+  }, opts.share ? Object.values(have) : []);
 }
 
 // ---------- image helpers ----------
 function canvas(w, h) { return new OffscreenCanvas(w, h); }
 
-/** Draws src (w x h) scaled into a size x size square at top-left. Returns pixels + scale. */
+/** Draws src (w x h) scaled into a size x size square at top-left. Returns its pixels. */
 function letterbox(src, w, h, size, fill) {
   const c = canvas(size, size);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = fill; ctx.fillRect(0, 0, size, size);
   const r = size / Math.max(w, h);
   ctx.drawImage(src, 0, 0, Math.round(w * r), Math.round(h * r));
-  return { data: ctx.getImageData(0, 0, size, size).data, r };
+  return { data: ctx.getImageData(0, 0, size, size).data };
 }
 
 /** RGBA bytes -> CHW float tensor data, in BGR or RGB order, raw 0-255. */
@@ -293,15 +366,17 @@ function tick(k, t0) { prof[k] = (prof[k] || 0) + (now() - t0); return now(); }
  * what the fingerprint model needs. Same ResNet-50 fingerprints, hand-checked test photos:
  * same-person pairs accepted at 1 false match in 1000: 97% -> 99.9% (normal), 87% -> 93% (night out);
  * people shown twice on the night-out set 2 -> 0; and it finds faces YuNet missed. */
-async function detectFaces(work, w, h) {
-  let p0 = now();
-  const { data, r } = letterbox(work, w, h, FACE_IN, '#000');
-  p0 = tick('detLetterbox', p0);
+function faceInput(work, w, h) {
+  const { data } = letterbox(work, w, h, FACE_IN, '#000');
   const n = FACE_IN * FACE_IN, input = new Float32Array(3 * n);
   for (let i = 0, p = 0; i < n; i++, p += 4) {
     input[i] = (data[p] - 127.5) / 128; input[n + i] = (data[p + 1] - 127.5) / 128; input[2 * n + i] = (data[p + 2] - 127.5) / 128;
   }
-  p0 = tick('detCHW', p0);
+  return input;
+}
+async function detectFaces(work, w, h, input = faceInput(work, w, h)) {
+  const r = FACE_IN / Math.max(w, h);
+  let p0 = now();
   // The model is rewired to return one [rows, 15] tensor (one GPU read instead of nine).
   // Each row: score, box distances l t r b (in strides), 5 landmarks (x, y in strides); two anchors per cell;
   // rows go stride 8 cells, then 16, then 32.
@@ -401,11 +476,11 @@ function grid() {
   return (yoloGrid = g);
 }
 
-async function detectPeople(work, w, h) {
+function personInput(work, w, h) { return toCHW(letterbox(work, w, h, PERSON_IN, '#727272').data, PERSON_IN, true); }
+async function detectPeople(work, w, h, input = personInput(work, w, h)) {
+  const r = PERSON_IN / Math.max(w, h);
   let p0 = now();
-  const { data, r } = letterbox(work, w, h, PERSON_IN, '#727272');
-  p0 = tick('yoloxLetterbox', p0);
-  const tensor = new ort.Tensor('float32', toCHW(data, PERSON_IN, true), [1, 3, PERSON_IN, PERSON_IN]);
+  const tensor = new ort.Tensor('float32', input, [1, 3, PERSON_IN, PERSON_IN]);
   const out = await sessions.yolox.run({ images: tensor });
   p0 = tick('yoloxRun', p0);
   const o = out[Object.keys(out)[0]].data;
@@ -468,7 +543,17 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 }
 
 // ---------- one photo ----------
+/** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
+let sideBySide = false;
 async function decode(file) {
+  let mine = false;
+  if (sideBySide && navigator.locks) {
+    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file); }); }
+    catch (e) { if (mine) throw e; } // no locks on this page: go ahead without
+  }
+  return openOne(file);
+}
+async function openOne(file) {
   const t = now();
   // respect the photo's EXIF rotation, or portrait shots are analysed sideways (faces lying down)
   let bmp;
@@ -483,12 +568,54 @@ async function decode(file) {
   return { work, w, h, ms: now() - t };
 }
 
+/* ---------- GPU mode: photos are opened next door ----------
+ * Opening a photo blocks the worker that does it (about 100 ms for 24 megapixels), and the graphics chip would sit
+ * waiting for its next job. So in GPU mode two small workers open the photos and prepare the two pictures the finders
+ * look at. If they cannot be started, everything happens here as before. */
+let helpers = null, nextHelper = 0, nextAsk = 1;
+const asked = new Map();
+function startHelpers(n) {
+  try {
+    helpers = Array.from({ length: n }, () => {
+      const w = new Worker(self.location.href);
+      w.onmessage = (e) => { const a = asked.get(e.data.id); asked.delete(e.data.id); if (a) { if (e.data.error) a.rej(new Error(e.data.error)); else a.res(e.data.dec); } };
+      w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); stopHelpers(); };
+      return w;
+    });
+  } catch (_) { stopHelpers(); }
+}
+function stopHelpers() {
+  for (const w of helpers || []) w.terminate();
+  helpers = null;
+  for (const a of asked.values()) a.rej(null); // null: not the photo's fault, open it here
+  asked.clear();
+}
+function openPhoto(file) {
+  if (!helpers) return decode(file);
+  return new Promise((res, rej) => {
+    const id = nextAsk++;
+    asked.set(id, { res, rej });
+    helpers[nextHelper++ % helpers.length].postMessage({ type: 'open', id, file });
+  }).catch((e) => { if (e) throw e; return decode(file); });
+}
+/** the helper's side */
+async function openForOther(m) {
+  try {
+    const dec = await decode(m.file);
+    dec.sig = signature(dec.work, dec.w, dec.h);
+    dec.faceIn = faceInput(dec.work, dec.w, dec.h);
+    dec.personIn = personInput(dec.work, dec.w, dec.h);
+    dec.work = dec.work.transferToImageBitmap();
+    postMessage({ id: m.id, dec }, [dec.work, dec.sig.buffer, dec.faceIn.buffer, dec.personIn.buffer]);
+  } catch (e) { postMessage({ id: m.id, error: String(e && e.message || e) || 'This photo cannot be opened' }); }
+}
+
 /* ---------- burst shots ----------
  * People take 3-5 shots of the same pose. A tiny greyscale thumbnail tells us when a photo is
  * nearly identical to the previous one; then the previous photo's people are reused (fresh crops
  * and thumbnail from this photo) instead of running all four models again. */
 const SIG_W = 32, SIG_H = 24;
-let BURST_MAX_DIFF = 3.5; // mean absolute grey difference (0-255) below which two photos count as the same shot
+const BURST_MAX_DIFF = 3.5; // mean absolute grey difference (0-255) below which two photos count as the same shot
 const sigCanvas = canvas(SIG_W, SIG_H);
 const sigCtx = sigCanvas.getContext('2d', { willReadFrequently: true });
 function signature(work, w, h) {
@@ -509,7 +636,7 @@ async function analyse(dec) {
   const { work, w, h } = dec;
   const t = { decode: dec.ms };
   let t0 = now();
-  const sig = signature(work, w, h);
+  const sig = dec.sig || signature(work, w, h);
   if (prevShot && prevShot.w === w && prevShot.h === h && sigDiff(sig, prevShot.sig) < BURST_MAX_DIFF) {
     const faces = prevShot.faces.map((f) => ({ ...f, desc: Float32Array.from(f.desc) }));
     const people = prevShot.people.map((p) => ({ ...p, emb: Float32Array.from(p.emb) }));
@@ -518,14 +645,14 @@ async function analyse(dec) {
     return build(work, w, h, faces, people, t);
   }
   // One model at a time: onnxruntime's WebGPU backend breaks when sessions run concurrently.
-  const faces = await detectFaces(work, w, h);
+  const faces = await detectFaces(work, w, h, dec.faceIn);
   t.faceDetect = now() - t0;
   t0 = now();
   const descs = await faceFingerprints(work, faces);
   faces.forEach((f, i) => { f.desc = descs[i].desc; f.q = descs[i].q; });
   t.faceEmbed = now() - t0;
   t0 = now();
-  const people = await detectPeople(work, w, h);
+  const people = await detectPeople(work, w, h, dec.personIn);
   t.personDetect = now() - t0;
   t0 = now();
   const embs = await bodyFingerprints(work, people);
@@ -591,33 +718,28 @@ async function build(work, w, h, faces, people, t) {
   return { w, h, thumb, instances, timing: t };
 }
 
-async function scan(jobId, files, base = 0, opts = {}) {
-  prevShot = null;
-  BURST_MAX_DIFF = opts.burst === false ? -1 : 3.5;
-  const load = (i) => decode(files[i]).catch((e) => ({ error: e }));
-  let next = null;
-  for (let i = 0; i < files.length; i++) {
-    if (jobId <= cancelledUpTo) break;
-    const dec = await (next || load(i));
-    // start decoding the next photo while this one is analysed
-    next = !oneAtATime && i + 1 < files.length ? load(i + 1) : null;
-    if (dec.error) { postMessage({ type: 'photo', jobId, index: base + i, decodeError: true, error: String(dec.error && dec.error.message || dec.error) }); continue; }
-    try {
-      const t0 = now();
-      const res = await analyse(dec);
-      res.timing.total = now() - t0 + dec.ms;
-      const transfer = [];
-      for (const inst of res.instances) {
-        if (inst.face) transfer.push(inst.face.desc.buffer);
-        if (inst.body) transfer.push(inst.body.emb.buffer);
-      }
-      postMessage({ type: 'photo', jobId, index: base + i, result: res }, transfer);
-    } catch (e) {
-      postMessage({ type: 'photo', jobId, index: base + i, error: String(e && e.message || e) });
-      return; // the page restarts the scanner and carries on from this photo
-    }
+async function photo(m, opening) {
+  const { job, key } = m;
+  if (job <= cancelledUpTo) { if (opening) opening.catch(() => {}); postMessage({ type: 'photo', job, key }); return; }
+  let dec;
+  try { dec = await (opening || openPhoto(m.file)); } catch (e) {
+    postMessage({ type: 'photo', job, key, decodeError: true, error: String(e && e.message || e) });
+    return;
   }
-  postMessage({ type: 'done', jobId });
+  try {
+    const t0 = now();
+    const result = await analyse(dec);
+    result.timing.total = now() - t0 + dec.ms;
+    if (dec.work.close) dec.work.close();
+    const transfer = [];
+    for (const inst of result.instances) {
+      if (inst.face) transfer.push(inst.face.desc.buffer);
+      if (inst.body) transfer.push(inst.body.emb.buffer);
+    }
+    postMessage({ type: 'photo', job, key, result }, transfer);
+  } catch (e) { // the page replaces this scanner and tries the photo again
+    postMessage({ type: 'photo', job, key, error: String(e && e.message || e) });
+  }
 }
 
 /** Fingerprint of the main face in a saved avatar: lets saved names re-learn a new face model. */
@@ -638,9 +760,14 @@ const enqueue = (fn) => { queue = queue.then(fn, fn); };
 
 self.onmessage = (e) => {
   const m = e.data;
+  const failed = (err) => postMessage({ type: 'error', message: String(err && err.message || err) });
+  if (m.type === 'open') { openForOther(m); return; }
   if (m.type === 'prof') { postMessage({ type: 'prof', prof }); return; }
-  if (m.type === 'init') enqueue(() => init(m.base, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'init', message: String(err && err.message || err) })));
-  else if (m.type === 'scan') enqueue(() => scan(m.jobId, m.files, m.base || 0, m.opts || {}).catch((err) => postMessage({ type: 'error', where: 'scan', message: String(err && err.message || err) })));
-  else if (m.type === 'avatar') enqueue(() => embedAvatar(m.id, m.blob));
-  else if (m.type === 'cancel') cancelledUpTo = Math.max(cancelledUpTo, m.jobId || 0);
+  if (m.type === 'init') enqueue(() => init({ opts: {}, ...m }).catch(failed));
+  else if (m.type === 'photo') {
+    const opening = helpers && m.job > cancelledUpTo ? openPhoto(m.file) : null; // opens while the photos before it are read
+    if (opening) opening.catch(() => {}); // reported where it is awaited
+    enqueue(() => photo(m, opening));
+  } else if (m.type === 'avatar') enqueue(() => embedAvatar(m.id, m.blob));
+  else if (m.type === 'cancel') cancelledUpTo = Math.max(cancelledUpTo, m.job || 0);
 };

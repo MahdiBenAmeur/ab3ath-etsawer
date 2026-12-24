@@ -9,9 +9,11 @@ Live: https://mahdibenameur.github.io/ab3ath-etsawer/
 
 ## How it works
 
-All the image work runs in a Web Worker (`engine/worker.js`) on
-[onnxruntime-web](https://onnxruntime.ai/) using the phone's GPU (WebGPU) when available,
-otherwise the CPU (WebAssembly).
+All the image work runs in Web Workers (`engine/worker.js`) on
+[onnxruntime-web](https://onnxruntime.ai/): one on the phone's GPU (WebGPU) when that works, otherwise up to
+four side by side on the CPU (WebAssembly). `engine/scanner.js` picks the way for each phone, hands out the
+photos, and moves to a lighter way by itself when something breaks. Which phones were tested, and what went
+wrong on them: `PHONES.md`.
 
 | Step | Model | Size | Licence |
 |---|---|---|---|
@@ -58,9 +60,12 @@ whole night runs once at the end and is cached afterwards.
 ## Files
 
 - `index.html`, `styles.css`, `app.js`: the app
+- `engine/scanner.js`: how this phone scans, the queue of photos, recovery
 - `engine/worker.js`: decoding and models, off the main thread
+- `engine/oldphone.js`: what iPhones before iOS 16.4 are missing
 - `engine/group.js`: who is who
 - `bench.html`: developer bench (timings per stage, grouping contact sheet)
+- `PHONES.md`: which phones and browsers work, how that is tested, and the log of that work
 - `OVERNIGHT.md`, `NIGHT.md`: work logs (night 1: engine and design; night 2: matching accuracy)
 
 ## Credits

@@ -1,11 +1,9 @@
-/* What the scanner (engine/worker.js) misses on old phones: iPhones before iOS 16.4. Loaded only there. */
-'use strict';
-
-/* ---------- pictures ----------
+/* What the scanner (engine/worker.js) misses on iPhones before iOS 16.4. Loaded only there.
  * A stand-in for OffscreenCanvas and createImageBitmap, which those phones do not have inside a worker. The page opens
  * the photos and saves the little JPEGs, because there only a page can; resizing, cropping and turning faces upright
  * happen here, in plain code. Only what the scanner uses. */
-if (typeof OffscreenCanvas === 'undefined') (() => {
+'use strict';
+(() => {
   let nextId = 1;
   const waiting = new Map();
   const askPage = (msg, transfer = []) => new Promise((res, rej) => { msg.id = nextId++; waiting.set(msg.id, { res, rej }); postMessage(msg, transfer); });
@@ -97,49 +95,3 @@ if (typeof OffscreenCanvas === 'undefined') (() => {
     return new self.OffscreenCanvas(r.w, r.h, new Uint8ClampedArray(r.data));
   };
 })();
-
-/* ---------- models ----------
- * The runtime for these phones cannot read weights from a second file, so they are put back inside the model
- * (an .onnx file is a protobuf: model > field 7 graph > field 5 weights, each with either the numbers in field 9 or
- * the name, offset and length of an outside file in field 13). */
-self.inlineWeights = (model, weights) => {
-  const text = new TextDecoder();
-  const varint = (n) => { const o = []; do { const b = n % 128; n = Math.floor(n / 128); o.push(n ? b + 128 : b); } while (n); return Uint8Array.from(o); };
-  const fields = (b) => {
-    const out = [];
-    let p = 0;
-    const read = () => { let r = 0, m = 1, x; do { x = b[p++]; r += (x & 127) * m; m *= 128; } while (x > 127); return r; };
-    while (p < b.length) {
-      const at = p, tag = read(), wire = tag % 8;
-      let body = null;
-      if (wire === 0) read();
-      else if (wire === 1) p += 8;
-      else if (wire === 5) p += 4;
-      else { const n = read(); body = b.subarray(p, p + n); p += n; }
-      out.push({ f: Math.floor(tag / 8), body, raw: b.subarray(at, p) });
-    }
-    return out;
-  };
-  const size = (parts) => parts.reduce((s, x) => s + x.length, 0);
-  const field = (f, parts) => [varint(f * 8 + 2), varint(size(parts)), ...parts];
-  const tensor = (body) => {
-    const keep = [], ext = {};
-    for (const t of fields(body)) {
-      if (t.f === 13) { const kv = fields(t.body); ext[text.decode(kv.find((x) => x.f === 1).body)] = text.decode(kv.find((x) => x.f === 2).body); } else if (t.f !== 14) keep.push(t.raw);
-    }
-    if (!ext.location) return null;
-    const o = Number(ext.offset || 0), n = Number(ext.length);
-    return field(5, [...keep, ...field(9, [weights.subarray(o, o + n)])]);
-  };
-  const parts = [];
-  for (const m of fields(model)) {
-    if (m.f !== 7) { parts.push(m.raw); continue; }
-    const graph = [];
-    for (const g of fields(m.body)) graph.push(...((g.f === 5 && tensor(g.body)) || [g.raw]));
-    parts.push(...field(7, graph));
-  }
-  const out = new Uint8Array(size(parts));
-  let at = 0;
-  for (const x of parts) { out.set(x, at); at += x.length; }
-  return out;
-};
