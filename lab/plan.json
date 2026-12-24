@@ -4,19 +4,20 @@
   "next": "b7c141edf4117c1a9ecd90a3066ab44a2b43191a",
   "gpu": "755d7285761f7c824bed1e9be637c98a9b138d4f"
  },
- "ios": [],
- "mac": [],
- "android": [
+ "ios": [
   {
-   "api": "34",
-   "runs": "next|hand=1&big=1|big1|new;next|hand=1&big=1|big2|new;next|hand=1&big=1|big3|new;next|hand=1&big=1|big4|new"
+   "os": "macos-15",
+   "pick": "",
+   "runs": "18.6|iPhone 16|gpu|n=8&ext=jpg&hold=10|calm;17.5|iPhone 12 Pro|gpu|n=8&ext=jpg&hold=10|calm;17.5|iPhone 12 Pro|gpu|n=8&ext=jpg&hold=10|calm2"
   },
   {
-   "api": "34",
-   "ram": 3072,
-   "runs": "live|hand=1&big=1|big1|new;live|hand=1&big=1|big2|new;live|hand=1&big=1|big3|new;live|hand=1&big=1|big4|new"
+   "os": "macos-26",
+   "pick": "26.5|iPhone 17|heic|8|gpu",
+   "runs": ""
   }
  ],
+ "mac": [],
+ "android": [],
  "pick": [],
  "words": []
 }

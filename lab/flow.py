@@ -695,7 +695,7 @@ async def t_cannotsend(b):
 async def t_pickhint(b):
     print('the guide that makes the photo picker of an iPhone faster')
     for ua, wants in ((IPHONE % ('18_7', '27.2'), ['Choose photos below, then tap  at the bottom left', 'Tap Options']), (IPHONE % ('18_6', '18.6'), ['Choose photos below, then tap  at the bottom right']),
-                      (IPHONE % ('17_5', '17.5'), ['Choose photos below, then tap Options at the bottom']), (IPHONE % ('16_6', '16.6'), []), (ANDROID % ('', ''), [])):
+                      (IPHONE % ('17_5', '17.5'), ['Choose photos below, then tap Options at the bottom left']), (IPHONE % ('16_6', '16.6'), []), (ANDROID % ('', ''), [])):
         async with Phone(b, user_agent=ua, service_workers='block') as p:
             await p.open('?mode=cpu', ready=False); line = p.pg.locator('#pick-hint'); name = ua.split('(')[1].split(';')[0] + ' ' + ua.split('Version/')[-1][:4]
             if not wants: check(name + ' does not need it', not await line.is_visible()); continue
