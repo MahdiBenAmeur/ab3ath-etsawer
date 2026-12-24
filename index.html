@@ -50,6 +50,39 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <script>
+  /* What app.js cannot say or mend itself, because it did not start: a browser that is too old for it, or bad wifi that lost one
+   * of its files. Written for browsers that are too old. */
+  (function () {
+    var over = false, times = 0;
+    try { times = +sessionStorage.getItem('ab3ath:again') || 0; } catch (_) { /* no storage */ }
+    function started() { return over || !!window.__ab3ath; }
+    function say(text) { var line = document.getElementById('engine-text'); if (line) line.textContent = text; }
+    function again() { // opens the page once more, as soon as the files can be had
+      if (started()) return;
+      say('No connection. Trying again');
+      fetch(document.querySelector('script[type=module]').src, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw 0;
+        if (started()) return;
+        try { sessionStorage.setItem('ab3ath:again', times + 1); } catch (_) { /* no storage */ }
+        location.reload();
+      }).catch(function () { setTimeout(again, 3000); });
+    }
+    window.addEventListener('error', function (e) {
+      var el = e.target, tag = el && el.tagName, text = e.message || '';
+      if (tag === 'LINK' && el.rel === 'stylesheet') setTimeout(function () { el.parentNode.replaceChild(el.cloneNode(), el); }, 1500);
+      else if (started()) return;
+      else if (tag === 'SCRIPT') { if (times) say('No connection. Trying again'); setTimeout(again, Math.min(30000, 1000 * Math.pow(2, times))); }
+      else if (text) {
+        over = true;
+        say(!/SyntaxError|Unexpected token/.test(text) ? 'ab3ath could not start here: ' + text : /iPhone|iPad/.test(navigator.userAgent)
+          ? 'ab3ath needs a newer iOS. Update it in Settings, then come back.' : 'This browser is too old for ab3ath. Update it, then come back.');
+      }
+    }, true);
+    setTimeout(again, 30000);
+    if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); }; // Chrome before 86
+  })();
+  </script>
   <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/inter-800-solid.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css?v=60">
@@ -224,14 +257,6 @@
     <p>ab3ath needs JavaScript. <a style="color:#fff" href="how-it-works.html">How it works</a> · <a style="color:#fff" href="privacy.html">Privacy, terms and credits</a></p>
   </div>
 </noscript>
-<script>
-/* A browser that is too old cannot even read app.js. This part it can, and it says so instead of "Getting ready" for ever. */
-window.addEventListener('error', function (e) {
-  var t = document.getElementById('engine-text');
-  if (t && /SyntaxError|Unexpected token/.test(e.message || '')) t.textContent = /iPhone|iPad/.test(navigator.userAgent) ? 'ab3ath needs a newer iOS. Update it in Settings, then come back.' : 'This browser is too old for ab3ath. Update it, then come back.';
-});
-if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { this.textContent = ''; this.append.apply(this, arguments); }; // Chrome before 86
-</script>
 <script type="module" src="app.js?v=60"></script>
 </body>
 </html>

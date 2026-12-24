@@ -1428,6 +1428,7 @@ async function registerServiceWorker() {
 }
 
 (async function boot() {
+  try { sessionStorage.removeItem('ab3ath:again'); } catch (_) { /* no storage */ } // see the head of index.html
   local.del('forceWasm'); // builds before 57
   const crash = await S.engine.prepare();
   if (crash && crash.phase === 'copy') Copies.tooMuch();
