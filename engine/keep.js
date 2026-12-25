@@ -239,7 +239,7 @@ async function handle(m) {
     // (Safari before 17 does not say how much there is, and asks the person at 1 GB)
     const { quota = 7e8, usage = 0 } = navigator.storage.estimate ? await navigator.storage.estimate() : {};
     if (quota - usage < m.bytes * 1.5) throw new Error('not enough room');
-    full = false; go = false; clearTimeout(soonest); soonest = setTimeout(goOn, 8000);
+    full = false;
     await open(m.open);
   } else if (m.drop) await close();
   else if (m.remove) { if (folder && folder.name === 'night-' + m.remove) await close(); else await remove('night-' + m.remove); }
@@ -280,6 +280,7 @@ const soon = [], later = []; // notes are small and go first, the photos after t
 let busy = false, off = false;
 onmessage = ({ data }) => {
   if (data.go) { goOn(); return; }
+  if (data.open) { go = false; clearTimeout(soonest); soonest = setTimeout(goOn, 8000); }
   if (data.drop) forget(later.splice(0));
   if (data.back) data.came = performance.now();
   (data.photo || data.copy ? later : soon).push(data);

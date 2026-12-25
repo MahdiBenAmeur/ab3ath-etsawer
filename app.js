@@ -686,6 +686,7 @@ async function quickLooks() {
     Night.calm();
   }
   looking = false;
+  Night.calm();
 }
 /** The scanners open one photo at a time (engine/worker.js), and so does the page: with two at once Safari 17.5 took 52 s for one.
  *  They never wait longer than 5 s for the page. */
@@ -714,6 +715,7 @@ function showPreview(p, it) {
   const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
   img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
   p.tile.append(img);
+  Night.calm();
 }
 
 function renderScanTitle() {
