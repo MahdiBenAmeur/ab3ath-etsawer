@@ -277,3 +277,11 @@ All on 24 December 2026.
   focus is found in 61 photos instead of 49 (Android: 61 to 64), everybody else as before. 'high' changes nothing. Scan 79.7 and
   68.6 s before, 84.6 and 73.4 with 'medium', 74.3 and 72.5 with 'high'. Build 70 has 'medium'. One more run never opened the page:
   Safari in a phone that had just been made stayed on its own first screen.
+- Round 54, build 70 as it is live, 100 photos, iOS 26.5 and 18.6: fine. 100 originals (an empty kitchen, so nobody is found) can be
+  seen after 5.1 and 2.7 s; 100 JPEGs with people are scanned in 75.5 and 75.6 s, the same 26 groups on both.
+- Looked at and left alone: GitHub already sends the models compressed (the 44 MB one as 34). Scanning before that one is here would
+  mean two starts of the graphics chip, and no simulator or emulator has one to test that with.
+- A download that breaks off goes on where it stopped. GitHub keeps a compressed copy too: a browser that says it takes those gets a
+  piece out of the middle of it, or "416" near the end. Chrome then only says "failed", and the page said "No connection" for ever,
+  up to build 70. Build 71 looks at the answer, and asks for the whole file when the rest keeps failing (test `squeezed` in
+  `lab/flow.py`: up to 10 s instead of never). Chromium 153 and WebKit 26.6 on a PC ask for plain bytes, so they were never stuck.
