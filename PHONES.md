@@ -283,5 +283,9 @@ All on 24 December 2026.
   mean two starts of the graphics chip, and no simulator or emulator has one to test that with.
 - A download that breaks off goes on where it stopped. GitHub keeps a compressed copy too: a browser that says it takes those gets a
   piece out of the middle of it, or "416" near the end. Chrome then only says "failed", and the page said "No connection" for ever,
-  up to build 70. Build 71 looks at the answer, and asks for the whole file when the rest keeps failing (test `squeezed` in
+  up to build 70. Build 71 looks at the answer, and asks for the whole file when the server is there but refuses the rest (test `squeezed` in
   `lab/flow.py`: up to 10 s instead of never). Chromium 153 and WebKit 26.6 on a PC ask for plain bytes, so they were never stuck.
+- Round 55, which kind of answer real phone browsers take for the rest of a file: Safari on iOS 17.5, 18.6 and 26.5 and Chrome 83,
+  109, 113 and 133 ask for plain bytes. Only Chrome 69 (Android 9) does not, and it is too old for the app. So this was no reason
+  why somebody's phone got stuck; build 71 is a safety net. The first try asked for the whole file after any two failures. A Mac that
+  froze for half a minute showed what that costs on bad wifi, the biggest file twice, so it now needs to be sure (test `gone`).

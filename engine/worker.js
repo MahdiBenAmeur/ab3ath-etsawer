@@ -171,6 +171,9 @@ function isRest(res, from, size) {
   return !res.headers.get('content-encoding') && (!range || range.replace(/\s+/g, ' ') === `bytes ${from}-${size - 1}/${size}`);
 }
 
+/** Does the server answer when it is asked about this file? Costs next to nothing. */
+const isThere = (url) => within(PATIENCE, fetch(url, { method: 'HEAD', cache: 'no-store' })).then((r) => r.ok && !/text\/html/.test(r.headers.get('content-type')), () => false);
+
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page.
  *  The runtime can be had from two places. Chrome 138 on Android 8 and 9 sometimes waits a whole minute for the first. */
@@ -185,11 +188,11 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
   } catch (_) { /* nothing can be saved here (private tabs in some browsers) */ }
   const out = new Uint8Array(size);
   const from = url.startsWith(self.location.origin) ? [url] : [url, url.replace('https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/')];
-  let got = 0, misses = 0, wrong = 0, tries = 0, parts = true;
+  let got = 0, misses = 0, wrong = 0, tries = 0, parts = true, refused = 0;
   while (got < size) {
     const before = heard, stop = new AbortController();
-    const rest = got && parts && (misses < 2 || misses % 2); // every other time the whole file, should the rest be what fails
-    let at = rest ? got : 0;
+    const rest = got && parts;
+    let at = rest ? got : 0, came = 0;
     try {
       const res = await within(misses < from.length - 1 ? PATIENCE : PATIENCE * 2, fetch(from[tries++ % from.length], { signal: stop.signal, cache: store ? 'no-store' : 'default', headers: rest ? { Range: `bytes=${got}-` } : {} }));
       if (rest && !isRest(res, got, size)) { parts = false; throw new Error('not the rest of the file'); }
@@ -201,7 +204,7 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
         if (done) break;
         if (at + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
         out.set(value, at);
-        at += value.length; heard += value.length; offline = false;
+        at += value.length; came += value.length; heard += value.length; offline = false;
         got = Math.max(got, at);
         onBytes(got, size);
       }
@@ -214,6 +217,8 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
       if (!answered && misses > 2) offline = true;
       onBytes(got, size); // tells the page we are still here
       await pause(Math.min(6000, 700 * misses * misses));
+      if (came) refused = 0;
+      else if (rest && parts && await isThere(from[0]) && ++refused > 1) parts = false; // the connection is fine, only the rest cannot be had
     }
   }
   if (store) store.put(url, new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } })).catch(() => {});
