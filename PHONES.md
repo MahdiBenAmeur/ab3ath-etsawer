@@ -145,13 +145,15 @@ say whether it works, not how fast a real phone is.
 | iPhone (simulator) | Build | Result |
 |---|---|---|
 | iOS 16.4, iPhone 12 Pro | 60 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
-| iOS 17.5, iPhone 12 Pro | 58, 60 | fine in three runs; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
+| iOS 17.5, iPhone 12 Pro | 58, 60, 66 | fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
 | iOS 18.5, iPhone 16 | 60 | the copies for sending are right (scanning was last run with build 57, see the log) |
 | iOS 18.6, iPhone SE (3rd generation) | 60 | fine |
+| iOS 18.6, iPhone 16 | 66 | fine, HEIC, from the photo picker to the share sheet |
 | iOS 26.0, iPhone 16 | 60 | fine, HEIC |
 | iOS 26.2, iPhone 17 | 60 | fine |
+| iOS 26.2, iPhone 12 Pro | 63 | fine, and everything back after a closed page |
 | iOS 26.4, iPhone 12 Pro and 17 | 60 | fine, HEIC |
-| iOS 26.5, iPhone 12 Pro and 17 | 60 | fine, HEIC |
+| iOS 26.5, iPhone 12 Pro and 17 | 60, 66 | fine, HEIC, on the 17 from the photo picker to the share sheet |
 | iOS 27.0, iPhone 12 Pro | 57 | fine |
 | iOS 27.2, iPhone 17 | 60 | fine, HEIC |
 | Safari 27.2 on a Mac, with a real graphics chip | 60 | fine, 0.6 s per photo |
@@ -171,7 +173,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Not tested yet: iOS 15 and 26.1, and a real iPhone on iOS 26. Android 17's emulator gives no result.
+Not tested yet: iOS 15, a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
 
 ## Log
 
