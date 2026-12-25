@@ -161,22 +161,53 @@ async function load(id) {
 /* ---------- reading ahead ---------- */
 /* Android 13 and newer give a chosen photo a new time of change when they had to forget its file in between, and Chrome then never
  * reads it again. A file that somebody holds open is not forgotten. So every photo is opened right away, that takes milliseconds,
- * and read to the end through the same opening. Writing is the slow part, it comes after that, one photo after the other. */
+ * and read to the end through the same opening. Writing is the slow part, it comes after that, one photo after the other.
+ * Android 12 and older forget nothing. There the photos are read in turn, three at a time: 100 open ones are 200 MB that a slow phone
+ * has to read before the first photo is whole. How they begin (that is where the small pictures are) is read first, 7 MB for all. */
 const ROOM = 24e7;          // bytes in memory, for both: 100 open photos, as many as Android lets people choose, and a few whole ones
 const WHOLE = 5e7;          // of these, always for photos that are read to the end, or nothing would move
 const waiting = (m) => Math.min(m.file.size, 2097152); // what an open photo costs: Chrome puts its beginning in memory (blob_utils.cc)
+const AHEAD = 6e7;          // bytes of whole photos in memory on Android 12 and older
 let held = 0, reading = 0, opened = 0; // held: bytes of whole photos, opened: bytes of the beginnings
+let forgets = null; // does this Android forget? null: not known yet
+/** Chromes since 110 call every Android "10; K" in their name, and tell the real one only when they are asked. */
+async function whichAndroid() {
+  const d = navigator.userAgentData, name = /Android (\d+)(?!; K\))/.exec(navigator.userAgent);
+  const said = d && d.platform === 'Android' && d.getHighEntropyValues ? (await d.getHighEntropyValues(['platformVersion'])).platformVersion : name && name[1];
+  return !(parseInt(said, 10) < 13);
+}
+Promise.race([whichAndroid().catch(() => true), wait(500).then(() => true)]).then((yes) => { forgets = yes; ahead(); });
+function hold(m) {
+  opened += waiting(m);
+  try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.then((c) => { if (m.photo && c.value && !m.begun) postMessage({ head: m.photo, bytes: c.value.slice(0, 70000) }); }).catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
+}
 function ahead() {
-  for (const m of later) {
+  if (forgets === null) return;
+  if (forgets) for (const m of later) {
     if (!m.back || m.from) continue;
     if (held + opened + waiting(m) > ROOM) break;
-    opened += waiting(m);
-    try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.then((c) => { if (m.photo && c.value) postMessage({ head: m.photo, bytes: c.value.slice(0, 70000) }); }).catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
-  }
+    hold(m);
+  } else if (later.some((m) => m.back && m.photo && !m.begun && !m.early)) { beginnings(); return; }
   for (const m of later) {
-    if (reading >= 3 || (held && held + m.file.size > Math.max(WHOLE, ROOM - opened))) return;
+    if (reading >= 3 || (held && held + m.file.size > (forgets ? Math.max(WHOLE, ROOM - opened) : AHEAD))) return;
+    if (!forgets && m.back && !m.from) hold(m);
     if (m.from && !m.early) start(m);
   }
+}
+let beginning = false;
+async function beginnings() {
+  if (beginning) return;
+  beginning = true;
+  const one = async () => {
+    for (let m; (m = later.find((x) => x.back && x.photo && !x.begun && !x.early));) {
+      m.begun = true;
+      const bytes = await m.file.slice(0, 70000).arrayBuffer().catch(() => null);
+      if (bytes) postMessage({ head: m.photo, bytes: new Uint8Array(bytes) });
+    }
+  };
+  await Promise.all([one(), one(), one(), one()]);
+  beginning = false;
+  ahead();
 }
 function start(m) {
   held += m.file.size; opened -= waiting(m); reading++;
@@ -220,6 +251,7 @@ async function handle(m) {
     const n = m.photo || m.copy, name = (m.photo ? 'p' : 'c') + n, bytes = !full && await (m.early || m.file.arrayBuffer().catch(() => null));
     const back = (file) => { if (m.back) postMessage({ kept: n, night: folder.name.slice(6), file, read: m.read }); };
     if (!bytes) { back(null); return; } // (it cannot be read: the scanner will say so)
+    if (m.back && m.photo && !m.begun && !m.from) postMessage({ head: n, bytes: new Uint8Array(bytes.slice(0, 70000)) }); // the very first one
     const size = bytes.byteLength;
     let entry;
     try { entry = await put(name, bytes); } catch (e) {
