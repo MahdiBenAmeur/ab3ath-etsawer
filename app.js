@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=74';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=74';
+import { groupPeople, PROFILES } from './engine/group.js?v=75';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=75';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '74';
+const BUILD = '75';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -296,7 +296,7 @@ const Night = {
         if (a.full) logEvent('No more photos are kept: ' + a.full);
         const p = a.copied && a.night === this.id && S.photos.find((x) => x.id === a.copied);
         if (p) p.shareFile = forSending(p.id, a.file, 'image/jpeg'); // the one on disk: the one in memory can go
-        if (a.head) { const p = S.photos.find((x) => x.id === a.head); try { if (p) showPreview(p, preview(a.bytes.buffer)); } catch (_) { /* a damaged one */ } }
+        if (a.head) { const p = S.photos.find((x) => x.id === a.head); if (p) begins(p, a.bytes.buffer); }
         if (a.kept && a.night === this.id) this.has(a.kept, a.file, a.read);
         this.answer(a.ask, a);
       };
@@ -606,18 +606,19 @@ function inPhotoOrder() { S.instances.sort((a, b) => a.photoId - b.photoId || a.
 
 function addTiles(photos) {
   const frag = document.createDocumentFragment();
-  for (const p of photos) { p.tile = h('div', { class: 't pending' }); frag.append(p.tile); }
+  for (const p of photos) { p.tile = h('div', { class: 't pending' }); frag.append(p.tile); if (sight) sight.observe(p.tile); }
   $('scan-grid').append(frag);
 }
 
 /** Cameras put a small picture into every photo (EXIF, in the first 64 KB). All of them are on the screen long before the scanner
- *  has opened the photos. null: this photo has none, its tile stays empty until it is scanned. */
+ *  has opened the photos. No picture: this photo has none (4 in 10 do not, nor does
+ *  anything that came through WhatsApp), see quickLooks. turn: how the photo has to be turned, undefined: also mirrored. */
 function preview(bytes) {
   const d = new DataView(bytes);
   if (d.byteLength < 200 || d.getUint16(0) !== 0xffd8) return null;
   let p = 2;
   while (d.getUint16(p) !== 0xffe1 || d.getUint32(p + 4) !== 0x45786966) { // "Exif"
-    if (d.getUint8(p) !== 0xff || d.getUint8(p + 1) === 0xda) return null;
+    if (d.getUint8(p) !== 0xff || d.getUint8(p + 1) === 0xda) return { turn: 0 };
     p += 2 + d.getUint16(p + 2);
   }
   const t = p + 10, le = d.getUint16(t) === 0x4949;
@@ -628,7 +629,7 @@ function preview(bytes) {
   };
   const photo = list(t + d.getUint32(t + 4, le)), small = photo.next ? list(t + photo.next).says : {};
   const from = t + small[0x201], turn = { 1: 0, 3: 180, 6: 90, 8: 270 }[photo.says[0x112] || 1];
-  if (!small[0x202] || turn === undefined || d.getUint16(from) !== 0xffd8 || from + small[0x202] > d.byteLength) return null;
+  if (!small[0x202] || turn === undefined || d.getUint16(from) !== 0xffd8 || from + small[0x202] > d.byteLength) return { turn };
   return { picture: new Blob([new Uint8Array(d.buffer, from, small[0x202])], { type: 'image/jpeg' }), turn };
 }
 /** The same from an iPhone's original. It says itself how it is turned. */
@@ -641,12 +642,57 @@ async function previewHeic(file) {
 async function previews(photos) {
   if (OWN_COPY && !Night.off) await new Promise((r) => setTimeout(r, 4000));
   for (const p of photos) {
-    if (!p.tile || p.tile.firstChild || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
-    (isHeic(p.file) ? previewHeic(p.file) : p.file.slice(0, 70000).arrayBuffer().then(preview)).then((it) => showPreview(p, it)).catch(() => {});
+    if (!p.tile || p.tile.firstChild || p.plain !== undefined || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
+    (isHeic(p.file) ? previewHeic(p.file) : p.file.slice(0, 70000).arrayBuffer().then((b) => begins(p, b))).then((it) => showPreview(p, it)).catch(() => {});
   }
 }
+/** How this photo begins is known now. */
+function begins(p, bytes) {
+  let it = null;
+  try { it = preview(bytes); } catch (_) { /* damaged notes */ }
+  if (it && it.picture) showPreview(p, it);
+  else { p.plain = { turn: it ? it.turn : undefined, size: jpegSize(new DataView(bytes)) }; quickLooks(); }
+}
+/** Width and height as they are stored. null: another kind of picture, or they come later in the file. */
+function jpegSize(d) {
+  if (d.byteLength < 4 || d.getUint16(0) !== 0xffd8) return null;
+  for (let p = 2; p + 9 <= d.byteLength && d.getUint8(p) === 0xff; p += 2 + d.getUint16(p + 2)) {
+    const kind = d.getUint8(p + 1);
+    if (kind >= 0xc0 && kind <= 0xcf && kind !== 0xc4 && kind !== 0xc8 && kind !== 0xcc) return [d.getUint16(p + 7), d.getUint16(p + 5)];
+  }
+  return null;
+}
+/* Photos without a small picture of their own are opened at an eighth of their size, one at a time: all of them as long as the
+ * scanner is getting ready, afterwards only those on the screen that are not about to be scanned anyway. */
+let looking = false;
+const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }) : null;
+const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && (S.engine.state !== 'ready' || (p.tile.inSight && i >= S.scan.done + 8));
+async function quickLooks() {
+  if (looking) return;
+  looking = true;
+  for (let p; (p = S.photos.find(wantsLook));) {
+    const { turn, size } = p.plain;
+    p.plain = null;
+    try { showPreview(p, { picture: await quickLook(p.file, turn, size), turn: 0 }); } catch (_) { /* it is seen when it is scanned */ }
+  }
+  looking = false;
+}
+async function quickLook(file, turn, size) {
+  let small;
+  const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
+  if (turn === 0 && eighths <= 3 && typeof ImageDecoder === 'function' && !WEBKIT) {
+    const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(size[0] * eighths / 8), desiredHeight: Math.ceil(size[1] * eighths / 8) });
+    try { small = (await d.decode()).image; } finally { d.close(); }
+  } else if (file.size < 25e6) small = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 });
+  else return null;
+  const w = small.displayWidth || small.width, k = document.createElement('canvas');
+  k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
+  k.getContext('2d').drawImage(small, 0, 0, k.width, k.height);
+  small.close();
+  return new Promise((ok) => k.toBlob(ok, 'image/jpeg', 0.7));
+}
 function showPreview(p, it) {
-  if (!it || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
+  if (!it || !it.picture || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
   const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
   img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
   p.tile.append(img);
