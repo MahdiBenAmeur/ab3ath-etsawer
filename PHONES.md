@@ -104,14 +104,15 @@ screen, and the button opens a browser that can. Sorting the photos works in the
   ([navigator_share.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/modules/webshare/navigator_share.cc)),
   while its `canShare` says yes. Build 63 answered "Sharing did not work. Try again." every time to seven photos of 12 MB.
   Build 64 counts the megabytes too: four go, then three. One photo over 50 MB cannot be sent from there at all; it goes last and ab3ath says so.
-- **On Android 14, photos became unreadable a few seconds after they were chosen.** The photo picker's files get a new time of
-  change while the phone is busy, and Chrome then refuses to read them for good (`ERR_UPLOAD_FILE_CHANGED`). In the app: "The
-  source image could not be decoded" during the scan, or "Share failed" on every tap, because one such photo stops the whole
-  share. With 12 photos of 12 MB that were put on the phone minutes before, build 64 got everything sent in 1 of 5 runs.
-  Build 65 goes on with its own copy of every photo (`engine/keep.js`), and reads them all at once before it writes them: a
-  first version read and wrote one after the other, and photo 9 was gone when its turn came after 5.9 seconds. Now 7 of 8 runs
-  are perfect. In the other one, 2 photos were gone within the first second, which no page can beat. Not known yet: whether it
-  also happens to photos that have been on the phone for longer.
+- **On Android 14, photos became unreadable a few seconds after they were chosen.** Android 13 and newer show chosen photos to
+  the browser through a virtual folder. When the phone forgets an entry of it (little memory, busy), the entry comes back with
+  the current time as its time of change, although nothing changed on the disk (watched there every 2 seconds), and Chrome then
+  refuses to read that photo for good (`ERR_UPLOAD_FILE_CHANGED`). In the app: "The source image could not be decoded" during
+  the scan, or "Share failed" on every tap, because one such photo stops the whole share. With 12 photos of 12 MB, build 64 got
+  everything sent in 5 of 11 runs. How old the photos are makes no difference.
+  Build 65 goes on with its own copy of every photo (`engine/keep.js`), read at once: 8 of 10 runs perfect, in the others 2 and
+  5 photos were gone within a second. Build 67 opens every photo within milliseconds and holds it open until it is read: a file
+  that is open is not forgotten.
 - **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
   iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
   below 16 MB, WhatsApp's limit for one photo.
