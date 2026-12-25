@@ -303,3 +303,7 @@ All on 24 December 2026.
   nine tenths of it are 1 x 1 convolutions. With whole numbers (int8) it is 45 to 55% slower in the browser. onnxruntime-web 1.20 and
   1.23 are as fast as 1.18. A loop of our own does 16 to 18 thousand million sums a second in Safari on an Apple chip, the library 12 to
   16 (`lab/kernel.html`); Safari 17.5 and 18.6 do not have the newer instructions (relaxed SIMD) that help Chrome.
+- Smaller pictures for the outfit model, 192 x 96 instead of 256 x 128, would save about 15% of a scan without a graphics chip. 13 sets
+  of one evening each, 823 people with the face hidden, is the same person the most alike by outfit (`lab/fiteval.py`)? 657 now, 654
+  with 192 x 96, 653 with 224 x 112, 611 with 160 x 80. In the seven harder sets 202 become 191, and all outfits look a little
+  less alike, so the limits in `engine/group.js` would have to move as well. Left as it is: finding everybody matters more.
