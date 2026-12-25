@@ -24,7 +24,7 @@
   }
   /** When the photos can be seen in their tiles. */
   function eyes(n) {
-    var from = Date.now(), want = [1, Math.ceil(n / 2), n > 20 ? n - 4 : n], eye = setInterval(function () {
+    var from = Date.now(), want = n > 60 ? [1, 12, 24, n / 2, n - 4] : [1, Math.ceil(n / 2), n > 20 ? n - 4 : n], eye = setInterval(function () {
       var i = document.querySelectorAll('#scan-grid .t img'), k = 0, wide = 0; for (var j = 0; j < i.length; j++) if (i[j].naturalWidth) { k++; wide = i[j].naturalWidth; }
       while (want.length && k >= want[0]) log('visible', { n: want.shift(), of: n, after: Date.now() - from, wide: wide, turned: i[0].naturalHeight > i[0].naturalWidth, scanned: window.__ab3ath ? window.__ab3ath.S.scan.done : null });
       if (!want.length) clearInterval(eye);
