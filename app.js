@@ -631,13 +631,18 @@ function preview(bytes) {
   if (!small[0x202] || turn === undefined || d.getUint16(from) !== 0xffd8 || from + small[0x202] > d.byteLength) return null;
   return { picture: new Blob([new Uint8Array(d.buffer, from, small[0x202])], { type: 'image/jpeg' }), turn };
 }
+/** The same from an iPhone's original. It says itself how it is turned. */
+async function previewHeic(file) {
+  const { smallHeic } = await import('./engine/small.js?v=' + BUILD), picture = await smallHeic(file);
+  return picture && { picture, turn: 0 };
+}
 /** On Android the photos are being copied at the same time (engine/keep.js), and whoever reads them as well waits behind that. So
  *  the copier says how each one begins, and only what it did not say for a while is read here. */
 async function previews(photos) {
   if (OWN_COPY && !Night.off) await new Promise((r) => setTimeout(r, 4000));
   for (const p of photos) {
-    if (!p.tile || p.tile.firstChild || isHeic(p.file)) continue; // (an iPhone's originals have one as well, but opening it slows the scan down)
-    p.file.slice(0, 70000).arrayBuffer().then(preview).then((it) => showPreview(p, it)).catch(() => {});
+    if (!p.tile || p.tile.firstChild || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
+    (isHeic(p.file) ? previewHeic(p.file) : p.file.slice(0, 70000).arrayBuffer().then(preview)).then((it) => showPreview(p, it)).catch(() => {});
   }
 }
 function showPreview(p, it) {
