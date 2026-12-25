@@ -734,6 +734,29 @@ async def t_pickhint(b):
             await p.open('?mode=cpu', ready=False); check('for good', not await line.is_visible()); check('no errors', not p.errs, p.errs)
 
 
+async def t_previews(b):
+    print('the small pictures that cameras put into photos are on the screen before the scan')
+    import tempfile, preview
+    with tempfile.TemporaryDirectory() as d:
+        async with Phone(b, service_workers='block') as p:
+            files = []; src = p.files('meetup') + p.files('party', 15)
+            for i, f in enumerate(src): # every third is held upright (6), one has none, one is cut off inside its notes
+                data = open(f, 'rb').read(); data = data if i == 1 else preview.add(data, 6 if i % 3 == 0 else 1); files.append(os.path.join(d, f'{i:02}.jpg')); open(files[-1], 'wb').write(data)
+            bad = os.path.join(d, 'z.jpg'); open(bad, 'wb').write(preview.add(open(src[2], 'rb').read())[:3000]); files.append(bad)
+            await patched(p, 'async function decode(file) {', "async function decode(file) {\n  self.slow = (self.slow || 0) + 1; if (self.slow < 7) await new Promise((r) => setTimeout(r, 900));")
+            await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files); t = time.time()
+            await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 20", timeout=5000); took = round(time.time() - t, 2)
+            await p.pg.wait_for_timeout(300); tiles = await p.js("() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); return i ? [i.naturalWidth > 0, i.style.transform, getComputedStyle(i).opacity] : null; })")
+            check('there while nothing is scanned yet', took < 1, took); check('not for the one without, nor the broken one', tiles[1] is None and tiles[-1] is None and sum(t is not None for t in tiles) == len(src) - 1, [tiles[1], tiles[-1]])
+            check('turned like the photo, and pale', tiles[3][1] == 'rotate(90deg)' and tiles[2][1] == 'rotate(0deg)' and tiles[4][2] == '0.45' and all(t[0] for t in tiles if t), [tiles[3], tiles[2], tiles[4]])
+            await p.pg.screenshot(path=os.path.join(os.environ.get('SLOWSHOT') or d, 'previews.png'))
+            await p.pg.wait_for_function("window.__ab3ath.S.scan.done >= 5", timeout=30000); await p.pg.wait_for_timeout(300)
+            t5 = await p.js("() => [...document.querySelectorAll('#scan-grid .t:not(.pending)')].map((t) => { const i = t.querySelectorAll('img'); return [i.length, i[0].src === [...window.__ab3ath.S.photos].filter((x) => x.thumbUrl).map((x) => x.thumbUrl).find((u) => u === i[0].src), getComputedStyle(i[0]).opacity]; })")
+            check('scanned: its own picture, once, bright', len(t5) >= 5 and all(x[0] == 1 and x[1] and x[2] == '1' for x in t5), t5[:3])
+            await p.pg.screenshot(path=os.path.join(os.environ.get('SLOWSHOT') or d, 'previews2.png'))
+            await p.done(); i = await p.info(); check('the scan is as always', i['ok'] == len(src) and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
+
+
 async def t_slowpick(b):
     import tempfile
     print('somebody waited for Safari to convert a whole night: the scan says how it goes faster')

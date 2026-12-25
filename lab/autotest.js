@@ -42,6 +42,11 @@
     window.addEventListener('change', function (e) { // before the app hears it, and empties the list
       if (e.target.id !== 'picker') return;
       var f = Array.prototype.slice.call(e.target.files || []); came = Date.now(); seen.scanned = seen.copies = 0;
+      var want = [1, Math.ceil(f.length / 2), f.length - 4], eye = setInterval(function () { // when the photos can be seen in their tiles
+        var i = document.querySelectorAll('#scan-grid .t img'), k = 0; for (var j = 0; j < i.length; j++) if (i[j].naturalWidth) k++;
+        while (want.length && k >= want[0]) log('visible', { n: want.shift(), of: f.length, after: Date.now() - came, scanned: window.__ab3ath ? window.__ab3ath.S.scan.done : null });
+        if (!want.length) clearInterval(eye);
+      }, 100);
       log('picked', { n: f.length, asked: asked, at: came, files: f.map(function (x) { return [x.name, x.type, x.size, x.lastModified]; }) });
       if (q.reads) { e.stopImmediatePropagation(); reads(f); } // reads = 1: not the app, only: when does a chosen photo stop being readable
     }, true);
