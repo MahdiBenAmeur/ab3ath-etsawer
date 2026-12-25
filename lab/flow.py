@@ -354,6 +354,15 @@ async def t_changed(b):
     i, read, errs = await night(ANDROID % ('', ''), 1200); check('in the middle of a scan: none is lost', i['ok'] == 7 and i['bad'] == 0 and i['dup'] == 0 and not errs, [i['ok'], i['bad'], errs, i['log'][-4:] if i['bad'] else ''])
     check('and all of them can be sent', read == 7, read)
     i, read, errs = await night(ANDROID % ('', ''), 1200, slow=False, disk=True); check('a slow disk: read in time all the same', i['ok'] == 7 and i['bad'] == 0 and read == 7 and not errs, [i['ok'], i['bad'], read, errs, [l for l in i['log'] if 'cop' in l]])
+    # almost at once, with large photos: whoever opens them first and holds on to them wins (24 names for one file of 12 MB)
+    with tempfile.TemporaryDirectory() as d:
+        one, files = os.path.join(d, 'one'), [os.path.join(d, f'{i}.jpg') for i in range(24)]; data = open(p0.files('meetup')[0], 'rb').read()
+        open(one, 'wb').write(data + bytes(12582912 - len(data)))
+        for f in files: os.link(one, f)
+        async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+            await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files); await p.pg.wait_for_timeout(200)
+            os.utime(one, (time.time() + 60, time.time() + 60)); await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=30000)
+            n = await p.js("() => window.__ab3ath.S.photos.filter((x) => x.ours).length"); check('24 large ones, changed after 0.2 s: a copy of every one', n == 24, n)
     # the scanner is refused at first, before the copy is on disk: it waits for that one and tries again
     async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
         await patched(p, 'async function decode(file) {', "const once = new Set();\nasync function decode(file) {\n  if (!once.has(file.size)) { once.add(file.size); throw new Error('The source image could not be decoded.'); }")
