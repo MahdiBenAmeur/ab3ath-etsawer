@@ -333,3 +333,19 @@ All on 24 December 2026.
 - The PC's own connection was nearly gone for hours, and tests hung because each run fetched the runtime anew. `lab/library.server.py` now
   fetches it once, however long it takes, and keeps it in memory for all runs (`LIB=http://127.0.0.1:8790`).
 - Still open: Chrome 109 and 124 give the first woman 12 or 13 photos of somebody else in a similar blue suit, seen without a face.
+- Round 66, version 74 on the real site, first visit: opens and is ready on Android 15 after 21.4 s and on Android 16 after 22.5 s.
+- Round 67, build 75, first form: photos without a small picture of their own (WhatsApp, screenshots, about 4 in 10 camera photos) are
+  opened small by the page, so they are seen before they are scanned. PC, 100 such photos, models 15 s late, all 100 seen: Chrome
+  31.4 -> 5.1 s, WebKit 68.6 -> 12.9 s. Phones, first picture, one run each: Android 13 6.3 -> 2.8 s, Android 16 6.4 -> 3.5 s,
+  iOS 18.6 4.0 -> 1.6 s, iOS 17.5 5.8 -> 0.9 s, Android 10 with 2 GB 42.8 -> 46.4 s (no gain). On iOS 17.5 the scan stood still for about
+  50 s at 3 of 100: one photo took 52 s to open.
+- Round 68, the page now waits its turn when it opens a photo. Android 13 and 15, live -> 75, first picture: 9.8 -> 4.0 s and
+  4.6 -> 1.9 s, same people. iOS 17.5 six times, longest time to open one photo: live 0.4 and 43.0 s, 75 33.5, 9.1, 6.1 and 25.2 s. So the
+  stop is NOT new in 75, the live version has it too. It hits one of the first photos (number 1 to 13). Looking back: 5.4 s in round 51
+  (17.5) and three times about 11 s in round 53 (16.4). No run on iOS 18 or newer has it. Cause not known yet; it may be what happened
+  on the iPhone 12 Pro that got stuck after the models were loaded, but the iOS version of that phone is not known.
+- Then: in Safari a scanner waits at most 3 s, and only once, for another one that is opening a photo. PC, one of two scanners stuck for
+  25 s, 21 photos: 47 -> 34 s. Build 75 passes 273 of 273 in Chrome and 185 of 185 in WebKit.
+- Round 69, tried and dropped (branch `handover`): on Android the scanner takes only photos that are copied already. While the photos are
+  copied the scan does run slower, but with this the first picture is not sooner on Android 13 (2.4 and 3.3 -> 4.6 and 5.5 s) and the same
+  on 16, the whole scan is the same on both, and one PC test fails. Android 10 and 11, one run each, went opposite ways.
