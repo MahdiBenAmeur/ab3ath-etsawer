@@ -1,17 +1,31 @@
 {
  "refs": {
-  "live": "2fa39228ec3ad96adcb11b866146092578dfadb3",
-  "next": "2fa39228ec3ad96adcb11b866146092578dfadb3",
+  "next": "35bac2c16d8b61aa5b200592e135d7b60876e9ea",
+  "live": "10f2a91c8eb9a7dd02ffde2024813784c3370f17",
   "gpu": "10f2a91c8eb9a7dd02ffde2024813784c3370f17"
  },
  "ios": [],
- "mac": [
+ "mac": [],
+ "android": [
   {
-   "os": "macos-26",
-   "runs": "live|n=16&hold=20;gpu|n=16&hold=20;gpu|ext=heic&n=16&hold=40|heic"
+   "api": "34",
+   "runs": "next|hand=1&big=1&fresh=1|big1|new;next|hand=1&big=1&fresh=1|big2|new;next|hand=1&big=1&fresh=1|big3|new;next|hand=1&big=1&fresh=1|big4|new"
+  },
+  {
+   "api": "34",
+   "ram": 3072,
+   "runs": "next|hand=1&big=1&fresh=1|big5|new;next|hand=1&big=1&fresh=1|big6|new;next|hand=1&big=1&fresh=1|big7|new;next|hand=1&big=1&fresh=1|big8|new"
+  },
+  {
+   "api": "35",
+   "runs": "next|hand=1&big=1&fresh=1|big1|new;next|hand=1&big=1&fresh=1|big2|new"
+  },
+  {
+   "api": "33",
+   "ram": 3072,
+   "runs": "next|hand=1&big=1&fresh=1|big1|new;next|hand=1&big=1&fresh=1|big2|new"
   }
  ],
- "android": [],
  "pick": [],
  "words": []
 }
