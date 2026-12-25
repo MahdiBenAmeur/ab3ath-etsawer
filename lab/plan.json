@@ -1,50 +1,32 @@
 {
  "refs": {
-  "livex": "0f4cd060603586d2eac45dba3b8e6f34f90a5044",
-  "nextx": "e470c524ed6ebdac4b59f411917d5e01461709df"
+  "nextx": "0b29d1a3895f24327ae65d284129932138838ee6"
  },
  "ios": [
   {
    "os": "macos-26",
    "pick": "",
-   "runs": "26.5|iPhone 12 Pro|livex|n=4&ext=jpg&hold=3&wait=70|rest1;26.5|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=210|rest2"
+   "runs": "26.5|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=200|rest1;26.5|iPhone 12 Pro|nextx|n=100&ext=night.jpg&hold=8|many2"
   },
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "17.5|iPhone 12 Pro|livex|n=4&ext=jpg&hold=3&wait=70|rest1;17.5|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=210|rest2;18.6|iPhone 16|livex|n=4&ext=jpg&hold=3&wait=70|rest1;18.6|iPhone 16|nextx|n=4&ext=jpg&hold=3&wait=210|rest2"
-  },
-  {
-   "os": "macos-15-intel",
-   "pick": "",
-   "runs": "16.4|iPhone 12 Pro|livex|n=4&ext=jpg&hold=3&wait=150|rest1;16.4|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=450|rest2"
+   "runs": "17.5|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=200|rest1"
   }
  ],
  "mac": [],
  "android": [
   {
-   "api": "28",
-   "runs": "livex|n=4&ext=jpg&hold=3&wait=70|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
-  },
-  {
-   "api": "30",
-   "runs": "livex|n=4&ext=jpg&hold=3&wait=70|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
+   "api": "35",
+   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|firefox;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|firefox"
   },
   {
    "api": "33",
-   "runs": "livex|n=4&ext=jpg&hold=3&wait=70|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
-  },
-  {
-   "api": "34",
-   "runs": "livex|n=4&ext=jpg&hold=3&wait=70|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
+   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
   },
   {
    "api": "36",
-   "runs": "livex|n=4&ext=jpg&hold=3&wait=70|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
-  },
-  {
-   "api": "35",
-   "runs": "livex|n=4&ext=jpg&hold=3&wait=70|rest1|firefox;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|firefox"
+   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
   }
  ],
  "pick": [],
