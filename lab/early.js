@@ -6,9 +6,13 @@
   var n = 0;
   LAB.log = function (kind, data) {
     try {
-      var x = new XMLHttpRequest();
-      x.open('POST', '/lab/log', true);
-      x.send(JSON.stringify({ run: LAB.run, load: LAB.load, n: n++, t: Date.now() - LAB.t0, ms: Date.now(), kind: kind, data: data }));
+      var line = JSON.stringify({ run: LAB.run, load: LAB.load, n: n++, t: Date.now() - LAB.t0, ms: Date.now(), kind: kind, data: data });
+      (function send(tries) { // a lost line once looked like a page that never finished
+        var x = new XMLHttpRequest();
+        x.open('POST', '/lab/log', true);
+        x.onerror = function () { if (tries < 5) setTimeout(function () { send(tries + 1); }, 1000); };
+        x.send(line);
+      })(0);
     } catch (e) { /* nothing more to do */ }
   };
   // how many times this page has loaded in this run: 2 or more means the browser killed and reloaded it
