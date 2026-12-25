@@ -161,7 +161,7 @@ async function load(id) {
 /* Android 13 and newer give a chosen photo a new time of change when they had to forget its file in between, and Chrome then never
  * reads it again. A file that somebody holds open is not forgotten. So every photo is opened right away, that takes milliseconds,
  * and read to the end through the same opening. Writing is the slow part, it comes after that, one photo after the other. */
-const ROOM = (navigator.deviceMemory || 4) >= 4 ? 24e7 : 16e7; // bytes in memory, for both. (Chrome says 8 for all phones with more)
+const ROOM = 24e7;          // bytes in memory, for both: 100 open photos, as many as Android lets people choose, and a few whole ones
 const WHOLE = 5e7;          // of these, always for photos that are read to the end, or nothing would move
 const waiting = (m) => Math.min(m.file.size, 2097152); // what an open photo costs: Chrome puts its beginning in memory (blob_utils.cc)
 let held = 0, reading = 0, opened = 0; // held: bytes of whole photos, opened: bytes of the beginnings

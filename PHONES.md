@@ -50,8 +50,9 @@ to ask for it only once:
 
 ## Choosing photos on Android
 
-Nothing is converted there. 100 photos of 4 MB were in the app 1.2 seconds after "Done" (emulator, Android 13, Chromium 162).
-Reading them all for ab3ath's own copy took another 15 seconds, while the scan was running already.
+Nothing is converted there. 100 photos of 4 MB were in the app 1.2 seconds after "Done" on Android 13, and 1.0 and 1.1 seconds
+on Android 14 (emulators, Chromium 162). Reading them all for ab3ath's own copy took another 9 to 15 seconds, while the scan
+was running already.
 
 ## When the phone closes the page
 
@@ -119,7 +120,10 @@ screen, and the button opens a browser that can. Sorting the photos works in the
   everything sent in 5 of 11 runs. How old the photos are makes no difference.
   Build 65 goes on with its own copy of every photo (`engine/keep.js`), read at once: 8 of 10 runs perfect, in the others 2 and
   5 photos were gone within a second. Build 67 opens every photo within milliseconds and holds it open until it is read: a file
-  that is open is not forgotten. 12 of 12 runs perfect on Android 13, 14 and 15.
+  that is open is not forgotten. The first form of it held 40 photos at a time: 12 of 12 runs with 12 photos were perfect, but of
+  100 photos 53 and 34 got no copy on Android 14. So all of them are held now. An open photo costs 2 MB of memory, and these
+  share one limit with the photos that are read already. 100 photos changed one second after they were chosen, in Chromium on a
+  PC with a slowed down disk: 58 were kept before, 100 now, for 180 MB more memory during those seconds.
 - **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
   iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
   below 16 MB, WhatsApp's limit for one photo.
@@ -212,3 +216,5 @@ All on 24 December 2026.
 - Round 36, build 66 on a Mac with Safari 27.2, against build 65: ready in 2.4 s instead of 11.5, 0.17 s per photo instead of
   0.37, 519 MB of memory instead of 1,206, the same 72 faces.
 - Round 37, build 67 with 12 photos of 12 MB on Android 13, 14 and 15: 12 of 12 runs perfect.
+- Round 38, 100 photos of 4 MB, the first form of build 67: Android 13 perfect, Android 14 lost 53 and 34 of them (see above),
+  on Android 16 the robot ticked only 48 and 30: all kept.
