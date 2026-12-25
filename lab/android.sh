@@ -91,8 +91,8 @@ for r in "${LIST[@]}"; do
     if [ -z "${GALLERY:-}" ]; then
       adb shell settings put global animator_duration_scale 0; adb shell mkdir -p /sdcard/DCIM/Camera; k=0
       python3 -c "import PIL" 2>/dev/null || sudo apt-get install -y -q python3-pil > /dev/null; python3 lab/plain.py /tmp/plain 6
-      if [[ "$QUERY" == *many=1* ]]; then # 104 photos of 4 MB, a whole night. small=1: as large as they are, 0.2 to 0.3 MB, like photos that came through WhatsApp
-        rm -rf /tmp/night; mkdir /tmp/night; for r in $(seq 0 12); do for f in $(ls "$LAB_PHOTOS"/*.jpg | head -8); do cp "$f" /tmp/night/one; [[ "$QUERY" == *plain=1* ]] || python3 lab/preview.py /tmp/night/one; [[ "$QUERY" == *small=1* ]] || truncate -s 4M /tmp/night/one; printf 'n%03d' $k >> /tmp/night/one; mv /tmp/night/one "$(printf '/tmp/night/IMG_20261220_%02d%02d10.jpg' $((k / 60 + 20)) $((k % 60)))"; k=$((k + 1)); done; done
+      if [[ "$QUERY" == *many=1* ]]; then # 104 photos of 4 MB, a whole night. small=1: 1600 pixels, like photos that came through WhatsApp
+        rm -rf /tmp/night; mkdir /tmp/night; for r in $(seq 0 12); do for f in $(ls "$LAB_PHOTOS"/*.jpg | head -8); do cp "$f" /tmp/night/one; [[ "$QUERY" == *plain=1* ]] || python3 lab/preview.py /tmp/night/one; [[ "$QUERY" == *small=1* ]] || truncate -s 4M /tmp/night/one; [[ "$QUERY" == *small=1* ]] && python3 -c "from PIL import Image; im = Image.open('/tmp/night/one').convert('RGB'); im.thumbnail((1600, 1600)); im.save('/tmp/night/one', 'JPEG', quality=80)"; printf 'n%03d' $k >> /tmp/night/one; mv /tmp/night/one "$(printf '/tmp/night/IMG_20261220_%02d%02d10.jpg' $((k / 60 + 20)) $((k % 60)))"; k=$((k + 1)); done; done
         adb push /tmp/night/. /sdcard/DCIM/Camera/ 2>&1 | tail -1
         [ "${API%%.*}" -lt 30 ] && { adb shell 'for f in /sdcard/DCIM/Camera/*.jpg; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$f" > /dev/null 2>&1; done' < /dev/null; sleep 5 # before Android 11 the gallery has to be told about every photo
           echo "the gallery knows $(adb shell content query --uri content://media/external/images/media --projection _id < /dev/null | grep -c Row) photos"; }

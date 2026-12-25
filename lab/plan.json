@@ -1,8 +1,7 @@
 {
  "refs": {
   "live": "ed37994475f39aaf4f1b0fa7f934245a259c4b22",
-  "looks": "04e6b6d42cbbf7d5188bb8dd111218502ee15ec9",
-  "calm": "aef9696a7b1ba500f1513dc5c9c5695f9505aead"
+  "next": "7a746ed3f822dd0c7ee9a2d818cf8bd09b8796d1"
  },
  "ios": [],
  "mac": [],
@@ -10,27 +9,37 @@
   {
    "api": "29",
    "ram": "2048",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;looks|hand=1&many=1&plain=1&small=1|many2|new;calm|hand=1&many=1&plain=1&small=1|many3|new"
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "calm|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new;looks|hand=1&many=1&plain=1&small=1|many3|new"
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "looks|hand=1&many=1&plain=1&small=1|many1|new;calm|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new"
+   "runs": "live|hand=1&many=1&plain=1|many1|new;next|hand=1&many=1&plain=1|many2|new"
+  },
+  {
+   "api": "29",
+   "ram": "2048",
+   "runs": "next|hand=1&many=1&plain=1|many1|new;live|hand=1&many=1&plain=1|many2|new"
   },
   {
    "api": "28",
    "ram": "2048",
-   "runs": "calm|hand=1&many=1&plain=1&small=1|many1|1465706;looks|hand=1&many=1&plain=1&small=1|many2|1465706;live|hand=1&many=1&plain=1&small=1|many3|1465706"
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|1465706;next|hand=1&many=1&plain=1&small=1|many2|1465706"
   },
   {
    "api": "34",
    "ram": "3072",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;looks|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new;looks|hand=1&many=1&plain=1&small=1|many4|new"
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
+  },
+  {
+   "api": "34",
+   "ram": "3072",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
   }
  ],
  "pick": [],
