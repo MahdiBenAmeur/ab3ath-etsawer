@@ -923,6 +923,8 @@ async function build(work, w, h, faces, people, t) {
     linked.add(fi); used.add(bi); faces[fi].body = bi;
   }
 
+  // The small pictures are cut out one by one and saved all together: in Safari every wait goes to the back of the queue while other
+  // scanners calculate (seven waits took 300 to 440 ms on a virtual iPhone, one wait 20 to 50).
   t0 = now();
   const instances = [];
   for (const f of faces) {
@@ -930,7 +932,7 @@ async function build(work, w, h, faces, people, t) {
     instances.push({
       face: { desc: f.desc, box: f.box, score: f.score, q: f.q },
       body: p ? { emb: p.emb, box: p.box, cast: p.cast } : null,
-      avatar: await squareCrop(work, w, h, f.box[0] + f.box[2] / 2, f.box[1] + f.box[3] / 2, f.box[2] * 1.7),
+      avatar: squareCrop(work, w, h, f.box[0] + f.box[2] / 2, f.box[1] + f.box[3] / 2, f.box[2] * 1.7),
     });
   }
   for (let i = 0; i < people.length; i++) {
@@ -939,12 +941,13 @@ async function build(work, w, h, faces, people, t) {
     instances.push({
       face: null,
       body: { emb: p.emb, box: p.box, cast: p.cast },
-      avatar: await squareCrop(work, w, h, p.box[0] + p.box[2] / 2, p.box[1] + Math.min(p.box[2], p.box[3]) * 0.55, Math.min(p.box[2], p.box[3]) * 1.05),
+      avatar: squareCrop(work, w, h, p.box[0] + p.box[2] / 2, p.box[1] + Math.min(p.box[2], p.box[3]) * 0.55, Math.min(p.box[2], p.box[3]) * 1.05),
     });
   }
   const tc = canvas(Math.round(w * Math.min(1, THUMB_MAX / Math.max(w, h))), Math.round(h * Math.min(1, THUMB_MAX / Math.max(w, h))));
   tc.getContext('2d', { willReadFrequently: true }).drawImage(work, 0, 0, tc.width, tc.height);
-  const thumb = await toPicture(tc, 0.78);
+  const [thumb, ...avatars] = await Promise.all([toPicture(tc, 0.78), ...instances.map((i) => i.avatar)]);
+  instances.forEach((i, k) => { i.avatar = avatars[k]; });
   t.crops = now() - t0;
   return { w, h, thumb, instances, timing: t };
 }
