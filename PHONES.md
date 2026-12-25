@@ -320,6 +320,16 @@ All on 24 December 2026.
   (Before Android 11 the gallery has to be told about photos that a test puts there.)
 - Round 63, the final build 73: goes on at 2 MB and saves the whole file on iOS 17.5 (3 of 3), 18.6 (2 of 2), Android 9, 13 and 16. A broken
   connection on the three Androids and 100 photos on iOS 17.5 and on Android 13 (Chrome 109, by hand, in the app after 0.8 s): fine.
+- Rounds 64 and 65, version 74: somebody without a visible face is compared only with outfits whose face was seen, not with the ones
+  added the same way before. `lab/hidden.mjs` hides 3 of 10 faces and all faces of 1 person in 7, 24 times over. 29 nights, each
+  counted once: photos for the wrong person 479 -> 427, for the right one 3553 -> 3529. Nearly all of it is one birthday; without it
+  the change is small. PC 262 of 262 and 176 of 176. Phones, 100 photos, in turns with 73: Chrome 109 and 124 give the same people and
+  the same numbers of photos as 73, Chrome 133 and iOS 18.6 (iPhone 16) are fine as well.
+- The first woman still gets 100 photos instead of 87 with Chrome 109 and 124. The test night is 8 photos 13 times over, so it is ONE
+  mistake close to the limit, counted 13 times, not 13 mistakes. A stricter limit (`margin` 0.07 to 0.12) was measured: better for the
+  birthday, but on the other nights it loses about as many right photos as it is worth, so it stays at 0.06.
+- Version 73 on the real site: opens and is ready on Android 9 (Chrome 138); on the PC both engines open it, scan and send. Android 16
+  gave no result, the lab lost its connection to the browser.
 - The PC's own connection was nearly gone for hours, and tests hung because each run fetched the runtime anew. `lab/library.server.py` now
   fetches it once, however long it takes, and keeps it in memory for all runs (`LIB=http://127.0.0.1:8790`).
 - Still open: Chrome 109 and 124 give the first woman 12 or 13 photos of somebody else in a similar blue suit, seen without a face.
