@@ -363,6 +363,15 @@ async def t_changed(b):
             await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files); await p.pg.wait_for_timeout(200)
             os.utime(one, (time.time() + 60, time.time() + 60)); await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=30000)
             n = await p.js("() => window.__ab3ath.S.photos.filter((x) => x.ours).length"); check('24 large ones, changed after 0.2 s: a copy of every one', n == 24, n)
+    # a whole night, on a phone whose disk needs a while: 100 of 4 MB, all of them held open from the beginning
+    with tempfile.TemporaryDirectory() as d:
+        one, files = os.path.join(d, 'one'), [os.path.join(d, f'{i}.jpg') for i in range(100)]; open(one, 'wb').write(data + bytes(4194304 - len(data)))
+        for f in files: os.link(one, f)
+        async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+            await patched(p, 'async function drink(m) {', "async function drink(m) {\n  await wait(150);", 'keep')
+            await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files); await p.pg.wait_for_timeout(1000)
+            os.utime(one, (time.time() + 60, time.time() + 60)); await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=60000)
+            n = await p.js("() => window.__ab3ath.S.photos.filter((x) => x.ours).length"); check('100, changed after a second: a copy of every one', n == 100, n)
     # the scanner is refused at first, before the copy is on disk: it waits for that one and tries again
     async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
         await patched(p, 'async function decode(file) {', "const once = new Set();\nasync function decode(file) {\n  if (!once.has(file.size)) { once.add(file.size); throw new Error('The source image could not be decoded.'); }")
