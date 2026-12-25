@@ -8,3 +8,5 @@ git clone -q --depth 1 https://github.com/ianare/exif-samples /tmp/exif-samples;
 for f in o1 o3 o6 p3 grey 24mp 24mp-turned 48mp small; do sips -s format heic -s formatOptions 60 "odd/$f.jpg" --out "heic/$f.heic" > /dev/null; done
 for i in 00 01 02 03 04 05 06 07; do sips -s format heic -s formatOptions 60 "library/$i.jpg" --out "heic/night$i.heic" > /dev/null; done
 ls -la heic
+# ext=night.jpg: 104 photos with people, the same 8 again and again
+k=100; for r in $(seq 1 13); do for i in 00 01 02 03 04 05 06 07; do cp "jpg/$i.jpg" "jpg/y$k.night.jpg"; k=$((k + 1)); done; done
