@@ -768,7 +768,7 @@ FileSystemSyncAccessHandle.prototype.write = function (x, o) { if (!ArrayBuffer.
 async def t_previews(b):
     print('the small pictures that cameras put into photos are on the screen before the scan')
     import tempfile, preview
-    for ua in (None, ANDROID % ('', '')): # on Android the beginnings come from the copier
+    for ua in (None, ANDROID % ('', ''), (ANDROID % ('', '')).replace('Android 14', 'Android 11')): # on Android the beginnings come from the copier
       with tempfile.TemporaryDirectory() as d:
         if ua and BROWSER == 'webkit': continue
         async with Phone(b, service_workers='block', **({'user_agent': ua} if ua else {})) as p:
@@ -832,6 +832,23 @@ async def t_looks(b):
             await p.js("() => { window.asked = 0; const never = () => { window.asked++; return new Promise(() => {}); }; window.createImageBitmap = never; if (window.ImageDecoder) window.ImageDecoder = function () { this.decode = never; this.close = () => {}; }; }")
             await p.pg.set_input_files('#picker', many[:20] + files[2:3]); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=90000); i = await p.info()
             check('a look that never ends does not stop the scan', i['ok'] == 21 and await p.js("() => window.asked") == 1 and not p.errs, [i['ok'], await p.js("() => window.asked"), p.errs])
+
+
+async def t_inturn(b):
+    print('Android 12 and older: the photos are read in turn, not all opened at once')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    import tempfile
+    p0 = Phone(b); data = open(p0.files('meetup')[0], 'rb').read()
+    with tempfile.TemporaryDirectory() as d:
+        one, files = os.path.join(d, 'one'), [os.path.join(d, f'{i:03}.jpg') for i in range(100)]; open(one, 'wb').write(data + bytes(4194304 - len(data)))
+        for f in files: os.link(one, f)
+        for name, few in (('Android 11', True), ('Android 14', False)):
+            async with Phone(b, user_agent=(ANDROID % ('', '')).replace('Android 14', name), service_workers='block') as p:
+                await patched(p, 'function hold(m) {', "function hold(m) {\n  self.most = Math.max(self.most || 0, later.filter((x) => x.from && !x.early).length + reading + 1); caches.open('most').then((c) => c.put('/most', new Response(self.most)));", 'keep')
+                await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files)
+                await p.pg.wait_for_function("window.__ab3ath.S.photos.length === 100 && window.__ab3ath.S.photos.every((x) => x.settled)", timeout=60000)
+                n, most, heads = await p.js("async () => { const all = window.__ab3ath.S.photos; return [all.filter((x) => x.ours).length, +await (await (await caches.open('most')).match('/most')).text(), all.filter((x) => x.plain !== undefined).length]; }")
+                check(f'{name}: a copy of every one, {"a few" if few else "all"} open at once', n == 100 and heads == 100 and (most <= 4 if few else most > 50) and not p.errs, [n, most, heads, p.errs])
 
 
 async def t_original(b):
