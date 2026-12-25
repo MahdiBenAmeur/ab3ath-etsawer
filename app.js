@@ -672,14 +672,21 @@ function jpegSize(d) {
   return null;
 }
 /* Photos without a small picture of their own are opened at an eighth of their size, one at a time: all of them as long as the
- * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen that are not about to be scanned anyway. */
+ * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen.
+ * With a graphics chip the next eight are scanned in a moment and need none. Without one the last on the screen comes first: the scanner
+ * comes from the other end, and on a slow phone it would overtake us photo by photo. */
 let looking = false;
 const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }) : null;
 const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && (S.engine.mode === 'gpu' ? i >= S.scan.done + 8 : p.scan !== 'busy')));
+function nextLook() {
+  if (S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) return S.photos.find(wantsLook);
+  for (let i = S.photos.length - 1; i >= 0; i--) if (wantsLook(S.photos[i], i)) return S.photos[i];
+  return null;
+}
 async function quickLooks() {
   if (looking) return;
   looking = true;
-  for (let p; (p = S.photos.find(wantsLook));) {
+  for (let p; (p = nextLook());) {
     const { turn, size } = p.plain;
     try { showPreview(p, { picture: await quickLook(p.file, turn, size), turn: 0 }); } catch (_) { /* it is seen when it is scanned */ }
     p.plain = null;
