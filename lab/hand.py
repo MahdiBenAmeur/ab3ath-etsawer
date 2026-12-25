@@ -108,9 +108,10 @@ def pick():
             counts = lambda seen: max([int(m.group()) for t in seen for m in [re.match(r'\d+(?= (photo|item|video))', t['desc'])] if m] or [0])
             if N > 20: # a whole night: everything on the screen, then the next screen
                 counts = lambda seen: max([int(m.group(1)) for t in seen for x in (t['text'], t['desc']) for m in [re.search(r'^(\d+) (?:photo|item|video)|(?:add|done|selected)\D{0,3}(\d+)', x, re.I)] if m and m.group(1)] + [int(m.group(1)) for t in seen for m in [re.search(r'(?i)(?:add|done|view selected)\s*\((\d+)\)', t['text'])] if m] or [0])
+                just = set() # tapped a moment ago: a row whose ticks cannot be seen would be ticked and unticked for ever (Android 16)
                 for turn in range(40):
                     seen = things(); H = max(t['y'] + t['h'] for t in seen); low = min([t['y'] for t in named(seen, r'(?i)^(done|add|deselect all|view selected)\b')] or [H * 0.86]) - 20; got = counts(seen)
-                    free = [c for c in apart(cells(seen, W)) if not marked(seen, c) and c['y'] + c['h'] // 2 < low]
+                    free = [c for c in apart(cells(seen, W)) if not marked(seen, c) and c['y'] + c['h'] // 2 < low and (c['x'], c['y']) not in just]; just = {(c['x'], c['y']) for c in free[:N - got]}
                     print('turn', turn, 'chosen', got, 'free', len(free), flush=True)
                     if got >= N: break
                     if not free: adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.75)), str(W // 2), str(int(H * 0.30)), '900'); time.sleep(1.2); continue
