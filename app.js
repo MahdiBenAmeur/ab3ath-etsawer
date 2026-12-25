@@ -677,13 +677,21 @@ async function quickLooks() {
   }
   looking = false;
 }
+/** The scanners open one photo at a time (engine/worker.js), and so does the page: with two at once Safari 17.5 took 52 s for one.
+ *  They never wait longer than 5 s for the page. */
+function inTurn(open) {
+  if (!navigator.locks) return open();
+  return new Promise((ok, no) => {
+    navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
+  });
+}
 async function quickLook(file, turn, size) {
   let small;
   const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
   if (turn === 0 && eighths <= 3 && typeof ImageDecoder === 'function' && !WEBKIT) {
     const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(size[0] * eighths / 8), desiredHeight: Math.ceil(size[1] * eighths / 8) });
     try { small = (await d.decode()).image; } finally { d.close(); }
-  } else if (file.size < 25e6) small = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 });
+  } else if (file.size < 25e6) small = await inTurn(() => createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }));
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
