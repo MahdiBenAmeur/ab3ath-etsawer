@@ -158,17 +158,39 @@ async function load(id) {
 }
 
 /* ---------- reading ahead ---------- */
-/* On Android a chosen photo can become unreadable within seconds (see OWN_COPY in app.js). Writing is the slow half of a copy, so
- * the photos are read first, as many as may be in memory at a time, and written one after the other. */
-const AHEAD = (navigator.deviceMemory || 4) >= 4 ? 16e7 : 8e7; // bytes. (Chrome says 8 for all phones with more)
-let held = 0, reading = 0;
+/* Android 13 and newer give a chosen photo a new time of change when they had to forget its file in between, and Chrome then never
+ * reads it again. A file that somebody holds open is not forgotten. So every photo is opened right away, that takes milliseconds,
+ * and read to the end through the same opening. Writing is the slow part, it comes after that, one photo after the other. */
+const AHEAD = (navigator.deviceMemory || 4) >= 4 ? 16e7 : 8e7; // bytes in memory. (Chrome says 8 for all phones with more)
+const OPEN = 40;            // photos held open at a time: Chrome puts the beginning of each in memory
+let held = 0, reading = 0, opened = 0;
 function ahead() {
   for (const m of later) {
-    if (reading >= 3 || (held && held + m.file.size > AHEAD)) return;
-    if (!m.back || m.early) continue;
-    held += m.file.size; reading++;
-    m.early = m.file.arrayBuffer().catch(() => null).then((b) => { m.read = Math.round(performance.now() - m.came); reading--; ahead(); return b; });
+    if (opened >= OPEN) break;
+    if (!m.back || m.from) continue;
+    opened++;
+    try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
   }
+  for (const m of later) {
+    if (reading >= 3 || (held && held + m.file.size > AHEAD)) return;
+    if (m.from && !m.early) start(m);
+  }
+}
+function start(m) {
+  held += m.file.size; reading++;
+  m.early = drink(m).catch(() => m.file.arrayBuffer()).catch(() => null).then((b) => { m.read = Math.round(performance.now() - m.came); reading--; opened--; ahead(); return b; });
+}
+/** The whole photo, through the opening that is there already. */
+async function drink(m) {
+  const all = new Uint8Array(m.file.size);
+  let at = 0;
+  for (let c = await m.first; !c.done; c = await m.from.read()) { all.set(c.value, at); at += c.value.length; }
+  if (at !== all.length) throw new Error('cut off');
+  return all.buffer;
+}
+/** Nobody wants these any more. */
+function forget(list) {
+  for (const m of list) if (m.early) held -= m.file.size; else if (m.from) { opened--; if (m.from.cancel) m.from.cancel().catch(() => {}); }
 }
 
 /* ---------- messages ---------- */
@@ -192,6 +214,7 @@ async function handle(m) {
     const { name } = folder;
     if (!(await navigator.locks.query()).held.some((l) => l.name === name)) unlock = await lock(name, 100) || unlock;
   } else if (m.photo || m.copy) {
+    if (m.from && !m.early) start(m);
     const n = m.photo || m.copy, name = (m.photo ? 'p' : 'c') + n, bytes = !full && await (m.early || m.file.arrayBuffer().catch(() => null));
     const back = (file) => { if (m.back) postMessage({ kept: n, night: folder.name.slice(6), file, read: m.read }); };
     if (!bytes) { back(null); return; } // (it cannot be read: the scanner will say so)
@@ -217,7 +240,7 @@ async function handle(m) {
 const soon = [], later = []; // notes are small and go first, the photos after them
 let busy = false, off = false;
 onmessage = async ({ data }) => {
-  if (data.drop) for (const m of later.splice(0)) if (m.early) held -= m.file.size;
+  if (data.drop) forget(later.splice(0));
   if (data.back) data.came = performance.now();
   (data.photo || data.copy ? later : soon).push(data);
   ahead();
