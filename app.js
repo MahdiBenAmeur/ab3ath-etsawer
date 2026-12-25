@@ -352,6 +352,14 @@ const Night = {
     if (!this.slowest) this.since = Date.now();
     for (const p of photos) this.tell({ photo: p.id, file: p.file, back: OWN_COPY });
   },
+  /** Everything on the screen can be seen: now is the time to copy (Android 12 and older, see engine/keep.js). */
+  calm() {
+    if (!OWN_COPY || !this.id || this.calmed === this.id) return;
+    const here = S.photos.filter((p) => p.tile && p.tile.inSight);
+    if (!here.length || here.some((p) => !p.tile.firstChild && p.plain !== null && p.scan !== 'busy')) return;
+    this.calmed = this.id;
+    this.tell({ go: true });
+  },
   note(note) { if (this.id) this.tell({ note }); },
   /** When somebody was last here with photos left to send. (1: there are photos, but everybody has theirs) */
   touch() { if (this.id) local.set('kept', S.groups.length && !S.scan.running && mainGroups().every((g) => sendState(g).done) ? 1 : Date.now()); },
@@ -673,8 +681,9 @@ async function quickLooks() {
   looking = true;
   for (let p; (p = S.photos.find(wantsLook));) {
     const { turn, size } = p.plain;
-    p.plain = null;
     try { showPreview(p, { picture: await quickLook(p.file, turn, size), turn: 0 }); } catch (_) { /* it is seen when it is scanned */ }
+    p.plain = null;
+    Night.calm();
   }
   looking = false;
 }

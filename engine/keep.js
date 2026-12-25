@@ -16,6 +16,7 @@
  *               { load: id }                   → { night } or { night: null }, and this page goes on with it
  *               { find, load }                 → { found: { id, photos } or null, taken }, and what is too old is thrown away (taken:
  *                                                another open page has one). load: go on with it right away, → { night } as well
+ *               { go }                         what is on the screen can be seen: copy now (only Android 12 and older wait for it)
  *               { again }                      the page was away and is back (Safari takes the lock from a page it puts aside)
  * Also out:     { copied: n, night, file }     that copy, now on disk instead of in memory
  *               { kept: n, night, file, read } that photo, on disk (file: null: it is not). read: after so many ms it was read
@@ -181,6 +182,9 @@ function hold(m) {
   opened += waiting(m);
   try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.then((c) => { if (m.photo && c.value && !m.begun) postMessage({ head: m.photo, bytes: c.value.slice(0, 70000) }); }).catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
 }
+let go = false, soonest = 0; // Android 12 and older: nothing is lost by copying a little later, and a slow phone shows the photos sooner
+const mayCopy = () => forgets !== false || go;
+function goOn() { if (go) return; go = true; ahead(); work(); }
 function ahead() {
   if (forgets === null) return;
   if (forgets) for (const m of later) {
@@ -188,6 +192,7 @@ function ahead() {
     if (held + opened + waiting(m) > ROOM) break;
     hold(m);
   } else if (later.some((m) => m.back && m.photo && !m.begun && !m.early)) { beginnings(); return; }
+  if (!mayCopy()) return;
   for (const m of later) {
     if (reading >= 3 || (held && held + m.file.size > (forgets ? Math.max(WHOLE, ROOM - opened) : AHEAD))) return;
     if (!forgets && m.back && !m.from) hold(m);
@@ -234,7 +239,7 @@ async function handle(m) {
     // (Safari before 17 does not say how much there is, and asks the person at 1 GB)
     const { quota = 7e8, usage = 0 } = navigator.storage.estimate ? await navigator.storage.estimate() : {};
     if (quota - usage < m.bytes * 1.5) throw new Error('not enough room');
-    full = false;
+    full = false; go = false; clearTimeout(soonest); soonest = setTimeout(goOn, 8000);
     await open(m.open);
   } else if (m.drop) await close();
   else if (m.remove) { if (folder && folder.name === 'night-' + m.remove) await close(); else await remove('night-' + m.remove); }
@@ -273,14 +278,18 @@ async function handle(m) {
 
 const soon = [], later = []; // notes are small and go first, the photos after them
 let busy = false, off = false;
-onmessage = async ({ data }) => {
+onmessage = ({ data }) => {
+  if (data.go) { goOn(); return; }
   if (data.drop) forget(later.splice(0));
   if (data.back) data.came = performance.now();
   (data.photo || data.copy ? later : soon).push(data);
   ahead();
+  work();
+};
+async function work() {
   if (busy) return;
   busy = true;
-  for (let m; (m = soon.shift() || later.shift()); m.early && (m.early = null, held -= m.file.size, ahead())) {
+  for (let m; (m = soon.shift() || (mayCopy() && later.shift())); m.early && (m.early = null, held -= m.file.size, ahead())) {
     if (off) { if (m.ask) postMessage({ ask: m.ask }); continue; }
     try { await handle(m); } catch (e) {
       off = true;
@@ -289,4 +298,4 @@ onmessage = async ({ data }) => {
     }
   }
   busy = false;
-};
+}
