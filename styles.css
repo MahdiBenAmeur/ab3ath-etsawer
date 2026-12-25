@@ -230,8 +230,8 @@ html { background: var(--blue); }
 .hint b { font-weight: 600; }
 .hint .link { display: block; margin: 0 auto; }
 .engine-line[hidden] + .hint { margin-top: 10px; }
-.on-blue .hint b, .on-blue .hint .link { color: #fff; }
-.hint .link { text-decoration: underline; text-underline-offset: 4px; }
+.on-blue .hint b, .on-blue .hint .link, .on-blue #scan-line .link { color: #fff; }
+.hint .link, #scan-line .link { text-decoration: underline; text-underline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) { opacity: 0.88; }
   .link:hover { opacity: 0.7; }

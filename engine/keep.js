@@ -161,24 +161,25 @@ async function load(id) {
 /* Android 13 and newer give a chosen photo a new time of change when they had to forget its file in between, and Chrome then never
  * reads it again. A file that somebody holds open is not forgotten. So every photo is opened right away, that takes milliseconds,
  * and read to the end through the same opening. Writing is the slow part, it comes after that, one photo after the other. */
-const AHEAD = (navigator.deviceMemory || 4) >= 4 ? 16e7 : 8e7; // bytes in memory. (Chrome says 8 for all phones with more)
-const OPEN = 40;            // photos held open at a time: Chrome puts the beginning of each in memory
-let held = 0, reading = 0, opened = 0;
+const ROOM = (navigator.deviceMemory || 4) >= 4 ? 24e7 : 16e7; // bytes in memory, for both. (Chrome says 8 for all phones with more)
+const WHOLE = 5e7;          // of these, always for photos that are read to the end, or nothing would move
+const waiting = (m) => Math.min(m.file.size, 2097152); // what an open photo costs: Chrome puts its beginning in memory (blob_utils.cc)
+let held = 0, reading = 0, opened = 0; // held: bytes of whole photos, opened: bytes of the beginnings
 function ahead() {
   for (const m of later) {
-    if (opened >= OPEN) break;
     if (!m.back || m.from) continue;
-    opened++;
+    if (held + opened + waiting(m) > ROOM) break;
+    opened += waiting(m);
     try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
   }
   for (const m of later) {
-    if (reading >= 3 || (held && held + m.file.size > AHEAD)) return;
+    if (reading >= 3 || (held && held + m.file.size > Math.max(WHOLE, ROOM - opened))) return;
     if (m.from && !m.early) start(m);
   }
 }
 function start(m) {
-  held += m.file.size; reading++;
-  m.early = drink(m).catch(() => m.file.arrayBuffer()).catch(() => null).then((b) => { m.read = Math.round(performance.now() - m.came); reading--; opened--; ahead(); return b; });
+  held += m.file.size; opened -= waiting(m); reading++;
+  m.early = drink(m).catch(() => m.file.arrayBuffer()).catch(() => null).then((b) => { m.read = Math.round(performance.now() - m.came); reading--; ahead(); return b; });
 }
 /** The whole photo, through the opening that is there already. */
 async function drink(m) {
@@ -190,7 +191,7 @@ async function drink(m) {
 }
 /** Nobody wants these any more. */
 function forget(list) {
-  for (const m of list) if (m.early) held -= m.file.size; else if (m.from) { opened--; if (m.from.cancel) m.from.cancel().catch(() => {}); }
+  for (const m of list) if (m.early) held -= m.file.size; else if (m.from) { opened -= waiting(m); if (m.from.cancel) m.from.cancel().catch(() => {}); }
 }
 
 /* ---------- messages ---------- */

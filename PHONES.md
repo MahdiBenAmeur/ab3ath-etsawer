@@ -28,6 +28,8 @@ can change it: the switch for it is an internal one of Safari. What helps:
   at the bottom left, Format: Current. "Make choosing photos much faster" on the first screen shows the taps of that iPhone, in the words of its
   language, until the first unconverted photo arrives. Build 63.
   Once is enough: the iPhone remembers it, also after Safari was closed.
+  Since build 67 the scan of 20 photos or more says it too, once: "Long wait? Make it much faster next time". (Whether Safari
+  converted a photo cannot be seen: it keeps the date it was taken, and a JPEG is a JPEG.)
 - ab3ath reads HEIC as it is, and makes full-size JPEG copies for sending in the background, those of the
   person on the screen first, because not every phone can open HEIC.
 
@@ -45,6 +47,11 @@ without (timed by hand, once each way). Its owner did not find the `•••` a
 
 The rest of the wait is Safari copying the photos one after another, which no web page can speed up. What a web page can do is
 to ask for it only once:
+
+## Choosing photos on Android
+
+Nothing is converted there. 100 photos of 4 MB were in the app 1.2 seconds after "Done" (emulator, Android 13, Chromium 162).
+Reading them all for ab3ath's own copy took another 15 seconds, while the scan was running already.
 
 ## When the phone closes the page
 
@@ -112,7 +119,7 @@ screen, and the button opens a browser that can. Sorting the photos works in the
   everything sent in 5 of 11 runs. How old the photos are makes no difference.
   Build 65 goes on with its own copy of every photo (`engine/keep.js`), read at once: 8 of 10 runs perfect, in the others 2 and
   5 photos were gone within a second. Build 67 opens every photo within milliseconds and holds it open until it is read: a file
-  that is open is not forgotten.
+  that is open is not forgotten. 12 of 12 runs perfect on Android 13, 14 and 15.
 - **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
   iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
   below 16 MB, WhatsApp's limit for one photo.
@@ -200,3 +207,8 @@ All on 24 December 2026.
 - Rounds 30 and 32, iOS 26.5 (iPhone 17) from the real photo picker to a closed Safari: all there. iOS 17.5 on an iPhone 12 Pro
   needs 1.1 s per photo where iOS 18.6 on an iPhone 16 needs 1.0 s (the same machine, graphics engine build).
 - Round 33, build 65 with photos of 12 MB: Android 14 (8 runs, see above), 15 (2 runs, perfect), 16 (the robot ticked 3 photos: sent).
+- Round 34, Android 16 with a robot that counts what it ticked: 3 runs with 11 to 13 photos of 12 MB, perfect.
+- Round 35, the time stamps on the phone's disk: they never change, only what Android tells the browser does.
+- Round 36, build 66 on a Mac with Safari 27.2, against build 65: ready in 2.4 s instead of 11.5, 0.17 s per photo instead of
+  0.37, 519 MB of memory instead of 1,206, the same 72 faces.
+- Round 37, build 67 with 12 photos of 12 MB on Android 13, 14 and 15: 12 of 12 runs perfect.

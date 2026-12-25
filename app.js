@@ -490,7 +490,6 @@ const PICKER_WORDS = {
 };
 const [OPTIONS, CURRENT] = (PICKER_WORDS[/^zh.*(TW|HK|MO|Hant)/.test(navigator.language) ? 'zht' : navigator.language.slice(0, 2)] || 'Options|Current').split('|');
 function pickHint() {
-  const b = (t) => h('b', { dir: 'auto' }, t);
   if (!CAN_SEND && (ELSEWHERE || IOS)) {
     const anyway = h('button', { type: 'button', class: 'link' }, 'Choose photos anyway');
     anyway.addEventListener('click', pickPhotos);
@@ -502,8 +501,13 @@ function pickHint() {
   $('pick-hint').hidden = !(IOS && iosVersion >= 17) || local.get('asTheyAre', false);
   if ($('pick-hint').hidden) return;
   const how = h('button', { type: 'button', class: 'link' }, 'Make choosing photos much faster');
-  how.addEventListener('click', () => openSheet('sheet-faster'));
+  how.addEventListener('click', () => { fasterSteps(false); openSheet('sheet-faster'); });
   $('pick-hint').replaceChildren(how);
+}
+/** The taps in this iPhone's photo picker. later: the photos of tonight are here already. */
+function fasterSteps(later) {
+  const b = (t) => h('b', { dir: 'auto' }, t), first = later ? 'Next time, choose photos, then tap ' : 'Choose photos below, then tap ';
+  $('fa-pick').textContent = later ? 'Got it' : 'Choose photos';
   // The button is a different one in every generation: ••• (26), two small switches (18), the word itself (17). Where it is has to
   // be said, people looked for it on this page. In languages written from the right it is on the other side.
   const rtl = /^(ar|he|ur)/.test(navigator.language), at = (side) => `at the bottom ${rtl ? { left: 'right', right: 'left' }[side] : side}`;
@@ -511,21 +515,31 @@ function pickHint() {
   const dots = () => key('the button with three dots', '<g fill="currentColor"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></g>');
   const switches = () => key('the button with two switches', '<g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4.5" width="16" height="6.6" rx="3.3"/><rect x="4" y="13.9" width="16" height="6.6" rx="3.3"/></g><g fill="currentColor"><circle cx="7.3" cy="7.8" r="1.9"/><circle cx="16.7" cy="17.2" r="1.9"/></g>');
   const steps = [
-    ...(iosVersion >= 26 ? [['Choose photos below, then tap ', dots(), ` ${at('left')}`], ['Tap ', b(OPTIONS)]]
-      : iosVersion === 18 ? [['Choose photos below, then tap ', switches(), ` ${at('right')}`]]
-      : [['Choose photos below, then tap ', b(OPTIONS), ` ${at('left')}`]]),
+    ...(iosVersion >= 26 ? [[first, dots(), ` ${at('left')}`], ['Tap ', b(OPTIONS)]]
+      : iosVersion === 18 ? [[first, switches(), ` ${at('right')}`]]
+      : [[first, b(OPTIONS), ` ${at('left')}`]]),
     ['Scroll to the last list and tap ', b(CURRENT)],
     ['Close it at the top and pick your photos'],
   ];
   $('fa-steps').replaceChildren(...steps.map((s) => h('li', {}, h('span', {}, ...s))));
 }
-$('fa-pick').addEventListener('click', () => { closeSheet('sheet-faster'); pickPhotos(); });
+$('fa-pick').addEventListener('click', () => { closeSheet('sheet-faster'); if (S.screen === 'home') pickPhotos(); });
+/** Somebody may just have waited half a minute for Safari: while the scan runs is the moment to say that it can be quicker. Until
+ *  they looked at it once. (Whether Safari converted these cannot be seen: a photo keeps its date, and a JPEG is a JPEG) */
+function slowPick(files) {
+  const say = IOS && iosVersion >= 17 && files.length >= 20 && files.every((f) => f.type === 'image/jpeg') && !local.get('asTheyAre', false) && !local.get('toldFaster', false);
+  if (!say) { $('scan-line').textContent = 'Everything stays on your phone'; return; }
+  const how = h('button', { type: 'button', class: 'link' }, 'Long wait? Make it much faster next time');
+  how.addEventListener('click', () => { local.set('toldFaster', true); fasterSteps(true); openSheet('sheet-faster'); });
+  $('scan-line').replaceChildren(how);
+}
 /** What came out of the picker, for the report. */
 function tookPhotos(files) {
   const kinds = {};
   for (const f of files) { const k = isHeic(f) ? 'HEIC' : (f.type || 'unknown').replace('image/', '').toUpperCase(); kinds[k] = (kinds[k] || 0) + 1; }
   logEvent(`${files.length} photos from the picker: ${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')}, ${Math.round(files.reduce((s, f) => s + f.size, 0) / 1e6)} MB`);
   if (IOS && kinds.HEIC) local.set('asTheyAre', true); // this person knows
+  slowPick(files);
 }
 
 function extFor(type) { return type === 'image/png' ? 'png' : /hei[cf]/.test(type) ? 'heic' : type === 'image/webp' ? 'webp' : 'jpg'; }
