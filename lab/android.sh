@@ -94,6 +94,8 @@ for r in "${LIST[@]}"; do
       if [[ "$QUERY" == *many=1* ]]; then # 104 photos of 4 MB, a whole night
         rm -rf /tmp/night; mkdir /tmp/night; for r in $(seq 0 12); do for f in $(ls "$LAB_PHOTOS"/*.jpg | head -8); do cp "$f" /tmp/night/one; [[ "$QUERY" == *plain=1* ]] || python3 lab/preview.py /tmp/night/one; truncate -s 4M /tmp/night/one; printf 'n%03d' $k >> /tmp/night/one; mv /tmp/night/one "$(printf '/tmp/night/IMG_20261220_%02d%02d10.jpg' $((k / 60 + 20)) $((k % 60)))"; k=$((k + 1)); done; done
         adb push /tmp/night/. /sdcard/DCIM/Camera/ 2>&1 | tail -1
+        [ "${API%%.*}" -lt 30 ] && { adb shell 'for f in /sdcard/DCIM/Camera/*.jpg; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$f" > /dev/null 2>&1; done' < /dev/null; sleep 5 # before Android 11 the gallery has to be told about every photo
+          echo "the gallery knows $(adb shell content query --uri content://media/external/images/media --projection _id < /dev/null | grep -c Row) photos"; }
       else for f in $(paste -d "\n" <(ls "$LAB_PHOTOS"/*.jpg | head -8) <(ls /tmp/plain/*.jpg)); do # the last ones come first in the phone's photo picker
         n=$(printf 'IMG_20261220_22%02d10.jpg' $k); cp "$f" /tmp/one.jpg; [[ "$QUERY" == *big=1* ]] && truncate -s 12M /tmp/one.jpg; adb push /tmp/one.jpg "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done; fi
       adb shell content call --uri content://media/ --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 6; GALLERY=$k; echo "$k photos in the gallery"
