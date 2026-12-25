@@ -296,6 +296,7 @@ const Night = {
         if (a.full) logEvent('No more photos are kept: ' + a.full);
         const p = a.copied && a.night === this.id && S.photos.find((x) => x.id === a.copied);
         if (p) p.shareFile = forSending(p.id, a.file, 'image/jpeg'); // the one on disk: the one in memory can go
+        if (a.head) { const p = S.photos.find((x) => x.id === a.head); try { if (p) showPreview(p, preview(a.bytes.buffer)); } catch (_) { /* a damaged one */ } }
         if (a.kept && a.night === this.id) this.has(a.kept, a.file, a.read);
         this.answer(a.ask, a);
       };
@@ -611,8 +612,8 @@ function addTiles(photos) {
 
 /** Cameras put a small picture into every photo (EXIF, in the first 64 KB). All of them are on the screen long before the scanner
  *  has opened the photos. null: this photo has none, its tile stays empty until it is scanned. */
-async function preview(file) {
-  const d = new DataView(await file.slice(0, 70000).arrayBuffer());
+function preview(bytes) {
+  const d = new DataView(bytes);
   if (d.byteLength < 200 || d.getUint16(0) !== 0xffd8) return null;
   let p = 2;
   while (d.getUint16(p) !== 0xffe1 || d.getUint32(p + 4) !== 0x45786966) { // "Exif"
@@ -635,14 +636,20 @@ async function previewHeic(file) {
   const { smallHeic } = await import('./engine/small.js?v=' + BUILD), picture = await smallHeic(file);
   return picture && { picture, turn: 0 };
 }
-/** All at once: the photos are being copied at the same time (engine/keep.js), and whoever asks later waits behind that. */
-function previews(photos) {
-  for (const p of photos) (isHeic(p.file) ? previewHeic : preview)(p.file).catch(() => null).then((it) => {
-    if (!it || !p.tile) return; // (scanned in the meantime)
-    const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
-    img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
-    p.tile.append(img);
-  });
+/** On Android the photos are being copied at the same time (engine/keep.js), and whoever reads them as well waits behind that. So
+ *  the copier says how each one begins, and only what it did not say for a while is read here. */
+async function previews(photos) {
+  if (OWN_COPY && !Night.off) await new Promise((r) => setTimeout(r, 4000));
+  for (const p of photos) {
+    if (!p.tile || p.tile.firstChild || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
+    (isHeic(p.file) ? previewHeic(p.file) : p.file.slice(0, 70000).arrayBuffer().then(preview)).then((it) => showPreview(p, it)).catch(() => {});
+  }
+}
+function showPreview(p, it) {
+  if (!it || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
+  const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
+  img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
+  p.tile.append(img);
 }
 
 function renderScanTitle() {

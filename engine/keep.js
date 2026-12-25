@@ -19,6 +19,7 @@
  *               { again }                      the page was away and is back (Safari takes the lock from a page it puts aside)
  * Also out:     { copied: n, night, file }     that copy, now on disk instead of in memory
  *               { kept: n, night, file, read } that photo, on disk (file: null: it is not). read: after so many ms it was read
+ *               { head: n, bytes }            how that photo begins, long before all of it is read
  *               { full: why }                  no more photos are kept, the rest is
  *               { off: why }                   there is no disk for us (private tabs), or it broke: nothing is kept */
 'use strict';
@@ -170,7 +171,7 @@ function ahead() {
     if (!m.back || m.from) continue;
     if (held + opened + waiting(m) > ROOM) break;
     opened += waiting(m);
-    try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
+    try { m.from = m.file.stream().getReader(); m.first = m.from.read(); m.first.then((c) => { if (m.photo && c.value) postMessage({ head: m.photo, bytes: c.value.slice(0, 70000) }); }).catch(() => {}); } catch (_) { m.from = {}; m.first = Promise.reject(new Error('no stream')); m.first.catch(() => {}); }
   }
   for (const m of later) {
     if (reading >= 3 || (held && held + m.file.size > Math.max(WHOLE, ROOM - opened))) return;
