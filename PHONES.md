@@ -273,3 +273,7 @@ All on 24 December 2026.
   for download", on both kinds of Mac.
 - `lab/flow.py` for build 70: the connection of the PC failed in the middle, and all checks that download failed with it. Again on
   a good one: all passed. WebKit lets go of letters when the PC is short of memory (build 66 too), so the check asks for them now.
+- Round 52, Safari on iOS 18.6, 100 photos, `resizeQuality` in turns: with 'medium' the edges are smooth and the man who is out of
+  focus is found in 61 photos instead of 49 (Android: 61 to 64), everybody else as before. 'high' changes nothing. Scan 79.7 and
+  68.6 s before, 84.6 and 73.4 with 'medium', 74.3 and 72.5 with 'high'. Build 70 has 'medium'. One more run never opened the page:
+  Safari in a phone that had just been made stayed on its own first screen.
