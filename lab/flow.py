@@ -1024,6 +1024,7 @@ class BadWifi(SimpleHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     asked = []
     def log_message(self, *a): pass
+    def do_HEAD(self): self.send_response(200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', '0'); self.end_headers()
     def do_GET(self):
         path = self.path.split('?')[0]; name = path.split('/')[-1]; full = os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), path.lstrip('/') or 'index.html')
         if not os.path.isfile(full): self.send_error(404); return
@@ -1074,6 +1075,41 @@ async def t_squeezed(b):
                 t = time.time(); await p.open('?mode=cpu'); i = await p.info(); s = time.time() - t
                 check('starts anyway', i['stats'] and s < 40, (f'{s:.0f} s', kind.asked, '' if i['stats'] else i['log']))
         finally: URL = old; server.shutdown()
+
+
+class Gone(BadWifi):
+    """The connection goes away in the middle of the biggest file, and is back 8 seconds later."""
+    asked = []; since = 0
+    def away(self): return self.since and time.time() - type(self).since < 8
+    def drop(self): self.close_connection = True; self.connection.close()
+    def do_HEAD(self): self.drop() if self.away() else super().do_HEAD()
+    def do_GET(self):
+        path = self.path.split('?')[0]; name = path.split('/')[-1]
+        if self.away(): return self.drop()
+        if '/models/' not in path or name != 'mbf.q8': return super().do_GET()
+        with open(os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), path.lstrip('/')), 'rb') as f: data = f.read()
+        start = int((self.headers.get('Range') or 'bytes=0-')[6:].split('-')[0]); part = data[start:]; self.asked.append((name, start))
+        self.send_response(206 if start else 200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', str(len(part)))
+        if start: self.send_header('Content-Range', f'bytes {start}-{len(data) - 1}/{len(data)}')
+        self.end_headers()
+        try: self.wfile.write(part if self.since else part[:2000000]); self.wfile.flush()
+        except OSError: pass
+        if not self.since: time.sleep(1); type(self).since = time.time(); self.drop()
+
+
+async def t_gone(b):
+    print('the connection goes away for 8 seconds in the middle of a file')
+    global URL
+    kind = type('G', (Gone,), {'asked': [], 'since': 0})
+    server = ThreadingHTTPServer(('127.0.0.1', 0), kind); server.daemon_threads = True; server.handle_error = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    old, URL = URL, f'http://localhost:{server.server_port}/'
+    try:
+        async with Phone(b) as p:
+            t = time.time(); await p.open('?mode=cpu'); s = time.time() - t; big = [a for a in kind.asked if a[0] == 'mbf.q8']
+            check('ready soon after it is back', s < 30, f'{s:.0f} s')
+            if BROWSER != 'webkit': check('goes on from where it stopped', len(big) == 2 and big[1][1] > 1000000, big) # (WebKit forgets what came before a break)
+    finally: URL = old; server.shutdown()
 
 
 async def t_badwifi(b):
