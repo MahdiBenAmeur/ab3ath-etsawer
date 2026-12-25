@@ -84,7 +84,7 @@ for r in "${LIST[@]}"; do
   adb shell pm clear $PKG > /dev/null; adb shell am set-debug-app --persistent $PKG
   adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
   adb logcat -c; adb reverse tcp:8080 tcp:8080 > /dev/null
-  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; stepstest) URL="http://localhost:8080/lab/steps.html?lab=$RUN&$QUERY";; kerneltest) URL="http://localhost:8080/lab/kernel.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
+  URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; stepstest) URL="http://localhost:8080/lab/steps.html?lab=$RUN&$QUERY";; kerneltest) URL="http://localhost:8080/lab/kernel.html?lab=$RUN&$QUERY";; piecestest) URL="http://localhost:8080/lab/pieces.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
   go() { adb shell "am start -a android.intent.action.VIEW $ON -d '$URL'" > /dev/null 2>&1; }
   HAND=""; if [[ "$QUERY" == *hand=1* ]]; then # a robot uses the app like a person: the photos must be in the phone's gallery
     [[ "$QUERY" == *fresh=1* ]] && { GALLERY=""; adb shell "rm -f /sdcard/DCIM/Camera/*.jpg"; } # photos written just now, every time

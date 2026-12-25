@@ -24,7 +24,7 @@ for i in $(seq 0 5 $CALM); do L=$(sysctl -n vm.loadavg | awk '{print int($2)}');
 node lab/server.mjs $LAB_ROOTS --photos "$LAB_PHOTOS" --http 8080 --log "$LOG" > /tmp/lab/$RUN.server.txt 2>&1 &
 SRV=$!; sleep 1
 bash lab/memwatch.sh "$RUN" "$MEM" & MW=$!
-URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; copytest) URL="http://localhost:8080/lab/copies.html?lab=$RUN&$QUERY";; smalltest) URL="http://localhost:8080/lab/small.html?lab=$RUN&$QUERY";; kerneltest) URL="http://localhost:8080/lab/kernel.html?lab=$RUN&$QUERY";; esac
+URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; copytest) URL="http://localhost:8080/lab/copies.html?lab=$RUN&$QUERY";; smalltest) URL="http://localhost:8080/lab/small.html?lab=$RUN&$QUERY";; kerneltest) URL="http://localhost:8080/lab/kernel.html?lab=$RUN&$QUERY";; piecestest) URL="http://localhost:8080/lab/pieces.html?lab=$RUN&$QUERY";; esac
 NUDGE=30; [ "$(uname -m)" = x86_64 ] && { NUDGE=170; URL="$URL&wait=560"; LAB_TIMEOUT=700; } # Intel Macs are slow: opening the page twice looks like a crash
 echo "== $RUN  $URL"; touch /tmp/lab-start
 show() { xcrun simctl openurl "$UDID" "$URL"; }

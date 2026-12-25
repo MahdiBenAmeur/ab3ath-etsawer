@@ -13,7 +13,7 @@ Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgon
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page), ownjpeg. This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
 """
-import asyncio, gzip, json, os, re, sys, threading, time
+import asyncio, gzip, json, os, re, sys, tempfile, threading, time
 from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.async_api import async_playwright
@@ -1130,6 +1130,62 @@ async def t_gone(b):
             t = time.time(); await p.open('?mode=cpu'); s = time.time() - t; big = [a for a in kind.asked if a[0] == 'mbf.q8']
             check('ready soon after it is back', s < 30, f'{s:.0f} s')
             if BROWSER != 'webkit': check('goes on from where it stopped', len(big) == 2 and big[1][1] > 1000000, big) # (WebKit forgets what came before a break)
+    finally: URL = old; server.shutdown()
+
+
+class Slow(BadWifi):
+    """The biggest file comes slowly: 200 KB every half second."""
+    asked = []; slow = True
+    def do_GET(self):
+        path = self.path.split('?')[0]; name = path.split('/')[-1]
+        if '/models/' not in path or name != 'mbf.q8': return super().do_GET()
+        with open(os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), path.lstrip('/')), 'rb') as f: data = f.read()
+        start = int((self.headers.get('Range') or 'bytes=0-')[6:].split('-')[0]); part = data[start:]; self.asked.append((name, start))
+        self.send_response(206 if start else 200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', str(len(part)))
+        if start: self.send_header('Content-Range', f'bytes {start}-{len(data) - 1}/{len(data)}')
+        self.end_headers()
+        try:
+            for k in range(0, len(part), 200000):
+                self.wfile.write(part[k:k + 200000]); self.wfile.flush()
+                if type(self).slow: time.sleep(.5)
+        except OSError: pass
+
+
+class Profile:
+    """A browser with a profile on the disk. Without one, WebKit forgets everything it saved when the page is left."""
+    def __init__(self, b): self.type = b.browser_type
+    async def new_context(self, **kw): return await self.type.launch_persistent_context(tempfile.mkdtemp(), **kw)
+
+
+PIECES = """async () => { let n = 0; for (const c of await caches.keys()) for (const r of await (await caches.open(c)).keys()) if (/[?]piece=/.test(r.url)) n++; return n; }"""
+WHOLE = """async () => { for (const c of await caches.keys()) for (const r of await (await caches.open(c)).keys()) if (/mbf[.]q8$/.test(r.url)) return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await (await caches.open(c)).match(r)).arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join(''); return ''; }"""
+async def t_pieces(b):
+    print('the page is closed in the middle of a slow download, and opened again')
+    global URL
+    import hashlib
+    kind = type('W', (Slow,), {'asked': [], 'slow': True})
+    server = ThreadingHTTPServer(('127.0.0.1', 0), kind); server.daemon_threads = True; server.handle_error = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    old, URL = URL, f'http://localhost:{server.server_port}/'
+    try:
+        async with Phone(Profile(b)) as p:
+            await p.open('?mode=cpu', ready=False); n = 0
+            for _ in range(32): # the whole file takes 9 seconds
+                n = await p.js(PIECES)
+                if n >= 2: break
+                await p.pg.wait_for_timeout(250)
+            check('a slow download is kept piece by piece', n >= 2, n)
+            await p.pg.close(); kind.asked.clear(); kind.slow = False; await p.new_page(); t = time.time(); await p.open('?mode=cpu'); s = time.time() - t
+            big = [a for a in kind.asked if a[0] == 'mbf.q8']; check('the next visit goes on from there', len(big) == 1 and big[0][1] >= 2 * 1048576, (big, f'{s:.0f} s'))
+            for _ in range(20):
+                left, whole = await p.js(PIECES), await p.js(WHOLE)
+                if whole and not left: break
+                await p.pg.wait_for_timeout(250)
+            with open(os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), 'models/mbf.q8'), 'rb') as f: want = hashlib.sha256(f.read()).hexdigest()
+            check('the file is right, and the pieces are gone', whole == want and left == 0, (whole[:8], want[:8], left))
+            i = await p.info(); check('the scanners start', bool(i['stats']))
+        kind.asked.clear()
+        async with Phone(b) as p: await p.open('?mode=cpu'); check('a fast download writes no pieces', await p.js(PIECES) == 0)
     finally: URL = old; server.shutdown()
 
 

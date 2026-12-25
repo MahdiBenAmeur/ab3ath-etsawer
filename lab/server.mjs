@@ -94,6 +94,15 @@ function handler(req, res) {
       return;
     }
   }
+  // a name with an s at the end (lives, nexts): the face model comes slowly, 200 KB every half second
+  if (/^\/[^/]*s\/models\/mbf\.q8$/.test(p)) {
+    const from = +((req.headers.range || '').match(/^bytes=(\d+)-/) || [0, 0])[1], part = body.subarray(from); let at = 0;
+    record({ kind: 'model', run: new URLSearchParams(lastAsked).get('lab'), data: { from } });
+    if (from) headers['content-range'] = `bytes ${from}-${body.length - 1}/${body.length}`;
+    res.writeHead(from ? 206 : 200, { ...headers, 'content-length': part.length });
+    const more = () => { if (res.destroyed) return; res.write(part.subarray(at, at + 200000)); at += 200000; if (at < part.length) setTimeout(more, 500); else res.end(); }; more();
+    return;
+  }
   headers['content-length'] = body.length;
   res.writeHead(200, headers);
   res.end(body);
