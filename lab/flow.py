@@ -834,6 +834,17 @@ async def t_looks(b):
             check('a look that never ends does not stop the scan', i['ok'] == 21 and await p.js("() => window.asked") == 1 and not p.errs, [i['ok'], await p.js("() => window.asked"), p.errs])
 
 
+async def t_firstslow(b):
+    print('one scanner is stuck at its first photo: in Safari the others go on')
+    if BROWSER != 'webkit': return
+    async with Phone(b, service_workers='block') as p: # 25 s, and the scanner cannot do anything else meanwhile, as on iOS 17.5
+        await patched(p, "  const t = now(), how = {};", "  const t = now(), how = {}; if (!self.did) { self.did = true; if (await navigator.locks.request('one-stuck', { ifAvailable: true }, async (l) => { if (l) new Promise(() => {}); return !!l; }) && !self.name) { const c = await caches.open('stuck'); if (!await c.match('/x')) { await c.put('/x', new Response('1')); const e = now() + 25000; while (now() < e); } } }")
+        await p.open('?mode=cpu&lanes=2'); await p.pg.wait_for_function("window.__ab3ath.S.engine.crew.length > 1 && window.__ab3ath.S.engine.crew.every((l) => l.ready)", timeout=60000)
+        await p.pg.set_input_files('#picker', p.files('meetup') + p.files('party', 14)); t = time.time(); await p.pg.wait_for_timeout(15000); n = await p.js("() => window.__ab3ath.S.scan.done")
+        check('photos are scanned while it is stuck', n >= 2, n); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=90000); i = await p.info()
+        check('and all of them in the end', i['ok'] == 21 and i['bad'] == 0 and not p.errs, [i['ok'], i['bad'], p.errs, round(time.time() - t)])
+
+
 async def t_slowpick(b):
     import tempfile
     print('somebody waited for Safari to convert a whole night: the scan says how it goes faster')
