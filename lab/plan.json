@@ -1,29 +1,31 @@
 {
  "refs": {
-  "next": "f2be2cfd997c491fea1428e5878a94e8159fd0ff",
-  "live": "10f2a91c8eb9a7dd02ffde2024813784c3370f17",
-  "gpu": "10f2a91c8eb9a7dd02ffde2024813784c3370f17"
+  "next": "8ba57325f3d12877ae5b9a5e29602a8b89beb2d2",
+  "live": "8ba57325f3d12877ae5b9a5e29602a8b89beb2d2",
+  "gpu": "8ba57325f3d12877ae5b9a5e29602a8b89beb2d2"
  },
  "ios": [],
  "mac": [],
  "android": [
   {
-   "api": "34",
-   "ram": "3072",
-   "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
-  },
-  {
-   "api": "34",
-   "ram": "2048",
-   "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
-  },
-  {
    "api": "36",
-   "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
+   "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
+  },
+  {
+   "api": "35",
+   "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
+  },
+  {
+   "api": "33",
+   "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
   },
   {
    "api": "34",
-   "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
+   "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
+  },
+  {
+   "api": "31",
+   "runs": "live|hand=1|hand1|chrome;live|hand=1|hand2|new"
   }
  ],
  "pick": [],
