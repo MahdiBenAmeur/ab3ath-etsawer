@@ -4,48 +4,33 @@
   "looks": "04e6b6d42cbbf7d5188bb8dd111218502ee15ec9",
   "calm": "aef9696a7b1ba500f1513dc5c9c5695f9505aead"
  },
- "ios": [
-  {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "17.5|iPhone 12 Pro|looks|n=100&ext=night.jpg&hold=1|many1;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many2;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many3;17.5|iPhone 12 Pro|looks|n=100&ext=night.jpg&hold=1|many4"
-  },
-  {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "18.6|iPhone 16|live|n=100&ext=night.jpg&hold=1|many1;18.6|iPhone 16|looks|n=100&ext=night.jpg&hold=1|many2;18.6|iPhone 16|looks|n=100&ext=night.jpg&hold=1|many3;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=1|many4"
-  }
- ],
+ "ios": [],
  "mac": [],
  "android": [
   {
    "api": "29",
    "ram": "2048",
-   "runs": "live|hand=1&many=1&plain=1|many1|new;looks|hand=1&many=1&plain=1|many2|new;calm|hand=1&many=1&plain=1|many3|new"
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;looks|hand=1&many=1&plain=1&small=1|many2|new;calm|hand=1&many=1&plain=1&small=1|many3|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "calm|hand=1&many=1&plain=1|many1|new;live|hand=1&many=1&plain=1|many2|new;looks|hand=1&many=1&plain=1|many3|new"
+   "runs": "calm|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new;looks|hand=1&many=1&plain=1&small=1|many3|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "looks|hand=1&many=1&plain=1|many1|new;calm|hand=1&many=1&plain=1|many2|new;live|hand=1&many=1&plain=1|many3|new"
+   "runs": "looks|hand=1&many=1&plain=1&small=1|many1|new;calm|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new"
   },
   {
    "api": "28",
    "ram": "2048",
-   "runs": "calm|hand=1&many=1&plain=1|many1|1465706;looks|hand=1&many=1&plain=1|many2|1465706;live|hand=1&many=1&plain=1|many3|1465706"
+   "runs": "calm|hand=1&many=1&plain=1&small=1|many1|1465706;looks|hand=1&many=1&plain=1&small=1|many2|1465706;live|hand=1&many=1&plain=1&small=1|many3|1465706"
   },
   {
-   "api": "29",
-   "ram": "2048",
-   "runs": "live|hand=1&many=1|many1|new;calm|hand=1&many=1|many2|new;looks|hand=1&many=1|many3|new"
-  },
-  {
-   "api": "33",
-   "runs": "live|hand=1&many=1&plain=1|many1|new;looks|hand=1&many=1&plain=1|many2|new"
+   "api": "34",
+   "ram": "3072",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;looks|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new;looks|hand=1&many=1&plain=1&small=1|many4|new"
   }
  ],
  "pick": [],
