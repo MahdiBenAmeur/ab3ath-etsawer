@@ -161,10 +161,10 @@ say whether it works, not how fast a real phone is.
 | iPhone (simulator) | Build | Result |
 |---|---|---|
 | iOS 16.4, iPhone 12 Pro | 60, 69, 75 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
-| iOS 17.5, iPhone 12 Pro | 58, 60, 66, 68, 75 | fine, also with 100 photos; before that fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
+| iOS 17.5, iPhone 12 Pro | 58, 60, 66, 68, 75, 76 | fine, also with 100 photos; before that fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
 | iOS 18.5, iPhone 16 | 60 | the copies for sending are right (scanning was last run with build 57, see the log) |
 | iOS 18.6, iPhone SE (3rd generation) | 60 | fine |
-| iOS 18.6, iPhone 16 | 66, 68, 75 | fine, also with 100 photos, HEIC, from the photo picker to the share sheet |
+| iOS 18.6, iPhone 16 | 66, 68, 75, 76 | fine, also with 100 photos, HEIC, from the photo picker to the share sheet |
 | iOS 26.0, iPhone 16 | 60 | fine, HEIC |
 | iOS 26.2, iPhone 17 | 60 | fine |
 | iOS 26.2, iPhone 12 Pro | 63 | fine, and everything back after a closed page |
@@ -379,4 +379,8 @@ All on 24 December 2026.
 - Is the scan slower with 75 on iOS 17.5? No. Photos 21 to 100 took 48 to 55 s in six runs without and 46 to 64 s in eight runs of
   75 (six of them 46 to 54); the two slow ones were slow in every step, also those that did not change. And no other step stalls: with
   the tiny picture nothing but that one first run has a step above 5 s.
-- Next: originals from an iPhone ("Current") without a small picture inside stay grey until they are scanned.
+- Round 76, version 76: an iPhone's original (HEIC) without a small copy inside, for example edited or saved by an app, is opened small
+  by the page like other photos without one; before it stayed grey until it was scanned. 100 HEIC photos made with `sips`, live 75 and
+  76 twice each. First 12 seen: iOS 17.5 15 and 17 -> 5 and 11 s, iOS 18.6 16 and 16 -> 9 and 12 s. Later ones and the whole scan are
+  about the same (17.5 74 and 88, 80 and 90 s; 18.6 82 and 94, 84 and 87 s). The same people, nothing lost. PC 273 of 273 and 188
+  of 188 (new test `original`). A photo straight from the camera has a small copy, for those nothing changes.
