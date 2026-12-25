@@ -359,3 +359,10 @@ All on 24 December 2026.
 - Round 72: every scanner in Safari opens a tiny picture of its own while the models are still coming (`firstPicture`). iOS 17.5,
   16 photos: slowest photo with it 0.2 to 0.7 s in 5 of 5 runs, without it 0.6 to 16.4 s, 3 of 5 above 3 s. The tiny picture itself took
   up to 5.4 s, during the loading. PC 273 of 273 and 185 of 185.
+- Round 73, final build 75 against live. iOS 17.5, 100 photos, 4 runs each: slowest photo with the tiny picture 0.3, 0.5, 0.8 and 5.3 s
+  (that one was the first run after the simulator started, and finding faces was slow in it as well), live 0.3, 0.9, 6.5 and 8.3 s. Twelve
+  pictures seen after 5, 5, 5 and 20 s, live 13 to 22 s. Whole scan 70 to 88 s, live 70 to 78 s: not faster, perhaps a little slower.
+  iOS 18.6, 2 runs each: first picture 1.5 s, live 5.5 and 6.1 s; scan 85 and 95 s, live 101 and 111 s. iOS 16.4, 16 photos, 3 runs each:
+  scan 84 to 96 s, live 85 to 123 s; one photo still took 6.4 s. The same people everywhere, nothing lost.
+- Without the tiny picture a photo took more than 3 s to open in about half of all runs on iOS 17.5, up to 52 s. With it 1 of 9, 5.3 s.
+- Round 74, final build 75: Android 13 and 16 fine (Android 16 all 100 seen after 3 s, as before). Android 9: the emulator did not start.
