@@ -727,14 +727,14 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
 let sideBySide = false;
 async function decode(file) {
-  const t = now(), size = await photoSize(file).catch(() => null);
+  const t = now(), size = await photoSize(file).catch(() => null); const zSize = now() - t; let zAsk = now();
   if (size && size.jpeg) {
     const frame = await openReduced(file, size).catch(() => null);
     if (frame) return workingCopy(frame, t);
   }
   let mine = false;
   if (sideBySide && navigator.locks) {
-    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file, size); }); }
+    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; const zLock = now() - zAsk; return openOne(file, size).then((d) => { Object.assign(d.z, { zSize, zLock }); return d; }); }); }
     catch (e) { if (mine) throw e; } // no locks on this page: go ahead without
   }
   return openOne(file, size);
@@ -747,10 +747,11 @@ async function openOne(file, size) {
   const long = size ? Math.max(size.w, size.h) : 0;
   if (SAFARI && long > WORK_MAX) Object.assign(how, { resizeWidth: Math.round(size.w * WORK_MAX / long), resizeQuality: 'medium' }); // it works out the height itself; 'low', the usual one, leaves jagged edges
   // respect the photo's EXIF rotation, or portrait shots are analysed sideways (faces lying down)
+  const z = {}, z0 = now(); const bytes = await file.arrayBuffer(); z.zRead = now() - z0; const z1 = now(); file = new Blob([bytes], { type: file.type }); await file.slice(0, 10).arrayBuffer(); z.zBlob = now() - z1; const z2 = now();
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image', ...how }); }
   catch (_) { bmp = await createImageBitmap(file, how).catch(() => createImageBitmap(file)); } // older browsers turn it without being told, and do not know the word
-  return workingCopy(bmp, t);
+  z.zBitmap = now() - z2; const z3 = now(); const d = workingCopy(bmp, t); d.work.getContext('2d').getImageData(0, 0, 1, 1); z.zDraw = now() - z3; d.z = z; return d;
 }
 function workingCopy(bmp, t) {
   const w0 = bmp.displayWidth || bmp.width, h0 = bmp.displayHeight || bmp.height;
@@ -883,7 +884,7 @@ let prevShot = null; // { sig, w, h, shot }. shot: the people of that photo, wit
 async function look(dec) {
   const { work, w, h } = dec, sig = dec.sig || signature(work, w, h);
   const same = !!prevShot && prevShot.w === w && prevShot.h === h && sigDiff(sig, prevShot.sig) < BURST_MAX_DIFF;
-  const x = { dec, same, shot: same ? prevShot.shot : {}, t: { decode: dec.ms } };
+  const x = { dec, same, shot: same ? prevShot.shot : {}, t: { decode: dec.ms, ...dec.z } };
   prevShot = { sig, w, h, shot: x.shot };
   if (!same) await find(x);
   return x;
