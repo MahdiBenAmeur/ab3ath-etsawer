@@ -1,0 +1,47 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>small pictures</title><pre id="o">working</pre>
+<script src="/lab/early.js"></script>
+<script>
+// How long the small pictures of a photo take (6 faces and a thumbnail), in as many scanners at once as the app has.
+// one: one after the other, as up to build 71. all: all saved at the same time. draw: only cutting them out. busy: other scanners calculate meanwhile
+const code = `
+const now = () => performance.now(), wait = (p) => p;
+const canvas = (w, h) => new OffscreenCanvas(w, h);
+let work;
+function cut(k, size) { const c = canvas(size, size); c.getContext('2d', { willReadFrequently: true }).drawImage(work, 100 + k * 150, 200, 260, 260, 0, 0, size, size); return c; }
+function thumb() { const c = canvas(420, 315); c.getContext('2d', { willReadFrequently: true }).drawImage(work, 0, 0, 420, 315); return c; }
+const save = (c) => c.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+const ways = {
+  draw: async () => { for (let k = 0; k < 6; k++) cut(k, 176).getContext('2d').getImageData(0, 0, 1, 1); thumb().getContext('2d').getImageData(0, 0, 1, 1); },
+  one: async () => { for (let k = 0; k < 6; k++) await save(cut(k, 176)); await save(thumb()); },
+  all: async () => { const l = []; for (let k = 0; k < 6; k++) l.push(save(cut(k, 176))); l.push(save(thumb())); await Promise.all(l); },
+};
+onmessage = async (e) => {
+  try {
+    if (!work) {
+      work = canvas(1600, 1200); const x = work.getContext('2d', { willReadFrequently: true }), d = x.createImageData(1600, 1200);
+      for (let i = 0; i < d.data.length; i += 4) { const p = i >> 2, a = p % 1600, b = p / 1600 | 0; d.data[i] = 128 + 90 * Math.sin(a / 40) + Math.random() * 20; d.data[i + 1] = 128 + 90 * Math.cos(b / 30); d.data[i + 2] = (a + b) / 12; d.data[i + 3] = 255; }
+      x.putImageData(d, 0, 0);
+    }
+    if (e.data.burn) { const t = now(); let s = 0; while (now() - t < e.data.burn) for (let i = 0; i < 1e5; i++) s += Math.sqrt(i); postMessage({ burnt: s > 0 }); return; }
+    const t = now(), list = [];
+    for (let r = 0; r < e.data.rounds; r++) { const t1 = now(); await ways[e.data.way](); list.push(now() - t1); }
+    list.sort((a, b) => a - b); postMessage({ mid: list[list.length >> 1], most: list[list.length - 1] });
+  } catch (err) { postMessage({ error: String(err) }); }
+};`;
+(async () => {
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), out = {};
+  const ask = (w, m) => new Promise((r) => { w.onmessage = (e) => r(e.data); w.onerror = (e) => r({ error: e.message }); w.postMessage(m); });
+  const N = Math.min(4, navigator.hardwareConcurrency || 4), W = Array.from({ length: N }, () => new Worker(url));
+  const show = () => { document.getElementById('o').textContent = JSON.stringify(out, null, 1); };
+  await Promise.all(W.map((w) => ask(w, { way: 'one', rounds: 3 })));
+  for (const turn of [1, 2]) for (const way of ['draw', 'one', 'all']) {
+    const f = (l) => l.map((x) => (x.error ? x.error : `${x.mid.toFixed(0)}/${x.most.toFixed(0)}`)).join(' ');
+    out[`${turn} ${way} alone`] = f([await ask(W[0], { way, rounds: 15 })]); show();
+    out[`${turn} ${way} x${N}`] = f(await Promise.all(W.map((w) => ask(w, { way, rounds: 15 })))); show();
+    // three scanners calculate without a break, one saves
+    let go = true; const burn = W.slice(1).map(async (w) => { while (go) await ask(w, { burn: 300 }); });
+    out[`${turn} ${way} busy`] = f([await ask(W[0], { way, rounds: 15 })]); go = false; await Promise.all(burn); show();
+  }
+  window.__out = out; if (window.__lab) { window.__lab.log('small', out); window.__lab.log('done', { ok: true, why: 'measured' }); }
+})();
+</script>

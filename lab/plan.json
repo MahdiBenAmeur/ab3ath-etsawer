@@ -2,18 +2,15 @@
  "refs": {
   "nextx": "0b29d1a3895f24327ae65d284129932138838ee6"
  },
- "ios": [],
- "mac": [],
- "android": [
+ "ios": [
   {
-   "api": "35",
-   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|firefox;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|firefox"
-  },
-  {
-   "api": "34",
-   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|firefox;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|firefox"
+   "os": "macos-15",
+   "pick": "",
+   "runs": "18.6|iPhone 16|smalltest|x=1|a;18.6|iPhone 16|smalltest|x=1|b;17.5|iPhone 12 Pro|smalltest|x=1|a"
   }
  ],
+ "mac": [],
+ "android": [],
  "pick": [],
  "words": []
 }
