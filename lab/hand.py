@@ -105,6 +105,15 @@ def pick():
         if places and not chosen:
             look('picker', seen); say('picker', screen=who, cells=len(places), first=places[0]['desc'] or places[0]['id'])
             files = 'documentsui' in who
+            counts = lambda seen: max([int(m.group()) for t in seen for m in [re.match(r'\d+(?= (photo|item|video))', t['desc'])] if m] or [0])
+            if 'google.android.photopicker' in who: # Android 16: it misses quick taps while it moves. Counts what is really chosen
+                for turn in range(9):
+                    seen = things(); H = max(t['y'] + t['h'] for t in seen); low = min([t['y'] for t in named(seen, r'^(Done|Deselect all)$')] or [H * 0.86]) - 20
+                    free = [c for c in apart(cells(seen, W)) if not marked(seen, c) and c['y'] + c['h'] // 2 < low]
+                    if counts(seen) >= N: break
+                    if not free: adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.65)), str(W // 2), str(int(H * 0.40)), '900'); time.sleep(1.5); continue
+                    for c in free[:min(4, N - counts(seen))]: adb('shell', 'input', 'tap', str(c['x'] + c['w'] // 2), str(c['y'] + c['h'] // 2)); time.sleep(0.8)
+                chosen = True; seen = things(); look('chosen', seen); say('chosen', chosen=counts(seen), cells=len(places)); continue
             for i, c in enumerate(places[:N]):
                 x, y = str(c['x'] + c['w'] // 2), str(c['y'] + c['h'] // 2)
                 if files and i == 0: adb('shell', 'input', 'swipe', x, y, x, y, '900')

@@ -334,6 +334,7 @@ def loaded(paths): return [{'name': os.path.basename(f), 'mimeType': 'image/jpeg
 
 async def t_changed(b):
     print('the phone changes the photos after they were chosen (Android 13 and newer make them again; Chrome then refuses to read them)')
+    if BROWSER == 'webkit': print(NO_DISK); return # (and an iPhone hands over copies that nobody changes)
     import tempfile, shutil
     async def night(ua, when, slow=True, n=7, disk=False):
         with tempfile.TemporaryDirectory() as d:
