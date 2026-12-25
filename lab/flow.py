@@ -13,7 +13,7 @@ Our own graphics engine on the chip of this PC (CHANNEL=chromium): chip, chipgon
 iPhone originals (HEIC): copies (JPEG copies made for sending), badcopy (that fails, or kills the page), ownjpeg. This PC cannot open
               HEIC, so these are JPEGs that say they are HEIC; the real thing is tested on Macs (lab/open.html)
 """
-import asyncio, json, os, re, sys, threading, time
+import asyncio, gzip, json, os, re, sys, threading, time
 from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.async_api import async_playwright
@@ -1042,6 +1042,38 @@ class BadWifi(SimpleHTTPRequestHandler):
             if name == FACES[-1] and first: self.wfile.write(part[:400000]); self.wfile.flush(); self.close_connection = True; self.connection.close(); return
             self.wfile.write(part)
         except OSError: pass
+
+
+class Squeezed(BadWifi):
+    """One file breaks off, and the rest of it comes out of a compressed copy, as GitHub answers a browser that takes those."""
+    asked = []; code = 206
+    def do_GET(self):
+        path = self.path.split('?')[0]; name = path.split('/')[-1]
+        if name != 'mbf.q8': return super().do_GET()
+        with open(os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), path.lstrip('/')), 'rb') as f: data = f.read()
+        start = int((self.headers.get('Range') or 'bytes=0-')[6:].split('-')[0]); first = name not in [a[0] for a in self.asked]
+        self.asked.append((name, start)); small = gzip.compress(data, 1)
+        if start: part = small[start:] if self.code == 206 else b''; self.send_response(self.code); self.send_header('Content-Encoding', 'gzip'); self.send_header('Content-Range', f'bytes {start}-{len(small) - 1}/{len(small)}' if part else f'bytes */{len(small)}')
+        else: part = data; self.send_response(200)
+        self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', str(len(part))); self.end_headers()
+        try: self.wfile.write(part[:900000] if first else part); self.wfile.flush()
+        except OSError: pass
+        if first: self.close_connection = True; self.connection.close()
+
+
+async def t_squeezed(b):
+    global URL
+    for code, what in ((206, 'a useless piece'), (416, 'nothing')):
+        print(f'the rest of a file is asked for, and {what} comes')
+        kind = type('S', (Squeezed,), {'asked': [], 'code': code})
+        server = ThreadingHTTPServer(('127.0.0.1', 0), kind); server.daemon_threads = True; server.handle_error = lambda *a: None
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        old, URL = URL, f'http://localhost:{server.server_port}/'
+        try:
+            async with Phone(b) as p:
+                t = time.time(); await p.open('?mode=cpu'); i = await p.info(); s = time.time() - t
+                check('starts anyway', i['stats'] and s < 40, (f'{s:.0f} s', kind.asked, '' if i['stats'] else i['log']))
+        finally: URL = old; server.shutdown()
 
 
 async def t_badwifi(b):

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 let lastAsked = '';
+const broken = new Set(), squeezed = {};
 
 const args = process.argv.slice(2);
 const opt = { root: {}, photos: '', port: 8443, http: 0, cert: '', key: '', log: '' };
@@ -37,6 +38,10 @@ function handler(req, res) {
     req.on('data', (d) => { body += d; });
     req.on('end', () => { try { record(JSON.parse(body)); } catch (_) { record({ kind: 'bad-log', body: body.slice(0, 500) }); } res.writeHead(204); res.end(); });
     return;
+  }
+  if (p === '/lab/rest') { // which kind of answer does this browser take for the rest of a file?
+    record({ kind: 'rest', run: url.searchParams.get('run'), data: { range: req.headers.range || '', takes: req.headers['accept-encoding'] || '' } });
+    res.writeHead(204); res.end(); return;
   }
   if (p === '/lab/photos.json') {
     const want = url.searchParams.get('ext');
@@ -69,6 +74,25 @@ function handler(req, res) {
   } else if (path.basename(file) === 'privacy.html') body = Buffer.from(body.toString('utf8').replaceAll('href="./"', `href="./${lastAsked}"`)); // the way back leads to the page that is being tested
   if (/gzip/.test(req.headers['accept-encoding'] || '') && /^(text|application\/(json|manifest))|svg/.test(headers['content-type'])) {
     body = zlib.gzipSync(body); headers['content-encoding'] = 'gzip';
+  }
+  // a version served under a name with an x at the end (livex, nextx) has a bad connection: the face model breaks off once, and the
+  // rest of it is answered as GitHub does: in plain bytes, or as a piece of the compressed copy when the browser takes that
+  if (/^\/[^/]*x\/models\/mbf\.q8$/.test(p)) {
+    const from = +((req.headers.range || '').match(/^bytes=(\d+)-/) || [0, 0])[1], takes = req.headers['accept-encoding'] || '';
+    record({ kind: 'model', run: new URLSearchParams(lastAsked).get('lab'), data: { from, takes } });
+    if (!broken.has(p + lastAsked)) {
+      broken.add(p + lastAsked);
+      res.writeHead(200, { ...headers, 'content-length': body.length }); res.write(body.subarray(0, 2000000), () => setTimeout(() => res.destroy(), 300));
+      return;
+    }
+    if (from) {
+      const zip = /gzip/.test(takes) && (squeezed[p] = squeezed[p] || zlib.gzipSync(body)), all = zip || body;
+      if (zip) headers['content-encoding'] = 'gzip';
+      if (from >= all.length) { res.writeHead(416, { ...headers, 'content-range': `bytes */${all.length}`, 'content-length': 0 }); res.end(); return; }
+      const part = all.subarray(from);
+      res.writeHead(206, { ...headers, 'content-range': `bytes ${from}-${all.length - 1}/${all.length}`, 'content-length': part.length }); res.end(part);
+      return;
+    }
   }
   headers['content-length'] = body.length;
   res.writeHead(200, headers);

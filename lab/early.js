@@ -45,6 +45,7 @@
     cores: navigator.hardwareConcurrency, ram: navigator.deviceMemory, share: has(function () { return navigator.canShare; }),
     imageDecoder: typeof ImageDecoder, screen: screen.width + 'x' + screen.height + '@' + window.devicePixelRatio
   });
+  if (window.fetch) fetch('/lab/rest?run=' + encodeURIComponent(LAB.run), { headers: { Range: 'bytes=5-' }, cache: 'no-store' }).catch(function (e) { LAB.log('rest', String(e)); });
   if (navigator.gpu) {
     navigator.gpu.requestAdapter().then(function (a) {
       if (!a) { LAB.log('gpu', 'no adapter'); return; }
