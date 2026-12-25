@@ -50,7 +50,7 @@ async function put(name, bytes, at = 0) {
   }
   try {
     await out.truncate(at);
-    if (await out.write(bytes, { at }) !== bytes.byteLength) throw new Error('the disk is full');
+    if (await out.write(new Uint8Array(bytes.buffer || bytes), { at }) !== bytes.byteLength) throw new Error('the disk is full');
   } finally { await out.close(); }
   return entry;
 }
