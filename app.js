@@ -281,6 +281,7 @@ const OWN_COPY = /Android/.test(navigator.userAgent);
 const Night = {
   id: '', found: null, worker: null, off: false, timer: 0, asked: 0, waiting: new Map(),
   hoping: new Map(), // photos the scanner could not open, until their copy is there
+  slowest: 0, since: 0, // our own copies: how long reading took, and when it began
   falls: 0, // how often in a row the phone closed the page in the middle of this night's work
   /** The night of this tab. It is still known after the phone closed the page. */
   get mine() { try { return sessionStorage.getItem('ab3ath:night') || ''; } catch (_) { return ''; } },
@@ -295,7 +296,7 @@ const Night = {
         if (a.full) logEvent('No more photos are kept: ' + a.full);
         const p = a.copied && a.night === this.id && S.photos.find((x) => x.id === a.copied);
         if (p) p.shareFile = forSending(p.id, a.file, 'image/jpeg'); // the one on disk: the one in memory can go
-        if (a.kept && a.night === this.id) this.has(a.kept, a.file);
+        if (a.kept && a.night === this.id) this.has(a.kept, a.file, a.read);
         this.answer(a.ask, a);
       };
       this.worker.onerror = (e) => { if (e.preventDefault) e.preventDefault(); this.stop((e && e.message) || 'it stopped'); };
@@ -310,13 +311,16 @@ const Night = {
   },
   answer(ask, a) { const done = this.waiting.get(ask); this.waiting.delete(ask); if (done) done(a); },
   /** This photo is on disk: from now on that is the one to scan and to send. */
-  has(id, file) {
+  has(id, file, read = 0) {
     const p = S.photos.find((x) => x.id === id), hope = this.hoping.get(id);
     if (p && file) {
       if (p.shareFile && p.shareFile.size === p.file.size) p.shareFile = forSending(id, file, p.file.type || 'image/jpeg'); // (not when it is a JPEG copy)
       p.file = new File([file], p.file.name, { type: p.file.type });
     }
-    if (p) p.settled = true;
+    if (p) { p.settled = true; p.ours = !!file; }
+    if (p && !file) logEvent(`Photo ${id}: no copy of our own${read ? `, it could not be read after ${read} ms` : ''}`);
+    this.slowest = Math.max(this.slowest, read);
+    if (this.slowest && S.photos.every((x) => x.settled)) { logEvent(`Our own copies: all photos read after ${this.slowest} ms, on disk after ${Date.now() - this.since} ms`); this.slowest = 0; }
     this.hoping.delete(id);
     if (hope) hope(!!(p && file));
   },
@@ -344,6 +348,7 @@ const Night = {
       this.tell({ open: this.id, bytes: photos.reduce((s, p) => s + p.file.size, 0) });
     }
     this.write(); // the list first, then the photos
+    if (!this.slowest) this.since = Date.now();
     for (const p of photos) this.tell({ photo: p.id, file: p.file, back: OWN_COPY });
   },
   note(note) { if (this.id) this.tell({ note }); },
@@ -415,7 +420,7 @@ const Night = {
     S.excluded = new Map(rest.excluded.map(([k, list]) => [k, new Set(list)])); S.sent = new Map(rest.sent.map(([k, list]) => [k, new Set(list)]));
     for (const { id: n, file, copy, error, seen } of photos) {
       const p = asPhoto(n, file);
-      p.settled = true; // it comes from there
+      p.settled = p.ours = true; // it comes from there
       if (copy) p.shareFile = forSending(n, copy, 'image/jpeg');
       p.error = error;
       if (seen) {
@@ -508,7 +513,7 @@ function pickHint() {
   const steps = [
     ...(iosVersion >= 26 ? [['Choose photos below, then tap ', dots(), ` ${at('left')}`], ['Tap ', b(OPTIONS)]]
       : iosVersion === 18 ? [['Choose photos below, then tap ', switches(), ` ${at('right')}`]]
-      : [['Choose photos below, then tap ', b(OPTIONS), ' at the bottom']]),
+      : [['Choose photos below, then tap ', b(OPTIONS), ` ${at('left')}`]]),
     ['Scroll to the last list and tap ', b(CURRENT)],
     ['Close it at the top and pick your photos'],
   ];
@@ -1063,6 +1068,8 @@ function shareGroup(g, btn) {
   return navigator.share({ files }).then(went).catch((e) => {
     if (e && e.name === 'AbortError' && /failed/i.test(e.message)) { // not the person: Chrome could not read a photo back. It can the next time
       logEvent(`Share failed: ${who}: ${e.message}`);
+      Promise.all(slice.map((p, i) => files[i].arrayBuffer().then((b) => (b.byteLength === files[i].size ? '' : 'short'), (err) => err.name).then((bad) => bad && `${p.id} ${bad} (${p.ours ? 'our copy' : 'as chosen'})`)))
+        .then((bad) => logEvent(`Read again: ${bad.filter(Boolean).join(', ') || 'all of them'}`));
       toast('Your browser could not pass the photos on. Tap Send again.');
     }
     else if (e && e.name === 'AbortError') {

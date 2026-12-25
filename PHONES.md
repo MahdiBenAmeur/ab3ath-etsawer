@@ -24,8 +24,8 @@ can change it: the switch for it is an internal one of Safari. What helps:
 
 - Scanning starts with the first batch, and more photos can be added while it runs.
 - The person can switch the converting off in the photo picker. iOS 26 and 27: `•••` at the bottom left, Options, Format:
-  Current. iOS 18: the button with two switches at the bottom right (it has no word on it), Format: Current. iOS 17: Options,
-  Format: Current. "Make choosing photos much faster" on the first screen shows the taps of that iPhone, in the words of its
+  Current. iOS 18: the button with two switches at the bottom right (it has no word on it), Format: Current. iOS 17: Options
+  at the bottom left, Format: Current. "Make choosing photos much faster" on the first screen shows the taps of that iPhone, in the words of its
   language, until the first unconverted photo arrives. Build 63.
   Once is enough: the iPhone remembers it, also after Safari was closed.
 - ab3ath reads HEIC as it is, and makes full-size JPEG copies for sending in the background, those of the
@@ -64,7 +64,8 @@ found in them, their JPEG copies and what was named, hidden and sent in the brow
 - Checked in Safari on iOS 27.2 (simulator): Safari closed, opened again, all 8 photos and faces were back, and the share sheet
   took 5 of them (31 MB) from the phone's own copy. Killing only the page left that Safari on a white screen before it asked
   for ab3ath at all.
-- And as an iPhone 12 Pro with iOS 26.2 (simulator): page killed, everything back after 6 seconds; Safari closed, after 12.
+- The same on an iPhone 12 Pro with iOS 26.2 (page killed: back after 6 seconds; Safari closed: 12), an iPhone 12 Pro with
+  iOS 17.5 (6 and 10) and an iPhone 16 with iOS 18.6 (8 and 13). All simulators.
 - Private tabs in Safari have no such folder, and a full phone has no room. Then ab3ath works as before.
 
 ## Browsers that cannot send
@@ -103,8 +104,12 @@ screen, and the button opens a browser that can. Sorting the photos works in the
   ([navigator_share.cc](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/modules/webshare/navigator_share.cc)),
   while its `canShare` says yes. Build 63 answered "Sharing did not work. Try again." every time to seven photos of 12 MB.
   Build 64 counts the megabytes too: four go, then three. One photo over 50 MB cannot be sent from there at all; it goes last and ab3ath says so.
-- **Send did nothing, once, on Android 14.** Chrome could not read a photo back ("Failed to receive blob" in the phone's log) and
-  reports that like a person who changed their mind. Build 64 asks for another tap.
+- **On Android 14, photos became unreadable a few seconds after they were chosen.** The photo picker's files get a new time of
+  change while the phone is busy, and Chrome then refuses to read them for good (`ERR_UPLOAD_FILE_CHANGED`). In the app: "The
+  source image could not be decoded" during the scan, or "Share failed" on every tap, because one such photo stops the whole
+  share. With 12 photos of 12 MB, build 64 could not send in 3 of 4 runs, and could not scan 4 of the 12 photos in 2 of them.
+  Build 65 goes on with its own copy of every photo (`engine/keep.js`), and reads them all at once before it writes them: a
+  first version read and wrote one after the other, and photo 9 was gone when its turn came after 5.9 seconds.
 - **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
   iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
   below 16 MB, WhatsApp's limit for one photo.
@@ -182,5 +187,8 @@ All on 24 December 2026.
   8 photos: fine, 759 MB at most. The real picker on iOS 27.2: 1.09 s per photo converted, 0.47 s with "Current".
 - Round 22, Android 12 (Chrome 91) and 16 the same; iOS 18.6 from the real picker to the share sheet, 6 HEIC photos saved.
 - Round 23, build 62, pages and browsers killed on purpose, see "When the phone closes the page".
-- Rounds 24 and 25, the new graphics engine (build 65 to be) on iOS 18.6, 26.1 and 27.2 and on Android 8, 9, 12, 14 and 16: all scan, on the CPU,
+- Rounds 24 and 25, the new graphics engine (a later build) on iOS 18.6, 26.1 and 27.2 and on Android 8, 9, 12, 14 and 16: all scan, on the CPU,
   as these have no graphics chip. The share that failed by itself on Android 14 turned up here, and with it the 50 MB limit.
+- Rounds 26 to 28 and 31, photos of 12 MB on Android 11 and 13 to 16: this is how the 50 MB limit and the changing photos were
+  found. 11, 13, 15 and 16 were fine with build 64 already, 14 was not.
+- Rounds 29 and 30, from the real photo picker to a closed Safari on iOS 18.6 (iPhone 16) and 17.5 (iPhone 12 Pro): all there.
