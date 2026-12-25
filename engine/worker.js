@@ -902,7 +902,7 @@ let prevShot = null; // { sig, w, h, shot }. shot: the people of that photo, wit
 async function look(dec) {
   const { work, w, h } = dec, sig = dec.sig || signature(work, w, h);
   const same = !!prevShot && prevShot.w === w && prevShot.h === h && sigDiff(sig, prevShot.sig) < BURST_MAX_DIFF;
-  const x = { dec, same, shot: same ? prevShot.shot : {}, t: { decode: dec.ms } };
+  const x = { dec, same, shot: same ? prevShot.shot : {}, t: { decode: dec.ms, zFirst: prof.firstPicture || 0 } };
   prevShot = { sig, w, h, shot: x.shot };
   if (!same) await find(x);
   return x;
