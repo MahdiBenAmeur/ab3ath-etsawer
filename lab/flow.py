@@ -827,6 +827,11 @@ async def t_looks(b):
             try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t')[85].querySelector('img')", timeout=20000); came = True
             except Exception: came = False
             check('and what comes on the screen later', came, round(time.time() - t, 1))
+        async with Phone(b, service_workers='block') as p: # the page never gets its photo open: the scanners go on
+            await p.open('?mode=cpu&lanes=2'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'")
+            await p.js("() => { window.asked = 0; const never = () => { window.asked++; return new Promise(() => {}); }; window.createImageBitmap = never; if (window.ImageDecoder) window.ImageDecoder = function () { this.decode = never; this.close = () => {}; }; }")
+            await p.pg.set_input_files('#picker', many[:20] + files[2:3]); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=90000); i = await p.info()
+            check('a look that never ends does not stop the scan', i['ok'] == 21 and await p.js("() => window.asked") == 1 and not p.errs, [i['ok'], await p.js("() => window.asked"), p.errs])
 
 
 async def t_slowpick(b):
