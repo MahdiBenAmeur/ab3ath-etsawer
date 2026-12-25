@@ -307,3 +307,19 @@ All on 24 December 2026.
   of one evening each, 823 people with the face hidden, is the same person the most alike by outfit (`lab/fiteval.py`)? 657 now, 654
   with 192 x 96, 653 with 224 x 112, 611 with 160 x 80. In the seven harder sets 202 become 191, and all outfits look a little
   less alike, so the limits in `engine/group.js` would have to move as well. Left as it is: finding everybody matters more.
+- Round 60, version 71 with 100 photos on phones it had not seen. iOS 18.5, 18.6 (iPhone SE), 26.2 and 27.2: all scanned, the same 452 faces
+  and 9 people, 68, 71, 100 and 80 s. Android 11, 12 and 16 with 3 GB, by hand from the gallery to a friend: all right, and everything back
+  after the browser was closed. iOS 26.0 cannot be had from Apple any more.
+- Version 73: a first download that takes longer than 4 s is kept on the phone, one megabyte at a time (`?piece=` in the models' cache), and the
+  next visit goes on from there. Until now a page closed halfway through the 44 MB face model started over. Fast downloads write no pieces.
+  Its first two forms saved the face model as an empty file, never live: the scanner takes the memory as soon as it has the file, and the
+  saving waited for something first. The test `badwifi` found it in Chrome, `lab/pieces.html` in Safari 17.5, which takes its copy only when
+  the saving starts. So: start saving at once, tidy up afterwards.
+- Round 61, `lab/pieces.html` (the page is closed after 2 MB and opened again): goes on at 2 MB on iOS 17.5 and 18.6, Android 9, 13 and 16.
+  100 photos by hand on Android 8, 9 and 10 (2 GB): in the app after 1.4, 2.5 and 3.8 s, scanned, sent, and back after a closed page.
+  (Before Android 11 the gallery has to be told about photos that a test puts there.)
+- Round 63, the final build 73: goes on at 2 MB and saves the whole file on iOS 17.5 (3 of 3), 18.6 (2 of 2), Android 9, 13 and 16. A broken
+  connection on the three Androids and 100 photos on iOS 17.5 and on Android 13 (Chrome 109, by hand, in the app after 0.8 s): fine.
+- The PC's own connection was nearly gone for hours, and tests hung because each run fetched the runtime anew. `lab/library.server.py` now
+  fetches it once, however long it takes, and keeps it in memory for all runs (`LIB=http://127.0.0.1:8790`).
+- Still open: Chrome 109 and 124 give the first woman 12 or 13 photos of somebody else in a similar blue suit, seen without a face.
