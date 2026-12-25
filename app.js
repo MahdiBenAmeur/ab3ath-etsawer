@@ -633,7 +633,15 @@ function preview(bytes) {
 }
 /** On Android the photos are being copied at the same time (engine/keep.js), and whoever reads them as well waits behind that. So
  *  the copier says how each one begins, and only what it did not say for a while is read here. */
+const TRY = new URLSearchParams(location.search).get('small'); // read, open, show: how far it goes
+async function tryHeic(p) {
+  const { smallHeic } = await import('./engine/small.js?v=' + BUILD), picture = await smallHeic(p.file);
+  if (!picture || TRY === 'read') return;
+  if (TRY === 'show') { showPreview(p, { picture, turn: 0 }); return; }
+  const url = URL.createObjectURL(picture), img = new Image(); img.src = url; await img.decode().catch(() => {}); URL.revokeObjectURL(url);
+}
 async function previews(photos) {
+  if (TRY) { for (const p of photos) if (isHeic(p.file)) tryHeic(p).catch(() => {}); return; }
   if (OWN_COPY && !Night.off) await new Promise((r) => setTimeout(r, 4000));
   for (const p of photos) {
     if (!p.tile || p.tile.firstChild || isHeic(p.file)) continue; // (an iPhone's originals have one as well, but opening it slows the scan down)
