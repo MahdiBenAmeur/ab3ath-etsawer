@@ -692,7 +692,7 @@ async function openOne(file, size) {
   /* Safari unpacks a photo above 5 megapixels at a half, a quarter or an eighth of its size, but only when it is asked for a small
    * picture straight away (WebKit's BitmapImageDescriptor.cpp). A 24 megapixel photo then takes 6 MB of memory instead of 98. */
   const long = size ? Math.max(size.w, size.h) : 0;
-  if (SAFARI && long > WORK_MAX) how.resizeWidth = Math.round(size.w * WORK_MAX / long); // it works out the height itself
+  if (SAFARI && long > WORK_MAX) Object.assign(how, { resizeWidth: Math.round(size.w * WORK_MAX / long), resizeQuality: 'high' }); // it works out the height itself; 'low', the usual one, leaves jagged edges
   // respect the photo's EXIF rotation, or portrait shots are analysed sideways (faces lying down)
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image', ...how }); }
