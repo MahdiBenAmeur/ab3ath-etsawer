@@ -5,9 +5,9 @@
  },
  "ios": [
   {
-   "os": "macos-26",
+   "os": "macos-15",
    "pick": "",
-   "runs": "26.5|iPhone 12 Pro|live|n=24&ext=night.jpg&hold=5|many0;26.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=5|many1;26.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=5|many1;26.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=5|many2;26.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=5|many2;26.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=5|many3;26.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=5|many3"
+   "runs": "18.6|iPhone 16|kerneltest|x=1|a;18.6|iPhone 16|kerneltest|x=1|b;17.5|iPhone 12 Pro|kerneltest|x=1|a"
   }
  ],
  "mac": [],

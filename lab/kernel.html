@@ -1,0 +1,52 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>kernel</title><pre id="o">working</pre>
+<script src="/lab/early.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.wasm.min.js"></script>
+<script>
+/* How fast can a phone's processor do the sum that takes most of a scan (a 1 x 1 convolution)? A hand-made WebAssembly loop:
+ * MR pixels x 8 output channels at a time, K input channels. In thousand millions of multiply-adds a second. */
+function build(MR, fused) {
+  const leb = (n) => { const o = []; do { let b = n & 127; n >>>= 7; if (n) b |= 128; o.push(b); } while (n); return o; };
+  const sleb = (n) => { const o = []; for (;;) { const b = n & 127; n >>= 7; if ((n === 0 && !(b & 64)) || (n === -1 && (b & 64))) { o.push(b); return o; } o.push(b | 128); } };
+  const vec = (l) => [...leb(l.length), ...l.flat()], str = (s) => vec([...s].map((c) => c.charCodeAt(0))), sec = (id, b) => [id, ...leb(b.length), ...b];
+  const get = (i) => [0x20, ...leb(i)], set = (i) => [0x21, ...leb(i)], tee = (i) => [0x22, ...leb(i)], i32 = (n) => [0x41, ...sleb(n)], simd = (n) => [0xfd, ...leb(n)];
+  // params: a (pixels, interleaved MR at a time), b (weights, 8 at a time), c (out), K. locals: acc 2 x MR, b0, b1, splat
+  const A = 0, B = 1, C = 2, K = 3, acc = (r, j) => 4 + r * 2 + j, b0 = 4 + MR * 2, b1 = b0 + 1, x = b0 + 2, code = [];
+  const load = (p, off) => [...get(p), ...simd(0x00), 4, ...leb(off)], store = (off) => [...simd(0x0b), 4, ...leb(off)];
+  for (let r = 0; r < MR; r++) for (let j = 0; j < 2; j++) code.push(...load(C, (r * 2 + j) * 16), ...set(acc(r, j)));
+  code.push(0x03, 0x40, ...load(B, 0), ...set(b0), ...load(B, 16), ...set(b1));
+  for (let r = 0; r < MR; r++) {
+    code.push(...get(A), ...simd(0x09), 2, ...leb(r * 4), ...set(x));
+    for (let j = 0; j < 2; j++) code.push(...(fused ? [...get(x), ...get(j ? b1 : b0), ...get(acc(r, j)), ...simd(0x105)] : [...get(acc(r, j)), ...get(x), ...get(j ? b1 : b0), ...simd(0xe6), ...simd(0xe4)]), ...set(acc(r, j)));
+  }
+  code.push(...get(A), ...i32(MR * 4), 0x6a, ...set(A), ...get(B), ...i32(32), 0x6a, ...set(B), ...get(K), ...i32(-1), 0x6a, ...tee(K), 0x0d, 0, 0x0b);
+  for (let r = 0; r < MR; r++) for (let j = 0; j < 2; j++) code.push(...get(C), ...get(acc(r, j)), ...store((r * 2 + j) * 16));
+  const body = [...leb(1), ...leb(MR * 2 + 3), 0x7b, ...code, 0x0b];
+  return new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, ...sec(1, vec([[0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 0]])), ...sec(3, [1, 0]), ...sec(5, [1, 0, 32]), ...sec(7, vec([[...str('m'), 2, 0], [...str('k'), 0, 0]])), ...sec(10, vec([[...leb(body.length), ...body]]))]);
+}
+const out = {};
+(async () => {
+for (const [MR, fused] of [[2, 0], [4, 0], [6, 0], [8, 0], [4, 1], [6, 1], [8, 1]]) {
+  const name = `${MR} x 8${fused ? ' fused' : ''}`;
+  try {
+    const { m, k } = new WebAssembly.Instance(new WebAssembly.Module(build(MR, fused))).exports, f = new Float32Array(m.buffer), Kc = 64;
+    const b = 65536, c = 196608; for (let i = 0; i < Kc * MR; i++) f[i] = Math.sin(i); for (let i = 0; i < Kc * 8 * 8; i++) f[b / 4 + i] = Math.cos(i) * 1e-3;
+    if (MR === 4 && !fused) { // is the sum right?
+      f.fill(0, c / 4, c / 4 + 32); k(0, b, c, Kc); let want = 0; for (let q = 0; q < Kc; q++) want += f[q * 4 + 1] * f[b / 4 + q * 8 + 5]; out.right = Math.abs(want - f[c / 4 + 8 + 5]) < 1e-5;
+    }
+    let best = 1e9; for (let r = 0; r < 12; r++) { const t = performance.now(); for (let n = 0; n < 40000; n++) k(0, b + (n & 7) * Kc * 32, c, Kc); best = Math.min(best, performance.now() - t); }
+    out[name] = +(40000 * Kc * MR * 8 / best / 1e6).toFixed(1);
+  } catch (e) { out[name] = String(e).slice(0, 80); }
+}
+// the library with the same sum (8 layers of 64 to 64 channels), and with the other kind of layer the outfit model has (3 x 3, each channel for itself)
+try {
+  ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';
+  for (const [n, sums] of [['pw64', 67.1], ['dw64', 9.4]]) {
+    const s = await ort.InferenceSession.create(`/lab/${n}.onnx`, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); let best = 1e9;
+    for (let r = 0; r < 12; r++) { const t = performance.now(); for (let i = 0; i < 10; i++) await s.run({ crops: new ort.Tensor('float32', new Float32Array(131072).fill(0.5), [1, 64, 64, 32]) }); best = Math.min(best, performance.now() - t); }
+    out['library ' + n] = +(sums * 10 / best / 1e3).toFixed(1);
+  }
+} catch (e) { out.library = String(e).slice(0, 200); }
+document.getElementById('o').textContent = JSON.stringify(out, null, 1); window.__out = out;
+if (window.__lab) { window.__lab.log('small', out); window.__lab.log('done', { ok: true, why: 'measured' }); }
+})();
+</script>
