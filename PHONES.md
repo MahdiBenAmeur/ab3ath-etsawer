@@ -365,4 +365,8 @@ All on 24 December 2026.
   iOS 18.6, 2 runs each: first picture 1.5 s, live 5.5 and 6.1 s; scan 85 and 95 s, live 101 and 111 s. iOS 16.4, 16 photos, 3 runs each:
   scan 84 to 96 s, live 85 to 123 s; one photo still took 6.4 s. The same people everywhere, nothing lost.
 - Without the tiny picture a photo took more than 3 s to open in about half of all runs on iOS 17.5, up to 52 s. With it 1 of 9, 5.3 s.
-- Round 74, final build 75: Android 13 and 16 fine (Android 16 all 100 seen after 3 s, as before). Android 9: the emulator did not start.
+- Round 74, final build 75: Android 13 and 16 fine (Android 16 all 100 seen after 3 s, as before). Android 9: no
+  result, today's Chromium cannot be installed there any more; it has to be 1465706 (version 138).
+- Version 75 is live since 25 Dec 2026. Real site, on the PC: Chrome and WebKit open it, scan 18 photos and send them, no errors.
+- Next: the same on Android 9 with version 138; why iOS 17.5 scans a little slower while the page opens photos itself; originals from an
+  iPhone ("Current") without a small picture inside stay grey until they are scanned.
