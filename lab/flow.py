@@ -790,6 +790,33 @@ async def t_previews(b):
             await p.done(); i = await p.info(); check('the scan is as always', i['ok'] == len(src) and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
 
 
+async def t_looks(b):
+    print('photos without a small picture of their own are seen before the scanner is ready')
+    import tempfile, io
+    from PIL import Image, ImageDraw
+    def photo(w, h, turned=0, kind='JPEG'): # red at the upper left once it is upright
+        im = Image.new('RGB', (w, h), (30, 60, 200)); ImageDraw.Draw(im).rectangle([0, 0, w // 2, h // 2], fill=(220, 30, 30)); ex = Image.Exif()
+        if turned: im = im.rotate({6: 90, 3: 180, 8: -90}[turned], expand=True); ex[0x112] = turned
+        out = io.BytesIO(); im.save(out, kind, **({'exif': ex.tobytes(), 'quality': 90} if turned else {})); return out.getvalue()
+    made = {'a.jpg': photo(4000, 3000), 'b.jpg': photo(3000, 4000), 'c.jpg': photo(3000, 4000, 6), 'd.jpg': photo(4000, 3000, 3), 'e.jpg': photo(3000, 4000, 8), 'f.png': photo(1170, 2532, 0, 'PNG'), 'g.jpg': photo(640, 480), 'h.jpg': photo(1600, 1200)}
+    with tempfile.TemporaryDirectory() as d:
+        for n, data in {**made, 'z.jpg': made['a.jpg'][:300]}.items(): open(os.path.join(d, n), 'wb').write(data)
+        files = [os.path.join(d, n) for n in sorted(os.listdir(d))]
+        for ua in (None, ANDROID % ('', '')):
+            if ua and BROWSER == 'webkit': continue
+            async with Phone(b, service_workers='block', **({'user_agent': ua} if ua else {})) as p:
+                go = asyncio.Event()
+                async def late(r): await go.wait(); await r.continue_()
+                await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); await p.pg.set_input_files('#picker', files + p.files('meetup')); t = time.time()
+                await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 15", timeout=15000); took = round(time.time() - t, 1); await p.pg.wait_for_timeout(500)
+                seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); if (!i) return null; const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = i.naturalWidth; c.height = i.naturalHeight; k.drawImage(i, 0, 0);
+                    const red = (x, y) => { const v = k.getImageData(c.width * x | 0, c.height * y | 0, 1, 1).data; return v[0] > v[2] ? 1 : 0; }; return [c.width > c.height, [red(.2, .2), red(.8, .2), red(.2, .8), red(.8, .8)].join(''), Math.max(c.width, c.height)]; })""")
+                check('all of them, while nothing can be scanned', took < 12 and all(seen[:8]) and all(seen[9:]) and await p.js("() => window.__ab3ath.S.scan.done") == 0, [took, sum(x is not None for x in seen)])
+                check('upright, whatever the camera did', all(x[1] == '1000' for x in seen[:8]), seen[:8])
+                check('small, and nothing for the broken one', all(x[2] <= 700 for x in seen if x) and seen[8] is None, [max(x[2] for x in seen if x), seen[8]])
+                go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 15 and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
+
+
 async def t_slowpick(b):
     import tempfile
     print('somebody waited for Safari to convert a whole night: the scan says how it goes faster')

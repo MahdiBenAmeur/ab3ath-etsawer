@@ -1,18 +1,29 @@
 {
  "refs": {
-  "live": "47b233e7a6b1720bfdcee71b9ba1b3630ae59e5e",
-  "next": "082f17e7463f8edc450ebb47e54ad844e512f505"
+  "live": "ffcff44a18117e03e6356ccaa77fc32214bfbca5",
+  "next": "caacbb1915c3fee422b2b7a8675c3d0d7db6a86f"
  },
- "ios": [],
+ "ios": [
+  {
+   "os": "macos-15",
+   "pick": "",
+   "runs": "17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=8|many1;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=8|many2;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=8|many1;18.6|iPhone 16|next|n=100&ext=night.jpg&hold=8|many2"
+  }
+ ],
  "mac": [],
  "android": [
   {
-   "api": "36",
-   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live74|chrome"
+   "api": "33",
+   "runs": "live|hand=1&many=1&plain=1|many1|chrome;next|hand=1&many=1&plain=1|many2|chrome"
   },
   {
-   "api": "35",
-   "runs": "trace|https://mahdibenameur.github.io/ab3ath-etsawer/|live74|chrome"
+   "api": "36",
+   "runs": "live|hand=1&many=1&plain=1|many1|chrome;next|hand=1&many=1&plain=1|many2|chrome"
+  },
+  {
+   "api": "29",
+   "ram": "2048",
+   "runs": "live|hand=1&many=1&plain=1|many1|new;next|hand=1&many=1&plain=1|many2|new"
   }
  ],
  "pick": [],
