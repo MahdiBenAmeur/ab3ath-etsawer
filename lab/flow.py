@@ -815,6 +815,18 @@ async def t_looks(b):
                 check('upright, whatever the camera did', all(x[1] == '1000' for x in seen[:8]), seen[:8])
                 check('small, and nothing for the broken one', all(x[2] <= 700 for x in seen if x) and seen[8] is None, [max(x[2] for x in seen if x), seen[8]])
                 go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 15 and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
+        many = []
+        for k in range(90): many.append(os.path.join(d, f'n{k:02}.jpg')); open(many[-1], 'wb').write(made['a.jpg'])
+        async with Phone(b, service_workers='block') as p:
+            await patched(p, 'async function decode(file) {', "async function decode(file) {\n  self.slow = (self.slow || 0) + 1; if (self.slow > 2) await new Promise((r) => setTimeout(r, 6000));")
+            await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', many)
+            await p.pg.wait_for_function("window.__ab3ath.S.scan.done >= 1", timeout=30000); await p.js("() => { window.__ab3ath.S.engine.state = 'loading'; }"); await p.pg.wait_for_timeout(5000)
+            n = await p.js("() => { const has = (t) => !!t.querySelector('img'), see = (t) => t.getBoundingClientRect().top < innerHeight, all = [...document.querySelectorAll('#scan-grid .pending')].slice(8); return [all.filter(see).length, all.filter((t) => see(t) && has(t)).length, all.filter((t) => !see(t)).length, all.filter((t) => !see(t) && has(t)).length]; }")
+            check('a scanner that starts again in the middle: only what is on the screen', n[0] > 5 and n[1] >= n[0] - 8 and n[2] > 20 and n[3] == 0, n)
+            await p.js("() => document.querySelectorAll('#scan-grid .t')[85].scrollIntoView()"); t = time.time()
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t')[85].querySelector('img')", timeout=20000); came = True
+            except Exception: came = False
+            check('and what comes on the screen later', came, round(time.time() - t, 1))
 
 
 async def t_slowpick(b):
