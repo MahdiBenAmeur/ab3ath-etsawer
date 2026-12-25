@@ -43,7 +43,7 @@ try {
   for (const [n, sums] of [['pw64', 67.1], ['dw64', 9.4]]) {
     const s = await ort.InferenceSession.create(`/lab/${n}.onnx`, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); let best = 1e9;
     for (let r = 0; r < 12; r++) { const t = performance.now(); for (let i = 0; i < 10; i++) await s.run({ crops: new ort.Tensor('float32', new Float32Array(131072).fill(0.5), [1, 64, 64, 32]) }); best = Math.min(best, performance.now() - t); }
-    out['library ' + n] = +(sums * 10 / best / 1e3).toFixed(1);
+    out['library ' + n] = +(sums * 10 / best).toFixed(1);
   }
 } catch (e) { out.library = String(e).slice(0, 200); }
 document.getElementById('o').textContent = JSON.stringify(out, null, 1); window.__out = out;
