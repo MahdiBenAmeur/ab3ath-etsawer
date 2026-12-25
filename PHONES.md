@@ -226,3 +226,23 @@ All on 24 December 2026.
   runs perfect, in the app after 1.1 to 1.4 s. 13 photos on Android 12: fine with Chrome 91 (too old to keep the night when the
   page is closed) and Chromium 162. The run in which Android 16 with Chrome 133 once got no photos was the robot's fault: it had
   ticked none.
+- Round 42, build 67 with Chrome 109 (Android 13) and 113 (Android 14), 100 photos: in the app after 0.7 to 1.0 s and all scanned,
+  but no copies of our own, so nothing came back after the page was closed. These Chromes write only views of bytes to the disk
+  (`put` in `engine/keep.js`). Fixed for 68 and shown on the PC (`oldwrite` in `lab/flow.py`).
+- Round 43, previews: until a photo is scanned its tile shows the small picture the camera put into the file, pale. 100 photos, build
+  67 against the new one: 96 of them can be seen after 119 and 7 s (Android 13), 117 and 6 s (14), 185 and 12 s (14 with 3 GB),
+  85 and 7 s (16). 8 of 8 runs lost nothing. The test photos were given such previews (`lab/preview.py`). Of 90 pictures from real
+  cameras 54 have one (`lab/previews.mjs`), the others stay grey until they are scanned.
+- An iPhone's original (HEIC) has a small copy inside. `engine/small.js` makes a file of its own out of it. Of 8 sample files only
+  the one from an iPhone 13 Pro Max had one, and Apple's decoder opened it, the right way round.
+- Round 44, all previews read at once instead of six at a time: worse for the first one, 6 to 7 s instead of about 1, because the
+  copying reads the photos at the same time and they wait behind it. So on Android the copying now hands over how each photo begins.
+  Android 14 with 3 GB and 16: 100 photos in the app after 1.8 and 1.4 s, none lost, all 100 back after the page and the browser
+  were closed. Chrome 109 and 113 showed only grey tiles in their own photo screen, so nothing could be chosen: no result.
+- "Page crashed" in `lab/flow.py` can be a time limit around it: cutting off the live version gives the same words.
+- Rounds 45 and 47, the final build 68, 100 photos: 6 of 6 phones got all of them in 0.8 to 1.7 s and lost none, and all copies were
+  on disk after 10 to 28 s. With previews 96 can be seen after 7 s (Android 13), 5 s (14 with 3 GB), 4 s (16) and 3 s (Chrome 124 on
+  15). Chrome 109 and 113 keep the photos now. All 100 came back after the page and the browser were closed, also with 109 and 124
+  (113 closes itself when it shares, so that was not tried there). On the PC 251 of 251 and 166 of 166 checks passed.
+- Seen in these rounds, build 67 too: Chromes from 109 to 133 make one person out of two (100 photos instead of 87 and 13) and 36 to
+  38 groups instead of 14. They open a photo whole and shrink it roughly; Chromium 162 has it opened small.
