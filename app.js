@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=75';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=75';
+import { groupPeople, PROFILES } from './engine/group.js?v=76';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=76';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '75';
+const BUILD = '76';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -643,7 +643,8 @@ async function previews(photos) {
   if (OWN_COPY && !Night.off) await new Promise((r) => setTimeout(r, 4000));
   for (const p of photos) {
     if (!p.tile || p.tile.firstChild || p.plain !== undefined || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
-    (isHeic(p.file) ? previewHeic(p.file) : p.file.slice(0, 70000).arrayBuffer().then((b) => begins(p, b))).then((it) => showPreview(p, it)).catch(() => {});
+    if (isHeic(p.file)) previewHeic(p.file).catch(() => null).then((it) => { if (it) showPreview(p, it); else { p.plain = {}; quickLooks(); } }); // edited or saved by an app: often without
+    else p.file.slice(0, 70000).arrayBuffer().then((b) => begins(p, b)).catch(() => {});
   }
 }
 /** How this photo begins is known now. */
