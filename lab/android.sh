@@ -40,6 +40,7 @@ if [[ "$RUNS" == *"|firefox"* ]]; then
   FF=$(curl -s https://product-details.mozilla.org/1.0/mobile_versions.json | jq -r .version)
   curl -s -o /tmp/firefox.apk "https://ftp.mozilla.org/pub/fenix/releases/$FF/android/fenix-$FF-android-x86_64/fenix-$FF.multi.android-x86_64.apk"; adb install -r -g /tmp/firefox.apk 2>&1 | tail -1
 fi
+shot() { [ "$BROWSER" = firefox ] || timeout 40 adb exec-out screencap -p > "$1"; } # (with Firefox open a screenshot freezes the whole emulator)
 flags() { # what Chrome is started with
   echo "chrome --disable-fre --no-default-browser-check --no-first-run --disable-notifications $*" > /tmp/flags
   for f in chrome chromium; do adb push /tmp/flags /data/local/tmp/$f-command-line > /dev/null; adb shell chmod 644 /data/local/tmp/$f-command-line; done
@@ -118,14 +119,14 @@ for l in sys.stdin:
 print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.argv[2]),"web":round(web),"gpu":round(gpu),"both":round(web+gpu)}))' "$RUN" "$T0" >> "$MEM"
     grep -q '"kind":"done"' "$LOG" 2>/dev/null && break
     [ -n "$HAND" ] && ! kill -0 $HAND 2>/dev/null && break
-    if [ $i -eq 20 ] || [ $i -eq 90 ]; then timeout 40 adb exec-out screencap -p > "/tmp/lab/$RUN.$i.png"; fi
+    if [ $i -eq 20 ] || [ $i -eq 90 ]; then shot "/tmp/lab/$RUN.$i.png"; fi
     if [ $i -eq 25 ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; go; fi
   done
-  timeout 40 adb exec-out screencap -p > "/tmp/lab/$RUN.end.png"
+  shot "/tmp/lab/$RUN.end.png"
   [ -n "$STAMPS" ] && { adb shell pkill -f DCIM/Camera; kill $STAMPS 2>/dev/null; adb logcat -d 2>/dev/null | grep -iE "MediaProvider|FuseDaemon|photopicker|PickerSync" | tail -300 > "/tmp/lab/$RUN.media.txt"; }
   adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller: (kill|reap)|am_kill|FATAL|Fatal signal|chromium.*(crash|error)|(Killing|Force stopping|Process|START u0|installP).*chrom|AndroidRuntime" | tail -60 > "/tmp/lab/$RUN.logcat.txt"
   if [ $BROWSER != chrome ]; then # it cannot share photos: does the button of the first screen bring people to a browser that can?
-    URL="http://localhost:8080/$TARGET/"; go; sleep 15; timeout 40 adb exec-out screencap -p > "/tmp/lab/$RUN.button.png"
+    URL="http://localhost:8080/$TARGET/"; go; sleep 15; shot "/tmp/lab/$RUN.button.png"
     adb shell uiautomator dump /sdcard/w.xml > /dev/null 2>&1; adb shell cat /sdcard/w.xml > "/tmp/lab/$RUN.button.xml"
     B=$(python3 - "/tmp/lab/$RUN.button.xml" <<'PY'
 import re, sys
@@ -135,7 +136,7 @@ for node in re.findall(r'<node [^>]*>', s):
         a = [int(v) for v in re.findall(r'\d+', re.search(r'bounds="([^"]*)"', node).group(1))]; print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 PY
 )
-    echo "button at: ${B:-not found}"; [ -n "$B" ] && adb shell input tap $B; sleep 12; timeout 40 adb exec-out screencap -p > "/tmp/lab/$RUN.after.png"
+    echo "button at: ${B:-not found}"; [ -n "$B" ] && adb shell input tap $B; sleep 12; shot "/tmp/lab/$RUN.after.png"
     echo "after the tap: $(adb shell dumpsys activity activities | grep -m1 -oE '(topResumedActivity|mResumedActivity|ResumedActivity).*' | tr -d '\r')" | tee -a "$GITHUB_STEP_SUMMARY" "/tmp/lab/$RUN.after.txt"
   fi
   kill $SRV; wait $SRV 2>/dev/null
