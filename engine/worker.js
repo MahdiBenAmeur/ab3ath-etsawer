@@ -248,9 +248,9 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
       else if (rest && parts && await isThere(from[0]) && ++refused > 1) parts = false; // the connection is fine, only the rest cannot be had
     }
   }
-  const whole = () => new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } });
-  // no room for both the pieces and the file: the pieces go first
-  if (store) keeping.then(() => store.put(url, whole())).catch(() => dropPieces(store, url, kept).then(() => { const n = kept; kept = 0; return n && store.put(url, whole()); })).then(() => dropPieces(store, url, kept)).catch(() => {});
+  // made right now: the caller gives this memory away, and then there would be nothing in it to save
+  const file = store && new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } });
+  if (store) keeping.then(() => store.put(url, file)).then(() => dropPieces(store, url, kept)).catch(() => {}); // (no room for the whole file: the pieces stay, nearly all of it)
   return out.buffer;
 }
 
