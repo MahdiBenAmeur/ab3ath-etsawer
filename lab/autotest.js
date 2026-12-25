@@ -172,6 +172,7 @@
     if (phase === 'scan' && S.screen === 'results' && !S.scan.running) {
       phase = 'hold';
       log('scanned', report(true, ''));
+      if (q.who) try { who(); } catch (e3) { log('who', String(e3)); }
       try { log('report', a.reportText()); } catch (e2) { log('report', String(e2)); }
       var t0 = Date.now(), all = function () { return S.photos.every(function (p) { return p.shareFile; }); };
       every(200, function () { if (!all()) return; var r = report(true, ''); log('copies', { ms: Date.now() - t0, sends: r.sends }); return false; });

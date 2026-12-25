@@ -1,24 +1,17 @@
 {
  "refs": {
-  "next": "db46328d78dc0185ba7c5ebbcd0f05c1c7c99ff7",
+  "next": "174e6d0538a7fb0cc6b56e3ed79eda9803e78ada",
   "live": "066a31c3717942ed5acc4b63c20b90454568d0f7"
  },
- "ios": [],
- "mac": [],
- "android": [
+ "ios": [
   {
-   "api": "35",
-   "runs": "live|hand=1&many=1&who=1|many1|chrome;next|hand=1&many=1&who=1|many2|chrome"
-  },
-  {
-   "api": "36",
-   "runs": "live|hand=1&many=1&who=1|many1|chrome;next|hand=1&many=1&who=1|many2|chrome"
-  },
-  {
-   "api": "35",
-   "runs": "next|hand=1&many=1&who=1|many1|chrome;live|hand=1&many=1&who=1|many2|chrome"
+   "os": "macos-15",
+   "pick": "",
+   "runs": "18.6|iPhone 16|live|n=8&ext=jpg&hold=8&who=1|many1;18.6|iPhone 16|next|n=8&ext=jpg&hold=8&who=1|many2;17.5|iPhone 12 Pro|live|n=8&ext=jpg&hold=8&who=1|many1;17.5|iPhone 12 Pro|next|n=8&ext=jpg&hold=8&who=1|many2"
   }
  ],
+ "mac": [],
+ "android": [],
  "pick": [],
  "words": []
 }
