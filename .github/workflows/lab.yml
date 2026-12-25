@@ -164,4 +164,4 @@ jobs:
           bash lab/android.sh "${{ matrix.api }}" "${{ matrix.ram || 4096 }}" "$RUNS"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "android-${{ matrix.api }}-${{ matrix.ram || 4096 }}", path: /tmp/lab, retention-days: 5 }
+        with: { name: "android-${{ matrix.api }}-${{ matrix.ram || 4096 }}-${{ strategy.job-index }}", path: /tmp/lab, retention-days: 5 }
