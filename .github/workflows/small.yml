@@ -1,0 +1,19 @@
+name: The small copy in iPhone originals
+on: { push: { branches: [device-lab], paths: [lab/small.js, lab/small-try.mjs, .github/workflows/small.yml] } }
+permissions: { contents: read }
+jobs:
+  small:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p /tmp/s/in /tmp/s/out; cp lab/small.js /tmp/s/small.mjs
+          git clone -q --depth 1 https://github.com/ianare/exif-samples /tmp/samples; find /tmp/samples -iname '*.hei[cf]' -exec cp {} /tmp/s/in/ \;
+          n=0; find /Library/Developer /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform -iname '*.HEIC' -size +200k 2>/dev/null | head -12 | while read f; do n=$((n+1)); cp "$f" "/tmp/s/in/sim$n-$(basename "$f")"; done
+          i=0; for f in /tmp/samples/jpg/hdr/iphone_hdr_NO.jpg /tmp/samples/jpg/orientation/portrait_6.jpg /tmp/samples/jpg/orientation/landscape_3.jpg; do i=$((i+1)); sips -s format heic "$f" --out /tmp/s/in/sips$i.heic > /dev/null; done
+          cd /tmp/s; ls -la in; node "$GITHUB_WORKSPACE/lab/small-try.mjs" small.mjs out in/*
+          j=0; for f in in/*; do if [ -f out/$j.heic ]; then echo "$j $(basename "$f"): photo $(sips -g pixelWidth -g pixelHeight -g orientation "$f" | tail -3 | xargs) | small $(sips -g pixelWidth -g pixelHeight -g orientation out/$j.heic 2>&1 | tail -3 | xargs)"; sips -s format png out/$j.heic --out out/$j.small.png > /dev/null || echo "  $j CANNOT BE OPENED"; fi; sips -s format png -Z 320 "$f" --out out/$j.photo.png > /dev/null; j=$((j+1)); done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: small, path: /tmp/s/out, retention-days: 3 }
