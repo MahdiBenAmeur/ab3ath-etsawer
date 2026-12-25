@@ -349,3 +349,13 @@ All on 24 December 2026.
 - Round 69, tried and dropped (branch `handover`): on Android the scanner takes only photos that are copied already. While the photos are
   copied the scan does run slower, but with this the first picture is not sooner on Android 13 (2.4 and 3.3 -> 4.6 and 5.5 s) and the same
   on 16, the whole scan is the same on both, and one PC test fails. Android 10 and 11, one run each, went opposite ways.
+- Round 70, iOS 17.5, 15 runs of 16 photos: in 6 of them one photo took 6 to 15 s to open. With every step timed it is always
+  `createImageBitmap`; reading the file, waiting for the turn and drawing stay short. It is the first photo of a scanner. WebKit's source
+  (Safari 17, `RemoteRenderingBackendProxy`) fits: a worker sets up its own link to the graphics process at its first picture and is
+  blocked meanwhile.
+- Round 71, 75 against live, iOS 17.5, 40 photos, 5 runs each: first picture 1.0 to 2.3 s instead of 4.7 to 20.4 s, but the scan is not
+  faster (live 34 to 47 s; 75 32, 34, 47 and 74 s, the fifth page was never opened by the simulator). In the 74 s run three scanners
+  were stuck together and came free at the same moment, so letting the others go ahead after 3 s does not cure it. The page never froze.
+- Round 72: every scanner in Safari opens a tiny picture of its own while the models are still coming (`firstPicture`). iOS 17.5,
+  16 photos: slowest photo with it 0.2 to 0.7 s in 5 of 5 runs, without it 0.6 to 16.4 s, 3 of 5 above 3 s. The tiny picture itself took
+  up to 5.4 s, during the loading. PC 273 of 273 and 185 of 185.
