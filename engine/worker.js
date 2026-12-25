@@ -174,6 +174,23 @@ function isRest(res, from, size) {
 /** Does the server answer when it is asked about this file? Costs next to nothing. */
 const isThere = (url) => within(PATIENCE, fetch(url, { method: 'HEAD', cache: 'no-store' })).then((r) => r.ok && !/text\/html/.test(r.headers.get('content-type')), () => false);
 
+/** A download that takes its time is kept piece by piece, so somebody who closes the page halfway does not start over.
+ *  A fast one is not: that would only be more to write. The pieces go when the whole file is saved. */
+const PIECE = 1048576, TAKES_LONG = 4000; // bytes, ms
+const pieceOf = (url, i) => `${url}?piece=${i}`;
+async function piecesBack(store, url, out) {
+  let n = 0;
+  try {
+    for (; (n + 1) * PIECE <= out.length; n++) {
+      const hit = await store.match(pieceOf(url, n)), data = hit && await hit.arrayBuffer();
+      if (!data || data.byteLength !== PIECE) break;
+      out.set(new Uint8Array(data), n * PIECE);
+    }
+  } catch (_) { /* then it comes from the network */ }
+  return n;
+}
+async function dropPieces(store, url, n) { for (let i = 0; i < n; i++) await store.delete(pieceOf(url, i)); }
+
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page.
  *  The runtime can be had from two places. Chrome 138 on Android 8 and 9 sometimes waits a whole minute for the first. */
@@ -188,7 +205,16 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
   } catch (_) { /* nothing can be saved here (private tabs in some browsers) */ }
   const out = new Uint8Array(size);
   const from = url.startsWith(self.location.origin) ? [url] : [url, url.replace('https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/')];
-  let got = 0, misses = 0, wrong = 0, tries = 0, parts = true, refused = 0;
+  let kept = store ? await piecesBack(store, url, out) : 0; // pieces of this file on the phone
+  let got = kept * PIECE, misses = 0, wrong = 0, tries = 0, parts = true, refused = 0, keeping = Promise.resolve();
+  const began = performance.now();
+  const keep = () => {
+    while (store && (kept + 1) * PIECE <= got && got < size) {
+      const i = kept++;
+      keeping = keeping.then(() => got < size && store.put(pieceOf(url, i), new Response(out.slice(i * PIECE, (i + 1) * PIECE)))).catch(() => {});
+    }
+  };
+  if (got) onBytes(got, size);
   while (got < size) {
     const before = heard, stop = new AbortController();
     const rest = got && parts;
@@ -202,10 +228,11 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
       for (;;) {
         const { done, value } = await within(PATIENCE, reader.read());
         if (done) break;
-        if (at + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
+        if (at + value.length > size) { got = 0; wrong++; if (store) { await keeping; await dropPieces(store, url, kept).catch(() => {}); kept = 0; } throw new Error('too long'); }
         out.set(value, at);
         at += value.length; came += value.length; heard += value.length; offline = false;
         got = Math.max(got, at);
+        if (performance.now() - began > TAKES_LONG) keep();
         onBytes(got, size);
       }
       if (at < size) { if (res.status !== 206) wrong++; throw new Error('too short'); }
@@ -221,7 +248,9 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
       else if (rest && parts && await isThere(from[0]) && ++refused > 1) parts = false; // the connection is fine, only the rest cannot be had
     }
   }
-  if (store) store.put(url, new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } })).catch(() => {});
+  const whole = () => new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } });
+  // no room for both the pieces and the file: the pieces go first
+  if (store) keeping.then(() => store.put(url, whole())).catch(() => dropPieces(store, url, kept).then(() => { const n = kept; kept = 0; return n && store.put(url, whole()); })).then(() => dropPieces(store, url, kept)).catch(() => {});
   return out.buffer;
 }
 
