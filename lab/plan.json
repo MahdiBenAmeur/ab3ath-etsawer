@@ -1,22 +1,14 @@
 {
  "refs": {
   "live": "ffcff44a18117e03e6356ccaa77fc32214bfbca5",
-  "next": "a10c6abe32a704f9493fdfba6ad2bbf8492361a5"
+  "next": "ad7217727b5963b89b7517aa478f05756143625a"
  },
  "ios": [],
  "mac": [],
  "android": [
   {
    "api": "28",
-   "runs": "next|hand=1&many=1|many1|new"
-  },
-  {
-   "api": "33",
-   "runs": "next|hand=1&many=1&plain=1|many1|chrome"
-  },
-  {
-   "api": "36",
-   "runs": "next|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
+   "runs": "next|hand=1&many=1&plain=1|many1|1465706;live|hand=1&many=1&plain=1|many2|1465706"
   }
  ],
  "pick": [],
