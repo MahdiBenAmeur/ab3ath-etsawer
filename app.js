@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=67';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=67';
+import { groupPeople, PROFILES } from './engine/group.js?v=68';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=68';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '67';
+const BUILD = '68';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -630,17 +630,19 @@ async function preview(file) {
   if (!small[0x202] || turn === undefined || d.getUint16(from) !== 0xffd8 || from + small[0x202] > d.byteLength) return null;
   return { picture: new Blob([new Uint8Array(d.buffer, from, small[0x202])], { type: 'image/jpeg' }), turn };
 }
-async function previews(photos) {
-  const todo = photos.filter((p) => !isHeic(p.file));
-  await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let p; (p = todo.shift());) {
-      const it = p.tile && await preview(p.file).catch(() => null);
-      if (!it || !p.tile) continue; // (scanned in the meantime)
-      const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
-      img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
-      p.tile.append(img);
-    }
-  }));
+/** The same from an iPhone's original. It says itself how it is turned. */
+async function previewHeic(file) {
+  const { smallHeic } = await import('./engine/small.js?v=' + BUILD), picture = await smallHeic(file);
+  return picture && { picture, turn: 0 };
+}
+/** All at once: the photos are being copied at the same time (engine/keep.js), and whoever asks later waits behind that. */
+function previews(photos) {
+  for (const p of photos) (isHeic(p.file) ? previewHeic : preview)(p.file).catch(() => null).then((it) => {
+    if (!it || !p.tile) return; // (scanned in the meantime)
+    const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
+    img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
+    p.tile.append(img);
+  });
 }
 
 function renderScanTitle() {
@@ -690,7 +692,7 @@ function onPhoto(photo, m) {
     Night.note({ seen: photo.id, model: S.engine.model, thumb: r.thumb, people });
     if (tile) {
       const img = h('img', { src: photo.thumbUrl, alt: '' }), small = tile.firstChild;
-      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => small.replaceWith(img)); } else tile.append(img);
+      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => { small.remove(); tile.append(img); }); } else tile.append(img);
     }
   }
   if (tile) tile.classList.remove('pending');
