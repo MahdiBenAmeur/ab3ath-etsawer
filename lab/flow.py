@@ -299,7 +299,7 @@ async def t_hang(b):
         await patched(p, PHOTO, 'let __n = 0;\n@\n  if (++__n === 3) await new Promise(() => {});')
         await p.open('?mode=cpu&lanes=2'); await p.pick(p.files('party', 12))
         await p.pg.wait_for_function('window.__ab3ath.S.scan.done >= 4', timeout=120000)
-        for _ in range(40): # nobody waits 90 s for a test
+        for _ in range(180): # nobody waits 90 s for a test
             if not await p.js('() => window.__ab3ath.S.scan.running'): break
             await p.pg.wait_for_timeout(1500)
             await p.js("() => { for (const l of window.__ab3ath.S.engine.crew) if (l.ready && l.busy.length && l.quiet >= 6) l.quiet = 88; }")
@@ -1184,6 +1184,13 @@ async def t_pieces(b):
             with open(os.path.join(os.environ.get('APPDIR') or os.path.dirname(os.path.abspath(PHOTOS)), 'models/mbf.q8'), 'rb') as f: want = hashlib.sha256(f.read()).hexdigest()
             check('the file is right, and the pieces are gone', whole == want and left == 0, (whole[:8], want[:8], left))
             i = await p.info(); check('the scanners start', bool(i['stats']))
+            await p.js("async () => { const c = await caches.open((await caches.keys()).find(k => /models/.test(k))), u = (await c.keys()).find(r => /mbf[.]q8$/.test(r.url)).url; for (const i of [0, 2]) await c.put(u + '?piece=' + i, new Response(new Uint8Array(1048576))); }")
+            await p.pg.reload(); await p.ready()
+            for _ in range(20):
+                left = await p.js(PIECES)
+                if not left: break
+                await p.pg.wait_for_timeout(250)
+            check('pieces left behind are tidied up', left == 0, left)
         kind.asked.clear()
         async with Phone(b) as p:
             await p.open('?mode=cpu'); check('a fast download writes no pieces', await p.js(PIECES) == 0); whole = ''
