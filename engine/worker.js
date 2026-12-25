@@ -29,7 +29,8 @@ let runtime = 'single';
 const cdn = () => CDN(RUNTIMES[runtime].v || ORT_VERSION);
 // a function that uses one SIMD instruction: does this browser accept it?
 const SIMD = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
-if (typeof OffscreenCanvas === 'undefined') importScripts('oldphone.js' + self.location.search); // iPhones before iOS 16.4
+const OWN_CANVAS = typeof OffscreenCanvas !== 'undefined';
+if (!OWN_CANVAS) importScripts('oldphone.js' + self.location.search); // iPhones before iOS 16.4
 
 /** Picks the build for this browser. mode: 'gpu', 'cpu', or 'safe' (see engine/scanner.js). */
 function pickRuntime(opts) {
@@ -380,6 +381,7 @@ async function init({ base, opts, kit }) {
     postMessage({ type: 'ready', kit: null, stats: { backend, runtime: `own ${chip.half ? 'f16' : 'f32'}`, model: FACE_MODEL, downloadMs: Math.round(all - chip.madeMs), createMs: chip.madeMs, warmupMs: face, threads: 1, check: +worst.toPrecision(2) } });
     return;
   }
+  firstPicture();
   let module = kit && kit.module;
   const compiled = module ? Promise.resolve(null) : fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
   compiled.catch(() => {});
@@ -724,6 +726,19 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 }
 
 // ---------- one photo ----------
+/** Safari sets up a scanner's link to the graphics process at the first picture it opens, and on iOS 16 and 17 that can block the scanner
+ *  for many seconds. So it opens a tiny one at once, while the models are still coming, and not the first photo. */
+async function firstPicture() {
+  if (!SAFARI || !OWN_CANVAS) return;
+  const t = now();
+  try {
+    const c = canvas(32, 32), ctx = c.getContext('2d', { willReadFrequently: readFast });
+    ctx.fillStyle = '#c86'; ctx.fillRect(0, 0, 32, 32);
+    const bmp = await createImageBitmap(await c.convertToBlob({ type: 'image/jpeg' }), { imageOrientation: 'from-image', resizeWidth: 16, resizeQuality: 'medium' });
+    ctx.drawImage(bmp, 0, 0); ctx.getImageData(0, 0, 1, 1); bmp.close();
+  } catch (_) { /* then the first photo does it, as before */ }
+  prof.firstPicture = Math.round(now() - t);
+}
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
 let sideBySide = false;
 async function decode(file) {
