@@ -11,20 +11,16 @@
 const ORT_VERSION = '1.31.1';
 let backend = 'wasm';
 
-/* The runtime (onnxruntime-web) comes in several builds, and the wrong one takes the whole page down:
- *   jspi      GPU. Needs WebAssembly promise integration (Safari 27+, Chrome 137+). 18 MB, starts fastest.
- *   asyncify  GPU, for browsers without it. 29 MB. Safari 26's compiler spends gigabytes of memory on this
- *             build a few seconds after the models load, and the iPhone closes the page
- *             (https://bugs.webkit.org/show_bug.cgi?id=304810), so Safari and every iPhone browser never get it.
- *   single    CPU, one core. From the last release that still had it, and as fast per core as the new one. Its memory
- *             grows as needed; the new one asks for 4 GB of shared address space, which iPhones can refuse.
+/* On the graphics chip the app uses its own small engine (engine/gpu.js). On the processor it is onnxruntime-web, which comes
+ * in several builds:
+ *   single    One core. From the last release that still had it, and as fast per core as the new one. Its memory grows as
+ *             needed; the new one asks for 4 GB of shared address space, which iPhones can refuse.
  *   old       The same without WebAssembly SIMD: iPhones on iOS 15 to 16.3. Slow, but it works.
- *   plain     CPU, the current release: the second chance ('safe') when the others fail. */
-const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+ *   plain     The current release: the second chance ('safe') when the others fail.
+ * Its graphics builds are not used any more: 18 to 29 MB, slower, and Safari 26's compiler spent gigabytes of memory on them,
+ * so that the iPhone closed the page (https://bugs.webkit.org/show_bug.cgi?id=304810). */
 const CDN = (v) => `https://cdn.jsdelivr.net/npm/onnxruntime-web@${v}/dist/`;
 const RUNTIMES = { // bytes: size on the wire, for the progress. size: unpacked. script: the size of js. glue: the size of the small file (.mjs) that goes with the wasm
-  jspi: { gpu: true, js: 'ort.jspi.min.js', wasm: 'ort-wasm-simd-threaded.jspi.wasm', bytes: 3281169, size: 17920659, script: 70975, glue: 51321 },
-  asyncify: { gpu: true, js: 'ort.webgpu.min.js', wasm: 'ort-wasm-simd-threaded.asyncify.wasm', bytes: 5983404, size: 28747738, script: 70811, glue: 53457 },
   plain: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd-threaded.wasm', bytes: 3195270, size: 14848852, script: 53796, glue: 24738 },
   single: { js: 'ort.wasm.min.js', wasm: 'ort-wasm-simd.wasm', bytes: 1804003, size: 10595041, script: 142930, v: '1.18.0', inline: true },
   old: { js: 'ort.wasm.min.js', wasm: 'ort-wasm.wasm', bytes: 1719964, size: 9758086, script: 142930, v: '1.18.0', inline: true },
@@ -36,14 +32,9 @@ const SIMD = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1
 if (typeof OffscreenCanvas === 'undefined') importScripts('oldphone.js' + self.location.search); // iPhones before iOS 16.4
 
 /** Picks the build for this browser. mode: 'gpu', 'cpu', or 'safe' (see engine/scanner.js). */
-async function pickRuntime(opts) {
-  if (opts.runtime) runtime = opts.runtime; // device tests
-  else if (opts.mode === 'gpu') {
-    if (!(self.navigator && navigator.gpu && await navigator.gpu.requestAdapter())) throw new Error('no graphics chip available to the scanner');
-    if (!JSPI && opts.webkit) throw new Error('this Safari cannot run the graphics build');
-    runtime = JSPI ? 'jspi' : 'asyncify';
-  } else runtime = !SIMD ? 'old' : opts.mode === 'safe' ? 'plain' : 'single';
-  backend = opts.mode === 'gpu' && RUNTIMES[runtime].gpu ? 'webgpu' : 'wasm';
+function pickRuntime(opts) {
+  backend = opts.mode === 'gpu' ? 'webgpu' : 'wasm';
+  runtime = opts.mode === 'gpu' ? 'own' : opts.runtime || (!SIMD ? 'old' : opts.mode === 'safe' ? 'plain' : 'single'); // opts.runtime: device tests
   postMessage({ type: 'step', step: 'runtime', backend, runtime });
 }
 /** js, mjs: its scripts, which came down next to the models. (Asked for with importScripts, everything else would wait for them.) */
@@ -52,7 +43,7 @@ function startRuntime(js, mjs) {
   try { importScripts(url); } catch (_) { importScripts(cdn() + RUNTIMES[runtime].js); }
   URL.revokeObjectURL(url);
   ort.env.wasm.wasmPaths = mjs ? { mjs: local(mjs), wasm: cdn() + RUNTIMES[runtime].wasm } : cdn();
-  ort.env.wasm.numThreads = 1; // the GPU does the work, or several of these workers run side by side
+  ort.env.wasm.numThreads = 1; // several of these workers run side by side
   if (runtime === 'old') ort.env.wasm.simd = false;
   ort.env.logLevel = 'error';
 }
@@ -259,8 +250,39 @@ const CHECK_MAX = 0.1;
 async function warmUp(step, check) {
   if (FACE_IN === 640) await step('det', 'det', pattern(FACE_IN, FACE_IN, 1, -1, 1), [1, 3, FACE_IN, FACE_IN], check.det);
   await step('yolox', 'yolox', pattern(PERSON_IN, PERSON_IN, 1, 0, 255), [1, 3, PERSON_IN, PERSON_IN], check.yolox);
-  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('face' + n, 'face', pattern(112, 112, n, -1, 1), [n, 3, 112, 112], check[FACE_MODEL], n);
-  for (const n of backend === 'webgpu' ? [1, 2, 3] : [1]) await step('osnet' + n, 'osnet', pattern(256, 128, n, -2, 2), [n, 3, 256, 128], check.osnet, n);
+  await step('face', 'face', pattern(112, 112, 1, -1, 1), [1, 3, 112, 112], check[FACE_MODEL]);
+  await step('osnet', 'osnet', pattern(256, 128, 1, -2, 2), [1, 3, 256, 128], check.osnet);
+}
+
+/* ---------- GPU mode ---------- */
+let chip = null;   // the engine of engine/gpu.js, with the four networks
+let together = 4;  // faces (and bodies) it reads in one go
+const SLOW = 500;  // ms for one face: above that, the processor with its light face model is the faster one
+
+/** Starts the engine and asks it about test pictures with known answers. */
+async function startChip(plan, files) {
+  for (const half of [true, false]) { // half precision first; a few chips get it wrong
+    chip = await Gpu.start(plan, files, { half });
+    let worst = 0;
+    postMessage({ type: 'step', step: 'warm-up' });
+    for (const name of Object.keys(files)) {
+      const { inW, inH } = chip.nets[name], want = plan[name].check, n = want.rows.length;
+      const [out] = await chip.run([{ net: name, input: Gpu.testPicture(inW, inH, n), n }], true);
+      const e = checkError(out, n, want);
+      if (!(e <= worst)) worst = e;
+    }
+    if (worst < CHECK_MAX) {
+      const t = now();
+      await chip.run([{ net: 'r50', input: Gpu.testPicture(112, 112), n: 1 }]);
+      const face = Math.round(now() - t);
+      if (face > SLOW) throw new Error(`this graphics chip is slow (${face} ms for a face)`);
+      together = face < 120 ? 4 : face < 250 ? 2 : 1; // never more than a second of work waiting: see engine/gpu.js
+      chip.dead.catch((e) => postMessage({ type: 'error', message: String(e && e.message || e) }));
+      return { worst, face };
+    }
+    if (!chip.half) throw new Error(`wrong numbers from webgpu (${worst})`);
+    chip.close();
+  }
 }
 
 /** kit: what another scanner already has in hand, so four of them do not load everything four times (see engine/scanner.js):
@@ -270,19 +292,19 @@ async function init({ base, opts, kit }) {
   const have = (kit && kit.files) || {};
   if (opts.faceIn) FACE_IN = opts.faceIn;
   if (opts.readFast === false) readFast = false;
-  await pickRuntime(opts);
+  pickRuntime(opts);
   FACE_MODEL = opts.faceModel || (backend === 'webgpu' ? 'r50' : 'mbf');
+  const gpu = backend === 'webgpu';
   const files = {
     // Each model is two files: its graph, and its weights as int8 per channel, a quarter of the size.
     det: 'models/faces.onnx', detW: 'models/faces.q8',          // SCRFD-500m (InsightFace): faces + 5 landmarks, outputs merged into one
     yolox: 'models/people.onnx', yoloxW: 'models/people.q8',    // YOLOX-nano (Megvii, Apache 2.0): people
     osnet: 'models/osnet_ain.onnx', osnetW: 'models/osnet_ain.q8', // OSNet-AIN x1.0 (MSMT17, MIT): outfit fingerprints
     face: `models/${FACE_MODEL}.onnx`, faceW: `models/${FACE_MODEL}.q8`,
-    check: 'models/check.json',
-    js: cdn() + RUNTIMES[runtime].js,
   };
-  if (RUNTIMES[runtime].glue) files.mjs = cdn() + RUNTIMES[runtime].wasm.replace(/wasm$/, 'mjs');
-  const progress = { runtime: [0, RUNTIMES[runtime].bytes] };
+  if (!gpu) { files.check = 'models/check.json'; files.js = cdn() + RUNTIMES[runtime].js; }
+  if (!gpu && RUNTIMES[runtime].glue) files.mjs = cdn() + RUNTIMES[runtime].wasm.replace(/wasm$/, 'mjs');
+  const progress = gpu ? {} : { runtime: [0, RUNTIMES[runtime].bytes] };
   const sizeOf = (k, f) => (k === 'js' ? RUNTIMES[runtime].script : k === 'mjs' ? RUNTIMES[runtime].glue : MODEL_BYTES[f.split('/').pop()]);
   for (const [k, f] of Object.entries(files)) progress[k] = [0, sizeOf(k, f)];
   const report = () => {
@@ -296,6 +318,15 @@ async function init({ base, opts, kit }) {
     coming[k].catch(() => {}); // reported where it is awaited
     if (opts.share) coming[k].then((b) => { have[f] = b; }, () => {});
   }
+  if (gpu) {
+    importScripts('gpu.js' + self.location.search);
+    const plan = await (await fetch('gpu.json' + self.location.search)).json();
+    const { worst, face } = await startChip(plan, { faces: { onnx: coming.det, pack: coming.detW }, people: { onnx: coming.yolox, pack: coming.yoloxW }, r50: { onnx: coming.face, pack: coming.faceW }, osnet_ain: { onnx: coming.osnet, pack: coming.osnetW } });
+    if (opts.helpers !== 0) startHelpers(opts.helpers || 2);
+    const all = now() - t0;
+    postMessage({ type: 'ready', kit: null, stats: { backend, runtime: `own ${chip.half ? 'f16' : 'f32'}`, model: FACE_MODEL, downloadMs: Math.round(all - chip.madeMs), createMs: chip.madeMs, warmupMs: face, threads: 1, check: +worst.toPrecision(2) } });
+    return;
+  }
   let module = kit && kit.module;
   const compiled = module ? Promise.resolve(null) : fetchRuntime((g, t) => { progress.runtime = [g / t * RUNTIMES[runtime].bytes, RUNTIMES[runtime].bytes]; report(); });
   compiled.catch(() => {});
@@ -307,11 +338,9 @@ async function init({ base, opts, kit }) {
   // Each model is set up as soon as it is here, the big one last, so the work overlaps with the download.
   sessions = {};
   let tCreate = 0;
-  const perModel = opts.perModel || {};
   for (const k of ['det', 'yolox', 'osnet', 'face']) {
     let graph = await coming[k];
-    const ep = backend === 'webgpu' && perModel[k] !== 'wasm' ? ['webgpu', 'wasm'] : ['wasm'];
-    const so = { executionProviders: ep, graphOptimizationLevel: 'all' };
+    const so = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
     const data = unpackWeights(await coming[k + 'W']);
     if (RUNTIMES[runtime].inline) graph = inlineWeights(new Uint8Array(graph), data);
     else so.externalData = [{ path: files[k].split('/').pop().replace('.onnx', '.weights'), data }];
@@ -325,9 +354,8 @@ async function init({ base, opts, kit }) {
   const check = JSON.parse(new TextDecoder().decode(await coming.check));
   const tLoad = now() - t0 - tCreate;
 
-  // Warm-up, so the first real photo is not slow, with the test pattern, so a graphics chip that miscounts is caught.
-  // The face and body models are warmed at the batch sizes a photo usually has. A scanner that got the compiled runtime
-  // from another one skips it: that one already warmed and checked the very same code.
+  // Warm-up, so the first real photo is not slow, with the test pattern, so a processor or browser that miscounts is caught.
+  // A scanner that got the compiled runtime from another one skips it: that one already checked the very same code.
   const t1 = now();
   const warm = {};
   let worst = 0;
@@ -343,7 +371,6 @@ async function init({ base, opts, kit }) {
   };
   if (!(kit && kit.module)) await warmUp(step, check);
   const tWarm = now() - t1;
-  if (backend === 'webgpu' && opts.helpers !== 0) startHelpers(opts.helpers || 2);
   prof.warm = warm;
   sideBySide = !!opts.share;
   postMessage({
@@ -398,8 +425,9 @@ function tick(k, t0) { prof[k] = (prof[k] || 0) + (now() - t0); return now(); }
  * what the fingerprint model needs. Same ResNet-50 fingerprints, hand-checked test photos:
  * same-person pairs accepted at 1 false match in 1000: 97% -> 99.9% (normal), 87% -> 93% (night out);
  * people shown twice on the night-out set 2 -> 0; and it finds faces YuNet missed. */
-function faceInput(work, w, h) {
+function faceInput(work, w, h, raw = !!chip) { // raw: the graphics chip takes the bytes as they are
   const { data } = letterbox(work, w, h, FACE_IN, '#000');
+  if (raw) return data;
   const n = FACE_IN * FACE_IN, input = new Float32Array(3 * n);
   for (let i = 0, p = 0; i < n; i++, p += 4) {
     input[i] = (data[p] - 127.5) / 128; input[n + i] = (data[p + 1] - 127.5) / 128; input[2 * n + i] = (data[p + 2] - 127.5) / 128;
@@ -407,29 +435,33 @@ function faceInput(work, w, h) {
   return input;
 }
 async function detectFaces(work, w, h, input = faceInput(work, w, h)) {
-  const r = FACE_IN / Math.max(w, h);
+  if (chip) return readFaces(eachRow((await chip.run([{ net: 'faces', input }]))[0], 15, true), w, h);
   let p0 = now();
   // The model is rewired to return one [rows, 15] tensor (one GPU read instead of nine).
   // Each row: score, box distances l t r b (in strides), 5 landmarks (x, y in strides); two anchors per cell;
   // rows go stride 8 cells, then 16, then 32.
   const out = await sessions.det.run({ 'input.1': new ort.Tensor('float32', input, [1, 3, FACE_IN, FACE_IN]) });
   p0 = tick('detRun', p0);
-  const o = out.dets.data;
-  const dets = [];
-  let row0 = 0;
-  for (const s of [8, 16, 32]) {
-    const g = FACE_IN / s, rows = g * g * 2;
-    for (let i = 0; i < rows; i++) {
-      const q = (row0 + i) * 15;
-      const score = o[q];
-      if (score < FACE_MIN_SCORE) continue;
-      const cell = i >> 1, cx = (cell % g) * s, cy = Math.floor(cell / g) * s;
-      const x1 = cx - o[q + 1] * s, y1 = cy - o[q + 2] * s, x2 = cx + o[q + 3] * s, y2 = cy + o[q + 4] * s;
-      const pts = [];
-      for (let k = 0; k < 5; k++) pts.push([(cx + o[q + 5 + 2 * k] * s) / r, (cy + o[q + 6 + 2 * k] * s) / r]);
-      dets.push({ score, box: [x1 / r, y1 / r, (x2 - x1) / r, (y2 - y1) / r], pts });
-    }
-    row0 += rows;
+  return readFaces(eachRow(out.dets.data, 15), w, h);
+}
+/** An answer row by row: [row number, where it starts]. The graphics chip only sends the rows worth a look, each with its
+ *  number in front. */
+function* eachRow(o, cols, numbered) {
+  if (numbered) for (let q = 0; q < o.length; q += cols + 1) yield [o, o[q], q + 1];
+  else for (let i = 0, q = 0; q < o.length; i++, q += cols) yield [o, i, q];
+}
+function readFaces(rows, w, h) {
+  const r = FACE_IN / Math.max(w, h), dets = [];
+  for (const [o, row, q] of rows) {
+    const score = o[q];
+    if (score < FACE_MIN_SCORE) continue;
+    let i = row, s = 8;
+    while (i >= (FACE_IN / s) ** 2 * 2) { i -= (FACE_IN / s) ** 2 * 2; s *= 2; }
+    const g = FACE_IN / s, cell = i >> 1, cx = (cell % g) * s, cy = Math.floor(cell / g) * s;
+    const x1 = cx - o[q + 1] * s, y1 = cy - o[q + 2] * s, x2 = cx + o[q + 3] * s, y2 = cy + o[q + 4] * s;
+    const pts = [];
+    for (let k = 0; k < 5; k++) pts.push([(cx + o[q + 5 + 2 * k] * s) / r, (cy + o[q + 6 + 2 * k] * s) / r]);
+    dets.push({ score, box: [x1 / r, y1 / r, (x2 - x1) / r, (y2 - y1) / r], pts });
   }
   return nms(dets, 0.4).filter((d) => d.box[2] >= FACE_MIN_PX);
 }
@@ -462,21 +494,27 @@ const portions = async (one, work, list) => {
 const alignCanvas = canvas(112, 112);
 const alignCtx = alignCanvas.getContext('2d', { willReadFrequently: true });
 
-/** The faces of a photo in one batch: align each to 112x112, one model run, one GPU read.
+/** A face cut out and turned upright, eyes and mouth where the face model expects them. */
+function faceCrop(work, f) {
+  const m = similarity(f.pts, REF);
+  alignCtx.setTransform(1, 0, 0, 1, 0, 0);
+  alignCtx.fillStyle = '#000'; alignCtx.fillRect(0, 0, 112, 112);
+  alignCtx.setTransform(m.a, m.b, -m.b, m.a, m.tx, m.ty);
+  alignCtx.drawImage(work, 0, 0);
+  return alignCtx.getImageData(0, 0, 112, 112).data;
+}
+
+/** The faces of a photo in one batch: align each to 112x112, one model run.
  *  Returns { desc, q }: q is the fingerprint's length before normalising. Dark, blurry or tiny faces
  *  come out short (test photos: below 17 they rarely match anyone), so grouping trusts them less. */
 async function faceFingerprints(work, faces) {
   if (!faces.length) return [];
+  if (chip) return (await chipPrints(work, faces, [])).faces;
   if (faces.length > AT_ONCE) return portions(faceFingerprints, work, faces);
   const plane = 112 * 112, n = faces.length;
   const input = new Float32Array(n * 3 * plane);
   faces.forEach((f, k) => {
-    const m = similarity(f.pts, REF);
-    alignCtx.setTransform(1, 0, 0, 1, 0, 0);
-    alignCtx.fillStyle = '#000'; alignCtx.fillRect(0, 0, 112, 112);
-    alignCtx.setTransform(m.a, m.b, -m.b, m.a, m.tx, m.ty);
-    alignCtx.drawImage(work, 0, 0);
-    const px = alignCtx.getImageData(0, 0, 112, 112).data, off = k * 3 * plane;
+    const px = faceCrop(work, f), off = k * 3 * plane;
     for (let i = 0, p = 0; i < plane; i++, p += 4) {
       input[off + i] = (px[p] - 127.5) / 127.5;
       input[off + plane + i] = (px[p + 1] - 127.5) / 127.5;
@@ -487,15 +525,12 @@ async function faceFingerprints(work, faces) {
   const out = await sessions.face.run({ 'input.1': new ort.Tensor('float32', input, [n, 3, 112, 112]) });
   tick('faceRun', p0);
   const e = out[Object.keys(out)[0]].data;
-  const d = e.length / n;
-  const res = [];
-  for (let k = 0; k < n; k++) {
-    const v = e.subarray(k * d, (k + 1) * d);
-    let s = 0;
-    for (let i = 0; i < d; i++) s += v[i] * v[i];
-    res.push({ desc: normalize(v), q: Math.sqrt(s) });
-  }
-  return res;
+  return Array.from({ length: n }, (_, k) => facePrint(e.subarray(k * 512, (k + 1) * 512)));
+}
+function facePrint(v) {
+  let s = 0;
+  for (let i = 0; i < v.length; i++) s += v[i] * v[i];
+  return { desc: normalize(v), q: Math.sqrt(s) };
 }
 
 function normalize(v) {
@@ -519,18 +554,20 @@ function grid() {
   return (yoloGrid = g);
 }
 
-function personInput(work, w, h) { return toCHW(letterbox(work, w, h, PERSON_IN, '#727272').data, PERSON_IN, true); }
+function personInput(work, w, h, raw = !!chip) {
+  const { data } = letterbox(work, w, h, PERSON_IN, '#727272');
+  return raw ? data : toCHW(data, PERSON_IN, true);
+}
 async function detectPeople(work, w, h, input = personInput(work, w, h)) {
-  const r = PERSON_IN / Math.max(w, h);
   let p0 = now();
   const tensor = new ort.Tensor('float32', input, [1, 3, PERSON_IN, PERSON_IN]);
   const out = await sessions.yolox.run({ images: tensor });
   p0 = tick('yoloxRun', p0);
-  const o = out[Object.keys(out)[0]].data;
-  const g = grid();
-  const dets = [];
-  for (let i = 0; i < g.length; i++) {
-    const p = i * 85;
+  return readPeople(eachRow(out[Object.keys(out)[0]].data, 85), w, h);
+}
+function readPeople(rows, w, h) {
+  const r = PERSON_IN / Math.max(w, h), g = grid(), dets = [];
+  for (const [o, i, p] of rows) {
     const score = o[p + 4] * o[p + 5]; // objectness x "person"
     if (score < PERSON_MIN_SCORE) continue;
     const [gx, gy, s] = g[i];
@@ -545,6 +582,18 @@ async function detectPeople(work, w, h, input = personInput(work, w, h)) {
 const bodyCanvas = canvas(128, 256);
 const bodyCtx = bodyCanvas.getContext('2d', { willReadFrequently: true });
 
+function bodyCrop(work, d) {
+  bodyCtx.drawImage(work, d.box[0], d.box[1], d.box[2], d.box[3], 0, 0, 128, 256);
+  return bodyCtx.getImageData(0, 0, 128, 256).data;
+}
+/** Colour cast of a crop (party lights): how far its average colour is from grey, 0 = neutral. */
+function castOf(px) {
+  let r = 0, g = 0, b = 0;
+  for (let p = 0; p < px.length; p += 4) { r += px[p]; g += px[p + 1]; b += px[p + 2]; }
+  const m = (r + g + b) / 3 + 1e-3;
+  return Math.max(Math.abs(r / m - 1), Math.abs(g / m - 1), Math.abs(b / m - 1));
+}
+
 async function bodyFingerprints(work, people) {
   if (!people.length) return [];
   if (people.length > AT_ONCE) return portions(bodyFingerprints, work, people);
@@ -552,19 +601,13 @@ async function bodyFingerprints(work, people) {
   const input = new Float32Array(n * 3 * plane);
   const casts = [];
   people.forEach((d, k) => {
-    bodyCtx.drawImage(work, d.box[0], d.box[1], d.box[2], d.box[3], 0, 0, 128, 256);
-    const px = bodyCtx.getImageData(0, 0, 128, 256).data;
-    const off = k * 3 * plane;
-    let sr = 0, sg = 0, sb = 0;
+    const px = bodyCrop(work, d), off = k * 3 * plane;
     for (let i = 0, p = 0; i < plane; i++, p += 4) {
       input[off + i] = (px[p] / 255 - MEAN[0]) / STD[0];
       input[off + plane + i] = (px[p + 1] / 255 - MEAN[1]) / STD[1];
       input[off + 2 * plane + i] = (px[p + 2] / 255 - MEAN[2]) / STD[2];
-      sr += px[p]; sg += px[p + 1]; sb += px[p + 2];
     }
-    // colour cast of the crop (party lights): how far its average colour is from grey, 0 = neutral
-    const m = (sr + sg + sb) / 3 + 1e-3;
-    casts.push(Math.max(Math.abs(sr / m - 1), Math.abs(sg / m - 1), Math.abs(sb / m - 1)));
+    casts.push(castOf(px));
   });
   const p0 = now();
   // OSNet-AIN x1.0 replaced OSNet x0.25 (12 Dec): one-evening test sets with faces hidden, the outfit
@@ -575,6 +618,26 @@ async function bodyFingerprints(work, people) {
   const res = [];
   for (let k = 0; k < n; k++) res.push({ emb: normalize(e.subarray(k * 512, (k + 1) * 512)), cast: casts[k] });
   return res;
+}
+
+/** The fingerprints of a photo on the graphics chip, a few faces and bodies at a time. The next few are handed over while
+ *  the chip still works on the ones before, so it never waits. */
+async function chipPrints(work, faces, people) {
+  const out = { faces: [], people: [] }, runs = [];
+  const pack = (list, size, cut) => { const all = new Uint8Array(list.length * size); list.forEach((x, k) => all.set(cut(work, x), k * size)); return all; };
+  for (let i = 0; i < Math.max(faces.length, people.length); i += together) {
+    const f = faces.slice(i, i + together), p = people.slice(i, i + together), jobs = [], casts = [];
+    if (f.length) jobs.push({ net: 'r50', input: pack(f, 112 * 112 * 4, faceCrop), n: f.length });
+    if (p.length) jobs.push({ net: 'osnet_ain', input: pack(p, 256 * 128 * 4, (w, d) => { const px = bodyCrop(w, d); casts.push(castOf(px)); return px; }), n: p.length });
+    if (runs.length > 1) await runs[runs.length - 2];
+    runs.push(chip.run(jobs).then((r) => {
+      f.forEach((_, k) => { out.faces[i + k] = facePrint(r[0].subarray(k * 512, (k + 1) * 512)); });
+      p.forEach((_, k) => { out.people[i + k] = { emb: normalize(r[r.length - 1].subarray(k * 512, (k + 1) * 512)), cast: casts[k] }; });
+    }));
+    runs[runs.length - 1].catch(() => {}); // reported where it is awaited
+  }
+  await Promise.all(runs);
+  return out;
 }
 
 // ---------- crops for the interface ----------
@@ -724,7 +787,7 @@ function openPhoto(file) {
   return new Promise((res, rej) => {
     const id = nextAsk++;
     asked.set(id, { res, rej });
-    helpers[nextHelper++ % helpers.length].postMessage({ type: 'open', id, file });
+    helpers[nextHelper++ % helpers.length].postMessage({ type: 'open', id, file, raw: !!chip });
   }).catch((e) => { if (e) throw e; return decode(file); });
 }
 /** the helper's side */
@@ -732,8 +795,8 @@ async function openForOther(m) {
   try {
     const dec = await decode(m.file);
     dec.sig = signature(dec.work, dec.w, dec.h);
-    dec.faceIn = faceInput(dec.work, dec.w, dec.h);
-    dec.personIn = personInput(dec.work, dec.w, dec.h);
+    dec.faceIn = faceInput(dec.work, dec.w, dec.h, m.raw);
+    dec.personIn = personInput(dec.work, dec.w, dec.h, m.raw);
     dec.work = dec.work.transferToImageBitmap();
     postMessage({ id: m.id, dec }, [dec.work, dec.sig.buffer, dec.faceIn.buffer, dec.personIn.buffer]);
   } catch (e) { postMessage({ id: m.id, error: String(e && e.message || e) || 'This photo cannot be opened' }); }
@@ -759,40 +822,59 @@ function sigDiff(a, b) {
   for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
   return s / a.length;
 }
-let prevShot = null; // { sig, w, h, faces, people } with copies of the fingerprints
+let prevShot = null; // { sig, w, h, shot }. shot: the people of that photo, with copies of the fingerprints, once it is finished
 
-async function analyse(dec) {
-  const { work, w, h } = dec;
-  const t = { decode: dec.ms };
+/** First half of a photo: who is where. */
+async function look(dec) {
+  const { work, w, h } = dec, sig = dec.sig || signature(work, w, h);
+  const same = !!prevShot && prevShot.w === w && prevShot.h === h && sigDiff(sig, prevShot.sig) < BURST_MAX_DIFF;
+  const x = { dec, same, shot: same ? prevShot.shot : {}, t: { decode: dec.ms } };
+  prevShot = { sig, w, h, shot: x.shot };
+  if (!same) await find(x);
+  return x;
+}
+async function find(x) {
+  const { t, dec: { work, w, h, faceIn, personIn } } = x;
   let t0 = now();
-  const sig = dec.sig || signature(work, w, h);
-  if (prevShot && prevShot.w === w && prevShot.h === h && sigDiff(sig, prevShot.sig) < BURST_MAX_DIFF) {
-    const faces = prevShot.faces.map((f) => ({ ...f, desc: Float32Array.from(f.desc) }));
-    const people = prevShot.people.map((p) => ({ ...p, emb: Float32Array.from(p.emb) }));
-    prevShot.sig = sig;
-    t.burst = 1;
-    return build(work, w, h, faces, people, t);
+  if (chip) { // both in one go
+    const [f, p] = await chip.run([{ net: 'faces', input: faceIn || faceInput(work, w, h) }, { net: 'people', input: personIn || personInput(work, w, h) }]);
+    x.faces = readFaces(eachRow(f, 15, true), w, h);
+    x.people = readPeople(eachRow(p, 6, true), w, h);
+    t.faceDetect = now() - t0;
+    return;
   }
-  // One model at a time: onnxruntime's WebGPU backend breaks when sessions run concurrently.
-  const faces = await detectFaces(work, w, h, dec.faceIn);
+  x.faces = await detectFaces(work, w, h, faceIn);
   t.faceDetect = now() - t0;
   t0 = now();
-  const descs = await faceFingerprints(work, faces);
-  faces.forEach((f, i) => { f.desc = descs[i].desc; f.q = descs[i].q; });
-  t.faceEmbed = now() - t0;
-  t0 = now();
-  const people = await detectPeople(work, w, h, dec.personIn);
+  x.people = await detectPeople(work, w, h, personIn);
   t.personDetect = now() - t0;
-  t0 = now();
-  const embs = await bodyFingerprints(work, people);
-  people.forEach((p, i) => { p.emb = embs[i].emb; p.cast = embs[i].cast; });
-  t.bodyEmbed = now() - t0;
+}
+
+/** Second half: the fingerprints, and the small pictures for the screen. */
+async function finish(x) {
+  const { t, shot, dec: { work, w, h } } = x;
+  if (x.same && shot.faces) {
+    t.burst = 1;
+    return build(work, w, h, shot.faces.map((f) => ({ ...f, desc: Float32Array.from(f.desc) })), shot.people.map((p) => ({ ...p, emb: Float32Array.from(p.emb) })), t);
+  }
+  if (x.same) await find(x); // the photo it looks like went wrong
+  const { faces, people } = x;
+  let t0 = now(), prints;
+  if (chip) {
+    prints = await chipPrints(work, faces, people);
+    t.faceEmbed = now() - t0;
+  } else {
+    prints = { faces: await faceFingerprints(work, faces) };
+    t.faceEmbed = now() - t0;
+    t0 = now();
+    prints.people = await bodyFingerprints(work, people);
+    t.bodyEmbed = now() - t0;
+  }
+  faces.forEach((f, i) => { f.desc = prints.faces[i].desc; f.q = prints.faces[i].q; });
+  people.forEach((p, i) => { p.emb = prints.people[i].emb; p.cast = prints.people[i].cast; });
   // keep copies: the originals are handed (transferred) to the page and become unusable here
-  prevShot = {
-    sig, w, h,
-    faces: faces.map((f) => ({ score: f.score, box: f.box, pts: f.pts, q: f.q, desc: Float32Array.from(f.desc) })),
-    people: people.map((p) => ({ score: p.score, box: p.box, cast: p.cast, emb: Float32Array.from(p.emb) })),
-  };
+  shot.faces = faces.map((f) => ({ score: f.score, box: f.box, pts: f.pts, q: f.q, desc: Float32Array.from(f.desc) }));
+  shot.people = people.map((p) => ({ score: p.score, box: p.box, cast: p.cast, emb: Float32Array.from(p.emb) }));
   return build(work, w, h, faces, people, t);
 }
 
@@ -847,19 +929,19 @@ async function build(work, w, h, faces, people, t) {
   return { w, h, thumb, instances, timing: t };
 }
 
-async function photo(m, opening) {
-  const { job, key } = m;
-  if (job <= cancelledUpTo) { if (opening) opening.catch(() => {}); postMessage({ type: 'photo', job, key }); return; }
+const words = (e) => String((e && e.message) || e);
+/** The first half of a photo. Never fails: what went wrong is told to the page in the photo's turn. */
+async function begin(m, opening) {
+  if (m.job <= cancelledUpTo) { if (opening) opening.catch(() => {}); return { m, stop: {} }; }
   let dec;
-  try { dec = await (opening || openPhoto(m.file)); } catch (e) {
-    postMessage({ type: 'photo', job, key, decodeError: true, error: String(e && e.message || e) });
-    return;
-  }
+  try { dec = await (opening || openPhoto(m.file)); } catch (e) { return { m, stop: { decodeError: true, error: words(e) } }; }
+  try { return { m, x: await look(dec) }; } catch (e) { return { m, stop: { error: words(e) } }; }
+}
+async function end({ m: { job, key }, x, stop }) {
+  if (stop) { postMessage({ type: 'photo', job, key, ...stop }); return; }
   try {
-    const t0 = now();
-    const result = await analyse(dec);
-    result.timing.total = now() - t0 + dec.ms;
-    if (dec.work.close) dec.work.close();
+    const result = await finish(x);
+    if (x.dec.work.close) x.dec.work.close();
     const transfer = [];
     for (const inst of result.instances) {
       if (inst.face) transfer.push(inst.face.desc.buffer);
@@ -867,7 +949,7 @@ async function photo(m, opening) {
     }
     postMessage({ type: 'photo', job, key, result }, transfer);
   } catch (e) { // the page replaces this scanner and tries the photo again
-    postMessage({ type: 'photo', job, key, error: String(e && e.message || e) });
+    postMessage({ type: 'photo', job, key, error: words(e) });
   }
 }
 
@@ -883,9 +965,10 @@ async function embedAvatar(id, blob) {
   }
 }
 
-// One model run at a time (onnxruntime's WebGPU backend breaks on concurrent runs), so jobs queue up.
-let queue = Promise.resolve();
-const enqueue = (fn) => { queue = queue.then(fn, fn); };
+/* One photo at a time. On the graphics chip the second half of a photo overlaps with the first half of the next one: while
+ * the people of one are cut out and saved, the chip already looks for those of the other. */
+let queue = Promise.resolve(), ends = Promise.resolve();
+const enqueue = (fn) => { queue = queue.then(fn, fn); return queue; };
 
 self.onmessage = (e) => {
   const m = e.data;
@@ -896,7 +979,7 @@ self.onmessage = (e) => {
   else if (m.type === 'photo') {
     const opening = helpers && m.job > cancelledUpTo ? openPhoto(m.file) : null; // opens while the photos before it are read
     if (opening) opening.catch(() => {}); // reported where it is awaited
-    enqueue(() => photo(m, opening));
+    if (chip) { const first = enqueue(() => begin(m, opening)); ends = ends.then(async () => end(await first)); } else enqueue(async () => end(await begin(m, opening)));
   } else if (m.type === 'avatar') enqueue(() => embedAvatar(m.id, m.blob));
   else if (m.type === 'cancel') cancelledUpTo = Math.max(cancelledUpTo, m.job || 0);
 };

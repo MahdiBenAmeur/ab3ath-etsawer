@@ -2,13 +2,16 @@
  * the photos and puts things right when something breaks. The app only sees: start, add, stop, and results.
  *
  * Ways to scan. A phone that fails moves down by itself and remembers it until its browser is updated:
- *   gpu   on the graphics chip, with the accurate face model
+ *   gpu   on the graphics chip (engine/gpu.js), with the accurate face model
  *   cpu   on the processor, with the light face model: up to four one-core scanners side by side, each with a photo of
  *         its own. That beats one scanner on four cores (1.5 to 1.9 times), needs no special page headers, and keeps
  *         a phone with two fast and four slow cores busy. When memory is short: four, then two, then one
  *   safe  one scanner on the other runtime, which has a different set of bugs */
 export const WEBKIT = /Apple/.test(navigator.vendor || ''); // Safari, and every browser on an iPhone
-export const JSPI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function';
+/** Safari 27 and newer. Older ones scan on the processor: iOS 26 has WebGPU too, but its Safari closed the page with the engine
+ *  before ours, and nobody has tried this one on a real iPhone with iOS 26. (?mode=gpu does.) */
+const NEW_SAFARI = typeof WebAssembly === 'object' && typeof WebAssembly.Suspending === 'function';
+const ENGINE = 2; // the graphics engine. 2, from build 66: our own. Phones that failed with the one before get another try
 
 const IN_A_ROW = 4;      // burst shots are only recognised by the scanner that saw the shot before, so each takes a few in a row
 const READ_AHEAD = 4;    // gpu: photos handed over early, so the next one is already open when the chip is free
@@ -37,6 +40,8 @@ export class Scanner {
     this.stats = null;
     this.model = null;      // face model the finished photos of this batch were read with
     this.deaths = 0;
+    this.naps = 0;          // times the phone took the graphics chip away while nobody looked
+    this.back = -1e9;       // when the page was last opened again
     this.flight = new Flight(this);
     setInterval(() => this.tick(), 1000);
     // a failed download goes on as soon as the phone is back online or the app is opened again
@@ -47,13 +52,12 @@ export class Scanner {
 
   /* ---------- which way ---------- */
   async choose() {
-    const saved = this.store.get('mode', null);
-    let mode = 'cpu', lanes = lanesFor();
-    if (this.test.mode) mode = this.test.mode;
+    const note = this.store.get('mode', null);
     // (without lanes it was saved before build 59: 'safe' then meant the several cores that froze iPhones, so try again)
-    else if (saved && (saved.lanes || saved.mode === 'cpu') && (saved.ua === navigator.userAgent || saved.until > Date.now())) { mode = saved.mode; lanes = Math.min(lanes, saved.lanes || lanes); }
-    // Safari 26 has a GPU mode too, but not one the scanner survives there (see engine/worker.js)
-    else if (navigator.gpu && (JSPI || !WEBKIT)) {
+    const saved = note && (note.lanes || note.mode === 'cpu') && (note.ua === navigator.userAgent || note.until > Date.now()) ? note : null;
+    let mode = saved ? saved.mode : 'cpu', lanes = Math.min(lanesFor(), (saved && saved.lanes) || 4);
+    if (this.test.mode) mode = this.test.mode;
+    else if (navigator.gpu && (NEW_SAFARI || !WEBKIT) && !(saved && saved.engine === ENGINE)) {
       try {
         if (await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(r, 3000))])) mode = 'gpu';
       } catch (_) { /* no usable GPU */ }
@@ -75,7 +79,7 @@ export class Scanner {
     this.remember(why, days);
     return true;
   }
-  remember(why, days = 0) { this.store.set('mode', { mode: this.mode, lanes: this.lanes, ua: navigator.userAgent, until: Date.now() + days * 864e5, why }); }
+  remember(why, days = 0) { this.store.set('mode', { mode: this.mode, lanes: this.lanes, engine: ENGINE, ua: navigator.userAgent, until: Date.now() + days * 864e5, why }); }
 
   /* ---------- starting ---------- */
   /** Picks the way. Returns what the phone was doing if it closed the page last time, else null. */
@@ -111,7 +115,7 @@ export class Scanner {
     const kit = this.kit, files = (kit && kit.files) || {};
     if (kit) this.kit = { module: kit.module };
     const share = this.mode === 'cpu' && this.lanes > 1;
-    w.postMessage({ type: 'init', base: location.href, kit, opts: { mode: this.mode, share, webkit: WEBKIT, runtime: this.test.runtime, faceModel: this.test.face } }, Object.values(files));
+    w.postMessage({ type: 'init', base: location.href, kit, opts: { mode: this.mode, share, runtime: this.test.runtime, faceModel: this.test.face } }, Object.values(files));
     this.crew.push(lane);
     this.flight.update();
   }
@@ -277,6 +281,12 @@ export class Scanner {
   failed(lane, why) {
     const p = lane.busy[0], way = this.way, offline = /^download:/.test(why);
     this.dismiss(lane);
+    if (this.mode === 'gpu' && !offline && (document.hidden || performance.now() - this.back < 5000) && ++this.naps < 20) {
+      // A phone takes the graphics chip away from a page nobody looks at. Not a failure: start again when it is looked at.
+      this.log('The graphics chip was taken away while the page was hidden');
+      if (document.hidden) this.asleep = true; else this.begin();
+      return;
+    }
     if (!lane.ready) {
       if (this.state === 'ready' && this.crew.length) { // the first one works: go on without this one
         this.log(`Scanner ${this.crew.length + 1} did not start: ${why}`);
@@ -333,6 +343,8 @@ export class Scanner {
   /** Safari stops a hidden page's graphics work, and has been seen to report it as done with wrong numbers. So nothing
    *  new is sent while hidden, and what was in flight is read again. */
   seen(visible) {
+    if (visible) this.back = performance.now();
+    if (visible && this.asleep) { this.asleep = false; this.begin(); return; }
     this.away = !visible && WEBKIT && this.mode === 'gpu';
     if (this.away) { for (const l of this.crew) for (const p of l.busy) p.doubt = true; return; }
     if (WEBKIT && this.mode === 'gpu') for (const l of this.crew) l.quiet = Math.max(l.quiet, SILENCE.gpu - 12); // back: the lost work never answers

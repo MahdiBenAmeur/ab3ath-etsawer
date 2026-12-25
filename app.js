@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=65';
-import { Scanner, WEBKIT, JSPI } from './engine/scanner.js?v=65';
+import { groupPeople, PROFILES } from './engine/group.js?v=66';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=66';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '65';
+const BUILD = '66';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1644,7 +1644,7 @@ function reportText() {
     `Saved people: ${S.people.length}${S.people.length ? ` (oldest saved ${new Date(Math.min(...S.people.map((p) => p.createdAt))).toLocaleString()})` : ''}`,
     `Storage kept: ${S.persisted == null ? 'not asked' : S.persisted ? 'yes' : 'no'}. These photos: ${Night.off ? 'not kept' : Night.id ? 'kept' : 'none'}`,
     `Can share files: ${CAN_SEND ? 'yes' : 'no'}${Copies.made || Copies.failed ? `. JPEG copies: ${Copies.made} made${Copies.ours ? ' (by the app, this browser cannot save pictures)' : ''}, ${Math.round(Copies.ms / Math.max(1, Copies.made))} ms each, ${Copies.failed} failed, ${Copies.left(S.photos)} to go` : ''}`,
-    `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, JSPI ${JSPI ? 'yes' : 'no'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
+    `Browser: ${navigator.gpu ? 'GPU' : 'no GPU'}, ${navigator.hardwareConcurrency || '?'} cores${navigator.deviceMemory ? `, ${navigator.deviceMemory} GB` : ''}`,
     '',
     ...(S.log.length ? S.log : ['(no events yet)']),
   ].join('\n');
