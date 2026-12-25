@@ -86,15 +86,18 @@ for r in "${LIST[@]}"; do
   URL="http://localhost:8080/$TARGET/?lab=$RUN&$QUERY"; case "$TARGET" in enginetest) URL="http://localhost:8080/lab/gpu.html?lab=$RUN&$QUERY";; opentest) URL="http://localhost:8080/lab/open.html?lab=$RUN&$QUERY";; stepstest) URL="http://localhost:8080/lab/steps.html?lab=$RUN&$QUERY";; esac; echo "== $RUN  $URL"
   go() { adb shell "am start -a android.intent.action.VIEW $ON -d '$URL'" > /dev/null 2>&1; }
   HAND=""; if [[ "$QUERY" == *hand=1* ]]; then # a robot uses the app like a person: the photos must be in the phone's gallery
+    [[ "$QUERY" == *fresh=1* ]] && { GALLERY=""; adb shell "rm -f /sdcard/DCIM/Camera/*.jpg"; } # photos written just now, every time
     if [ -z "${GALLERY:-}" ]; then
       adb shell settings put global animator_duration_scale 0; adb shell mkdir -p /sdcard/DCIM/Camera; k=0
       python3 -c "import PIL" 2>/dev/null || sudo apt-get install -y -q python3-pil > /dev/null; python3 lab/plain.py /tmp/plain 6
       for f in $(paste -d "\n" <(ls "$LAB_PHOTOS"/*.jpg | head -8) <(ls /tmp/plain/*.jpg)); do # the last ones come first in the phone's photo picker
         n=$(printf 'IMG_20261220_22%02d10.jpg' $k); cp "$f" /tmp/one.jpg; [[ "$QUERY" == *big=1* ]] && truncate -s 12M /tmp/one.jpg; adb push /tmp/one.jpg "/sdcard/DCIM/Camera/$n" > /dev/null; adb shell "am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/DCIM/Camera/$n" > /dev/null 2>&1; k=$((k + 1)); done
       adb shell content call --uri content://media/ --method scan_volume --arg external_primary > /dev/null 2>&1; sleep 6; GALLERY=$k; echo "$k photos in the gallery"
+      [[ "$QUERY" == *settle=1* ]] && { adb shell sync; sleep 45; adb shell sync; adb shell "grep -E 'Dirty|Writeback:' /proc/meminfo"; } # everything is on the disk, like photos of last night
     fi
     for p in READ_EXTERNAL_STORAGE READ_MEDIA_IMAGES READ_MEDIA_VISUAL_USER_SELECTED CAMERA; do adb shell pm grant $PKG android.permission.$p > /dev/null 2>&1; done
   fi
+  STAMPS=""; [[ "$QUERY" == *stamps=1* ]] && { adb shell 'while :; do echo T $(date +%s); su 0 stat -c "%y %s %n" /data/media/0/DCIM/Camera/*.jpg 2>/dev/null || stat -c "%y %s %n" /sdcard/DCIM/Camera/*.jpg; sleep 2; done' < /dev/null 2>&1 | tr -d '\r' | python3 lab/stamps.py "/tmp/lab/$RUN.stamps.txt" & STAMPS=$!; }
   go; T0=$(date +%s)
   [[ "$QUERY" == *hand=1* ]] && { timeout 600 python3 lab/hand.py "$LOG" "$RUN" 13 > "/tmp/lab/$RUN.hand.txt" 2>&1 & HAND=$!; LAB_TIMEOUT=620; } || LAB_TIMEOUT=300
   for i in $(seq 1 ${LAB_TIMEOUT:-300}); do
@@ -116,6 +119,7 @@ print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.ar
     if [ $i -eq 25 ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; go; fi
   done
   adb exec-out screencap -p > "/tmp/lab/$RUN.end.png"
+  [ -n "$STAMPS" ] && { adb shell pkill -f DCIM/Camera; kill $STAMPS 2>/dev/null; adb logcat -d 2>/dev/null | grep -iE "MediaProvider|FuseDaemon|photopicker|PickerSync" | tail -300 > "/tmp/lab/$RUN.media.txt"; }
   adb logcat -d 2>/dev/null | grep -iE "lowmemorykiller: (kill|reap)|am_kill|FATAL|Fatal signal|chromium.*(crash|error)|(Killing|Force stopping|Process|START u0|installP).*chrom|AndroidRuntime" | tail -60 > "/tmp/lab/$RUN.logcat.txt"
   if [ $BROWSER != chrome ]; then # it cannot share photos: does the button of the first screen bring people to a browser that can?
     URL="http://localhost:8080/$TARGET/"; go; sleep 15; adb exec-out screencap -p > "/tmp/lab/$RUN.button.png"
