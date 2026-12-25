@@ -107,9 +107,11 @@ screen, and the button opens a browser that can. Sorting the photos works in the
 - **On Android 14, photos became unreadable a few seconds after they were chosen.** The photo picker's files get a new time of
   change while the phone is busy, and Chrome then refuses to read them for good (`ERR_UPLOAD_FILE_CHANGED`). In the app: "The
   source image could not be decoded" during the scan, or "Share failed" on every tap, because one such photo stops the whole
-  share. With 12 photos of 12 MB, build 64 could not send in 3 of 4 runs, and could not scan 4 of the 12 photos in 2 of them.
+  share. With 12 photos of 12 MB that were put on the phone minutes before, build 64 got everything sent in 1 of 5 runs.
   Build 65 goes on with its own copy of every photo (`engine/keep.js`), and reads them all at once before it writes them: a
-  first version read and wrote one after the other, and photo 9 was gone when its turn came after 5.9 seconds.
+  first version read and wrote one after the other, and photo 9 was gone when its turn came after 5.9 seconds. Now 7 of 8 runs
+  are perfect. In the other one, 2 photos were gone within the first second, which no page can beat. Not known yet: whether it
+  also happens to photos that have been on the phone for longer.
 - **On iPhones, WhatsApp takes 30 photos from another app** ([WhatsApp](https://faq.whatsapp.com/425247423114725)), and an
   iPhone does not list an app that takes fewer photos than there are. Build 61 sends 30 per tap there. Its copies also stay
   below 16 MB, WhatsApp's limit for one photo.
@@ -192,3 +194,6 @@ All on 24 December 2026.
 - Rounds 26 to 28 and 31, photos of 12 MB on Android 11 and 13 to 16: this is how the 50 MB limit and the changing photos were
   found. 11, 13, 15 and 16 were fine with build 64 already, 14 was not.
 - Rounds 29 and 30, from the real photo picker to a closed Safari on iOS 18.6 (iPhone 16) and 17.5 (iPhone 12 Pro): all there.
+- Rounds 30 and 32, iOS 26.5 (iPhone 17) from the real photo picker to a closed Safari: all there. iOS 17.5 on an iPhone 12 Pro
+  needs 1.1 s per photo where iOS 18.6 on an iPhone 16 needs 1.0 s (the same machine, graphics engine build).
+- Round 33, build 65 with photos of 12 MB: Android 14 (8 runs, see above), 15 (2 runs, perfect), 16 (the robot ticked 3 photos: sent).
