@@ -11,7 +11,7 @@ const V = '68'; // the release (lab/release.py sets it everywhere)
 const SHELL_CACHE = 'ab3ath-shell-' + V;
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
 const RUNTIME_CACHE = 'ab3ath-runtime-v2';
-const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/gpu.js', 'engine/gpu.json', 'engine/heic.js', 'engine/copies.js', 'engine/keep.js', 'engine/small.js', 'engine/jpeg.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
+const SHELL = ['./', ...['app.js', 'styles.css', 'engine/scanner.js', 'engine/group.js', 'engine/worker.js', 'engine/gpu.js', 'engine/gpu.json', 'engine/heic.js', 'engine/copies.js', 'engine/keep.js', 'engine/jpeg.js', 'engine/oldphone.js'].map((f) => `${f}?v=${V}`)];
 
 const EXTRAS = [...['inter-latin', 'inter-800-solid'].map((f) => `assets/fonts/${f}.woff2`), ...['amira', 'hamza', 'ines', 'karim', 'mehdi', 'nour', 'sarra', 'youssef'].map((f) => `assets/avatars/${f}.svg`), 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png'];
 
