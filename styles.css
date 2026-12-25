@@ -261,6 +261,8 @@ html { background: var(--blue); }
   background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.8) 50%, transparent 70%);
   background-size: 200% 100%; animation: shimmer 1.2s linear infinite;
 }
+#scan-grid .t.pending img { opacity: 0.45; animation: none; }
+#scan-grid .t img.still { animation: none; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 

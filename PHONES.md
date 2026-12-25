@@ -222,3 +222,7 @@ All on 24 December 2026.
   phones with little memory had a lower limit, enough for 73.
 - Round 40, the same limit for all, the final build 67: 8 of 8 runs perfect, Android 14 with 2, 3 and 4 GB and Android 16. The
   most memory Chrome's page and graphics needed was 0.7 to 1.3 GB, as before.
+- Round 41, build 67 with the Chrome that came with the phone, 100 photos: Chrome 124 on Android 15 and 133 on Android 16, 4 of 4
+  runs perfect, in the app after 1.1 to 1.4 s. 13 photos on Android 12: fine with Chrome 91 (too old to keep the night when the
+  page is closed) and Chromium 162. The run in which Android 16 with Chrome 133 once got no photos was the robot's fault: it had
+  ticked none.

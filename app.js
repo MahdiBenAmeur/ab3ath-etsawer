@@ -558,6 +558,7 @@ function scanFiles(files) {
   logEvent(S.scan.running ? `${files.length} more photos` : `Scanning ${files.length} photos`);
   startScan(added, first);
   Night.add(added);
+  previews(added);
 }
 /** first: how many of the batch were checked before. */
 function startScan(added, first) {
@@ -608,6 +609,40 @@ function addTiles(photos) {
   $('scan-grid').append(frag);
 }
 
+/** Cameras put a small picture into every photo (EXIF, in the first 64 KB). All of them are on the screen long before the scanner
+ *  has opened the photos. null: this photo has none, its tile stays empty until it is scanned. */
+async function preview(file) {
+  const d = new DataView(await file.slice(0, 70000).arrayBuffer());
+  if (d.byteLength < 200 || d.getUint16(0) !== 0xffd8) return null;
+  let p = 2;
+  while (d.getUint16(p) !== 0xffe1 || d.getUint32(p + 4) !== 0x45786966) { // "Exif"
+    if (d.getUint8(p) !== 0xff || d.getUint8(p + 1) === 0xda) return null;
+    p += 2 + d.getUint16(p + 2);
+  }
+  const t = p + 10, le = d.getUint16(t) === 0x4949;
+  const list = (at) => { // one list of notes: what they say, and where the next list is
+    const n = d.getUint16(at, le), says = {};
+    for (let e = at + 2; e < at + 2 + n * 12; e += 12) says[d.getUint16(e, le)] = d.getUint16(e + 2, le) === 3 ? d.getUint16(e + 8, le) : d.getUint32(e + 8, le);
+    return { says, next: d.getUint32(at + 2 + n * 12, le) };
+  };
+  const photo = list(t + d.getUint32(t + 4, le)), small = photo.next ? list(t + photo.next).says : {};
+  const from = t + small[0x201], turn = { 1: 0, 3: 180, 6: 90, 8: 270 }[photo.says[0x112] || 1];
+  if (!small[0x202] || turn === undefined || d.getUint16(from) !== 0xffd8 || from + small[0x202] > d.byteLength) return null;
+  return { picture: new Blob([new Uint8Array(d.buffer, from, small[0x202])], { type: 'image/jpeg' }), turn };
+}
+async function previews(photos) {
+  const todo = photos.filter((p) => !isHeic(p.file));
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let p; (p = todo.shift());) {
+      const it = p.tile && await preview(p.file).catch(() => null);
+      if (!it || !p.tile) continue; // (scanned in the meantime)
+      const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
+      img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
+      p.tile.append(img);
+    }
+  }));
+}
+
 function renderScanTitle() {
   if (!S.scan.running) return;
   const e = S.engine;
@@ -653,7 +688,10 @@ function onPhoto(photo, m) {
       if (it.face) addLive(it);
     }
     Night.note({ seen: photo.id, model: S.engine.model, thumb: r.thumb, people });
-    if (tile) tile.append(h('img', { src: photo.thumbUrl, alt: '' }));
+    if (tile) {
+      const img = h('img', { src: photo.thumbUrl, alt: '' }), small = tile.firstChild;
+      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => small.replaceWith(img)); } else tile.append(img);
+    }
   }
   if (tile) tile.classList.remove('pending');
   photo.tile = null;
