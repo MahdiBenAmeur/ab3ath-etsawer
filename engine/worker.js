@@ -189,7 +189,8 @@ async function piecesBack(store, url, out) {
   } catch (_) { /* then it comes from the network */ }
   return n;
 }
-async function dropPieces(store, url, n) { for (let i = 0; i < n; i++) await store.delete(pieceOf(url, i)); }
+/** The first one goes last: while it is there, there may be more. */
+async function dropPieces(store, url, size) { for (let i = Math.floor(size / PIECE) - 1; i >= 0; i--) await store.delete(pieceOf(url, i)); }
 
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page.
@@ -200,7 +201,10 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
   try {
     store = await caches.open(url.startsWith(self.location.origin) ? SAVED_MODELS : SAVED_RUNTIME);
     const hit = await store.match(url), file = hit && await hit.arrayBuffer();
-    if (file && file.byteLength === size) { onBytes(size, size); return file; }
+    if (file && file.byteLength === size) {
+      if (size > PIECE) store.match(pieceOf(url, 0)).then((left) => left && dropPieces(store, url, size)).catch(() => {}); // the page was closed while they went
+      onBytes(size, size); return file;
+    }
     if (file) await store.delete(url);
   } catch (_) { /* nothing can be saved here (private tabs in some browsers) */ }
   const out = new Uint8Array(size);
@@ -228,7 +232,7 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
       for (;;) {
         const { done, value } = await within(PATIENCE, reader.read());
         if (done) break;
-        if (at + value.length > size) { got = 0; wrong++; if (store) { await keeping; await dropPieces(store, url, kept).catch(() => {}); kept = 0; } throw new Error('too long'); }
+        if (at + value.length > size) { got = 0; wrong++; if (store) { await keeping; await dropPieces(store, url, size).catch(() => {}); kept = 0; } throw new Error('too long'); }
         out.set(value, at);
         at += value.length; came += value.length; heard += value.length; offline = false;
         got = Math.max(got, at);
@@ -250,7 +254,7 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
   }
   // made right now: the caller gives this memory away, and then there would be nothing in it to save
   const file = store && new Response(out, { headers: { 'content-type': name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'content-length': size } });
-  if (store) keeping.then(() => store.put(url, file)).then(() => dropPieces(store, url, kept)).catch(() => {}); // (no room for the whole file: the pieces stay, nearly all of it)
+  if (store) keeping.then(() => store.put(url, file)).then(() => kept && dropPieces(store, url, size)).catch(() => {}); // (no room for the whole file: the pieces stay, nearly all of it)
   return out.buffer;
 }
 
