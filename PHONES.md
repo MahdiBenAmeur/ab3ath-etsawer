@@ -285,7 +285,12 @@ All on 24 December 2026.
   piece out of the middle of it, or "416" near the end. Chrome then only says "failed", and the page said "No connection" for ever,
   up to build 70. Build 71 looks at the answer, and asks for the whole file when the server is there but refuses the rest (test `squeezed` in
   `lab/flow.py`: up to 10 s instead of never). Chromium 153 and WebKit 26.6 on a PC ask for plain bytes, so they were never stuck.
-- Round 55, which kind of answer real phone browsers take for the rest of a file: Safari on iOS 17.5, 18.6 and 26.5 and Chrome 83,
-  109, 113 and 133 ask for plain bytes. Only Chrome 69 (Android 9) does not, and it is too old for the app. So this was no reason
+- Round 55, which kind of answer real phone browsers take for the rest of a file: Safari on iOS 16.4, 17.5, 18.6 and 26.5, Firefox 162 and Chrome
+  83, 109, 113 and 133 ask for plain bytes. Only Chrome 69 (Android 9) does not, and it is too old for the app. So this was no reason
   why somebody's phone got stuck; build 71 is a safety net. The first try asked for the whole file after any two failures. A Mac that
   froze for half a minute showed what that costs on bad wifi, the biggest file twice, so it now needs to be sure (test `gone`).
+- Round 56, build 71 with a download that breaks off: iOS 17.5 and 26.5, Android 13 (Chrome 109), 14 and 15 (Firefox 162) and 16
+  (Chrome 133) all start and find everybody. iOS 26.5 with 100 photos: the same 26 groups, 97 s on a slow Mac (every step slower, also
+  those that did not change; 75.5 s in round 54). On the PC 255 of 255 and 169 of 169 checks. The tests fetch the runtime from the
+  internet once and keep it in memory, so a bad connection of the PC no longer fails them. A screenshot while Firefox is open
+  freezes the emulator, so there are none.
