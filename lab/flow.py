@@ -37,13 +37,13 @@ def check(name, ok, info=''):
 
 LIBRARY = {} # the runtime from the internet, kept in memory for this run: a bad connection of the PC once failed ten tests that have nothing to do with it
 async def library(route):
-    url = route.request.url
+    url = route.request.url.replace('https://unpkg.com/', 'https://cdn.jsdelivr.net/npm/') # both have the same files
     if route.request.method != 'GET' or 'range' in route.request.headers: return await route.fallback()
     async with LIBRARY.setdefault('lock ' + url, asyncio.Lock()):
         for k in range(12):
             if url in LIBRARY: break
             try:
-                a = await route.fetch(timeout=40000); body = await a.body()
+                a = await route.fetch(url=url, timeout=40000); body = await a.body()
                 if a.ok: LIBRARY[url] = (a.status, {k: v for k, v in a.headers.items() if k.lower() not in ('content-encoding', 'content-length', 'transfer-encoding')}, body)
             except Exception as e:
                 if 'closed' in str(e): return
@@ -974,6 +974,7 @@ async def t_second(b):
 
 async def t_library(b):
     print('the server of the runtime does not answer, or is not there')
+    async with Phone(b, service_workers='block') as p: await p.open('?mode=' + MODE) # so that the files are in memory (see library) and a slow connection of the PC does not count
     for how in ('never answers', 'is blocked'):
         async with Phone(b, service_workers='block') as p:
             seen = []
