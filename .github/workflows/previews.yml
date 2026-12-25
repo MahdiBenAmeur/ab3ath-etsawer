@@ -1,0 +1,12 @@
+name: Previews of real cameras
+on: { push: { branches: [device-lab], paths: [lab/previews.mjs, .github/workflows/previews.yml] } }
+permissions: { contents: read }
+jobs:
+  previews:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git fetch -q --depth 1 origin next && git show FETCH_HEAD:app.js > /tmp/app.js
+          git clone -q --depth 1 https://github.com/ianare/exif-samples /tmp/samples
+          node lab/previews.mjs /tmp/app.js /tmp/samples/jpg
