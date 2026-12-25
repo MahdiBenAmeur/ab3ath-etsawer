@@ -35,6 +35,25 @@ def check(name, ok, info=''):
     print(('  ok    ' if ok else '  FAIL  ') + name + (f'   [{info}]' if info != '' else ''), flush=True)
 
 
+LIBRARY = {} # the runtime from the internet, kept in memory for this run: a bad connection of the PC once failed ten tests that have nothing to do with it
+async def library(route):
+    url = route.request.url
+    if route.request.method != 'GET' or 'range' in route.request.headers: return await route.fallback()
+    async with LIBRARY.setdefault('lock ' + url, asyncio.Lock()):
+        for k in range(12):
+            if url in LIBRARY: break
+            try:
+                a = await route.fetch(timeout=40000); body = await a.body()
+                if a.ok: LIBRARY[url] = (a.status, {k: v for k, v in a.headers.items() if k.lower() not in ('content-encoding', 'content-length', 'transfer-encoding')}, body)
+            except Exception as e:
+                if 'closed' in str(e): return
+                await asyncio.sleep(2)
+    if url not in LIBRARY: return await route.abort()
+    status, headers, body = LIBRARY[url]
+    try: await route.fulfill(status=status, headers=headers, body=body)
+    except Exception: pass # that phone is gone already
+
+
 class Phone:
     """One fresh phone: own storage, own cache."""
     def __init__(self, browser, **kw):
@@ -42,6 +61,7 @@ class Phone:
 
     async def __aenter__(self):
         self.ctx = await self.b.new_context(viewport={'width': 390, 'height': 844}, **self.kw)
+        await self.ctx.route(re.compile(r'^https://(cdn\.jsdelivr\.net|unpkg\.com)/'), library)
         self.errs = []
         await self.new_page()
         return self
@@ -960,7 +980,7 @@ async def t_library(b):
             async def jsdelivr(route):
                 seen.append('jsdelivr')
                 if how == 'is blocked': await route.abort()
-            async def unpkg(route): seen.append('unpkg'); await route.continue_()
+            async def unpkg(route): seen.append('unpkg'); await route.fallback()
             await p.ctx.route('https://cdn.jsdelivr.net/**', jsdelivr); await p.ctx.route('https://unpkg.com/**', unpkg)
             t = time.time(); await p.open('?mode=' + MODE); i = await p.info(); s = time.time() - t
             check('starts when the first one ' + how, i['stats'] and s < (25 if how == 'never answers' else 12), [f'{s:.1f} s', Counter(seen)])
