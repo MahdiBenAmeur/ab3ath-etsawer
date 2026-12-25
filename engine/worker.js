@@ -734,8 +734,12 @@ async function decode(file) {
   }
   let mine = false;
   if (sideBySide && navigator.locks) {
-    try { return await navigator.locks.request('ab3ath-open', () => { mine = true; return openOne(file, size); }); }
-    catch (e) { if (mine) throw e; } // no locks on this page: go ahead without
+    /* On iOS 16 and 17 the first photo that a scanner opens can take up to a minute, and all the others stood behind it. (That scanner cannot
+     * step aside itself, it is blocked.) So in Safari nobody waits longer than 3 s, and only once: there an open photo is small. */
+    const over = new AbortController(), timer = SAFARI && setTimeout(() => { sideBySide = false; over.abort(); }, 3000);
+    try { return await navigator.locks.request('ab3ath-open', { signal: over.signal }, () => { clearTimeout(timer); mine = true; return openOne(file, size); }); }
+    catch (e) { if (mine) throw e; } // no locks on this page, or waited long enough: go ahead without
+    finally { clearTimeout(timer); }
   }
   return openOne(file, size);
 }
