@@ -780,7 +780,7 @@ async def t_previews(b):
             await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files); t = time.time()
             await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 20", timeout=5000); took = round(time.time() - t, 2)
             await p.pg.wait_for_timeout(300); tiles = await p.js("() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); return i ? [i.naturalWidth > 0, i.style.transform, getComputedStyle(i).opacity] : null; })")
-            check('there while nothing is scanned yet', took < 1, took); check('not for the one without, nor the broken one', tiles[1] is None and tiles[-1] is None and sum(t is not None for t in tiles) == len(src) - 1, [tiles[1], tiles[-1]])
+            check('there while nothing is scanned yet', took < 1, took); check('the one without gets one as well, the broken one does not', bool(tiles[1]) and tiles[-1] is None and sum(t is not None for t in tiles) == len(src), [tiles[1], tiles[-1]])
             check('turned like the photo, and pale', tiles[3][1] == 'rotate(90deg)' and tiles[2][1] == 'rotate(0deg)' and tiles[4][2] == '0.45' and all(t[0] for t in tiles if t), [tiles[3], tiles[2], tiles[4]])
             await p.pg.screenshot(path=os.path.join(os.environ.get('SLOWSHOT') or d, 'previews.png'))
             await p.pg.wait_for_function("window.__ab3ath.S.scan.done >= 5", timeout=30000); await p.pg.wait_for_timeout(300)
@@ -849,6 +849,23 @@ async def t_inturn(b):
                 await p.pg.wait_for_function("window.__ab3ath.S.photos.length === 100 && window.__ab3ath.S.photos.every((x) => x.settled)", timeout=60000)
                 n, most, heads = await p.js("async () => { const all = window.__ab3ath.S.photos; return [all.filter((x) => x.ours).length, +await (await (await caches.open('most')).match('/most')).text(), all.filter((x) => x.plain !== undefined).length]; }")
                 check(f'{name}: a copy of every one, {"a few" if few else "all"} open at once', n == 100 and heads == 100 and (most <= 4 if few else most > 50) and not p.errs, [n, most, heads, p.errs])
+
+
+async def t_screenfirst(b):
+    print('a slow scanner: what is on the screen is seen at once, and an older Android copies after that')
+    import tempfile
+    night = Phone(b).files('meetup') + Phone(b).files('party', 15)
+    for name in ((None,) if BROWSER == 'webkit' else ('Android 11', 'Android 14')):
+        async with Phone(b, service_workers='block', **({'user_agent': (ANDROID % ('', '')).replace('Android 14', name)} if name else {})) as p:
+            await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 6000));")
+            await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'")
+            await p.pg.set_input_files('#picker', night); t = time.time()
+            try: await p.pg.wait_for_function("(() => { const on = window.__ab3ath.S.photos.filter((x) => x.tile && x.tile.inSight && x.scan !== 'busy'); return on.length > 5 && on.every((x) => x.tile.firstChild); })()", timeout=15000); ok = True
+            except Exception: ok = False
+            took = round(time.time() - t, 1); done = await p.js("() => window.__ab3ath.S.scan.done"); check(f'{name or "iPhone"}: the screen is full before the second photo is scanned', ok and done <= 1, [took, done])
+            if name:
+                await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=20000); check('and a copy of every one soon after', await p.js("() => window.__ab3ath.S.photos.every((x) => x.ours)"), round(time.time() - t, 1))
+            check('no errors', not p.errs, p.errs)
 
 
 async def t_original(b):
