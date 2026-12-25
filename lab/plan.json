@@ -1,18 +1,23 @@
 {
  "refs": {
-  "live": "debae932ec52092acf1d97a9a7d876bb94345e80",
-  "next": "bbbfab2d68328823280bc982f0b4385191f8a97a"
+  "live": "ffcff44a18117e03e6356ccaa77fc32214bfbca5",
+  "next": "4c627887a4fe91b0ff5ae37d5b51f6b1eb5d12aa"
  },
  "ios": [
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many1;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many2;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many3;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many4;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many5;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many6;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many7;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many8;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many9;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many10"
+   "runs": "17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many1;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many2;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many3;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many4;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many5;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many6;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many7;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many8"
+  },
+  {
+   "os": "macos-15-intel",
+   "pick": "",
+   "runs": "16.4|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many1;16.4|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many2;16.4|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many3;16.4|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many4;16.4|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many5;16.4|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many6"
   },
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many11;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many12;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many13;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many14;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many15;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many16;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many17;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many18;17.5|iPhone 12 Pro|next|n=16&ext=night.jpg&hold=1|many19;17.5|iPhone 12 Pro|live|n=16&ext=night.jpg&hold=1|many20"
+   "runs": "18.6|iPhone 16|next|n=100&ext=night.jpg&hold=1|many1;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=1|many2;18.6|iPhone 16|next|n=100&ext=night.jpg&hold=1|many3;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=1|many4"
   }
  ],
  "mac": [],
