@@ -5,7 +5,8 @@ const PAUSE = process.env.PAUSE !== '0'; // stop new workers for a moment, so th
 const t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6) + 's';
 const say = (...a) => console.log(at(), ...a);
 if (typeof WebSocket === 'undefined') { const { createRequire } = await import('module'); globalThis.WebSocket = createRequire(process.env.WS_FROM + '/x.js')('ws'); }
-const info = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+let info; // a new Chrome takes a while until it listens
+for (let k = 0; !info; k++) try { info = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch (e) { if (k >= 40) throw e; await new Promise((ok) => setTimeout(ok, 1000)); }
 say(info.Browser, info['User-Agent'] || '');
 const ws = new WebSocket(info.webSocketDebuggerUrl.replace(/ws:\/\/[^/]*/, `ws://127.0.0.1:${port}`));
 await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection')); });
