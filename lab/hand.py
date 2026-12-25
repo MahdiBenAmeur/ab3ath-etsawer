@@ -91,7 +91,7 @@ def apart(cells):
 def pick():
     """Picks photos, whatever this Android opens for it."""
     chosen, before, start, tried = False, len(page('picked')), time.time(), set()
-    while time.time() - start < 150:
+    while time.time() - start < (150 if N <= 20 else 500):
         seen = things(); who = activity(); W = max((t['x'] + t['w'] for t in seen), default=1080)
         if len(page('picked')) > before: return True
         ask = named(seen, r'^(While using the app|WHILE USING THE APP|Only this time|Allow all|ALLOW|Allow|Got it|GOT IT)$')
@@ -106,6 +106,17 @@ def pick():
             look('picker', seen); say('picker', screen=who, cells=len(places), first=places[0]['desc'] or places[0]['id'])
             files = 'documentsui' in who
             counts = lambda seen: max([int(m.group()) for t in seen for m in [re.match(r'\d+(?= (photo|item|video))', t['desc'])] if m] or [0])
+            if N > 20: # a whole night: everything on the screen, then the next screen
+                counts = lambda seen: max([int(m.group(1)) for t in seen for x in (t['text'], t['desc']) for m in [re.search(r'^(\d+) (?:photo|item|video)|(?:add|done|selected)\D{0,3}(\d+)', x, re.I)] if m and m.group(1)] + [int(m.group(1)) for t in seen for m in [re.search(r'(?i)(?:add|done|view selected)\s*\((\d+)\)', t['text'])] if m] or [0])
+                for turn in range(40):
+                    seen = things(); H = max(t['y'] + t['h'] for t in seen); low = min([t['y'] for t in named(seen, r'(?i)^(done|add|deselect all|view selected)\b')] or [H * 0.86]) - 20; got = counts(seen)
+                    free = [c for c in apart(cells(seen, W)) if not marked(seen, c) and c['y'] + c['h'] // 2 < low]
+                    print('turn', turn, 'chosen', got, 'free', len(free), flush=True)
+                    if got >= N: break
+                    if not free: adb('shell', 'input', 'swipe', str(W // 2), str(int(H * 0.75)), str(W // 2), str(int(H * 0.30)), '900'); time.sleep(1.2); continue
+                    for c in free[:N - got]: adb('shell', 'input', 'tap', str(c['x'] + c['w'] // 2), str(c['y'] + c['h'] // 2)); time.sleep(0.35)
+                chosen = True; seen = things(); look('chosen', seen); here = time.time(); phone = adb('shell', 'date', '+%s%3N').decode().strip(); there = time.time()
+                say('chosen', chosen=counts(seen), cells=len(places)); say('clock', phone=phone, here=int((here + there) * 500)); continue
             if 'google.android.photopicker' in who: # Android 16: it misses quick taps while it moves. Counts what is really chosen
                 for turn in range(9):
                     seen = things(); H = max(t['y'] + t['h'] for t in seen); low = min([t['y'] for t in named(seen, r'^(Done|Deselect all)$')] or [H * 0.86]) - 20
