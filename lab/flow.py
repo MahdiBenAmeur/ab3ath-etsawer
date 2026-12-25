@@ -734,6 +734,17 @@ async def t_pickhint(b):
             await p.open('?mode=cpu', ready=False); check('for good', not await line.is_visible()); check('no errors', not p.errs, p.errs)
 
 
+async def t_oldwrite(b):
+    print('a Chrome that writes only views of bytes to the disk (109 and 113, the ones that came with Android 13 and 14)')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    async with Phone(b, user_agent=ANDROID % ('', ''), service_workers='block') as p:
+        await patched(p, "'use strict';", """'use strict';
+const real = FileSystemSyncAccessHandle.prototype.write;
+FileSystemSyncAccessHandle.prototype.write = function (x, o) { if (!ArrayBuffer.isView(x)) throw new TypeError("parameter 1 is not of type 'ArrayBufferView'."); return real.call(this, x, o); };""", 'keep')
+        await p.open('?mode=cpu&lanes=1'); await p.pick(p.files('meetup')); await p.done(); await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=20000)
+        n = await p.js("() => window.__ab3ath.S.photos.filter((x) => x.ours).length"); i = await p.info(); check('a copy of every photo', n == 7 and not p.errs, [n, p.errs, [l for l in i['log'] if 'kept' in l or 'no copy' in l][:2]])
+
+
 async def t_previews(b):
     print('the small pictures that cameras put into photos are on the screen before the scan')
     import tempfile, preview
