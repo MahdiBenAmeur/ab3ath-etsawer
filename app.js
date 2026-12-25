@@ -318,7 +318,7 @@ const Night = {
       if (p.shareFile && p.shareFile.size === p.file.size) p.shareFile = forSending(id, file, p.file.type || 'image/jpeg'); // (not when it is a JPEG copy)
       p.file = new File([file], p.file.name, { type: p.file.type });
     }
-    if (p) { p.settled = true; p.ours = !!file; }
+    if (p) { p.settled = true; p.ours = !!file; S.engine.arrived(p); quickLooks(); }
     if (p && !file) logEvent(`Photo ${id}: no copy of our own${read ? `, it could not be read after ${read} ms` : ''}`);
     this.slowest = Math.max(this.slowest, read);
     if (this.slowest && S.photos.every((x) => x.settled)) { logEvent(`Our own copies: all photos read after ${this.slowest} ms, on disk after ${Date.now() - this.since} ms`); this.slowest = 0; }
@@ -335,6 +335,8 @@ const Night = {
     for (const hope of this.hoping.values()) hope(false);
     this.hoping.clear();
     this.id = this.mine = '';
+    for (const p of S.photos) p.coming = false;
+    S.engine.feed();
     local.set('kept', 1); // the next visit tidies up
     logEvent('Photos are not kept: ' + why);
     for (const ask of [...this.waiting.keys()]) this.answer(ask, {});
@@ -557,6 +559,7 @@ function scanFiles(files) {
   const first = S.photos.length, added = files.map((file) => asPhoto(S.nextPhoto++, file));
   S.photos.push(...added);
   logEvent(S.scan.running ? `${files.length} more photos` : `Scanning ${files.length} photos`);
+  if (OWN_COPY && !Night.off) { for (const p of added) p.coming = true; S.engine.came = performance.now(); } // the scanner waits for the copies
   startScan(added, first);
   Night.add(added);
   previews(added);
@@ -666,7 +669,7 @@ function jpegSize(d) {
  * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen that are not about to be scanned anyway. */
 let looking = false;
 const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }) : null;
-const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && i >= S.scan.done + 8));
+const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && !S.engine.coming(p) && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && i >= S.scan.done + 8));
 async function quickLooks() {
   if (looking) return;
   looking = true;

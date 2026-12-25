@@ -172,17 +172,23 @@ export class Scanner {
   }
   clear() { this.stop(); this.photos = []; this.model = null; }
 
+  /* On Android every photo is copied first (engine/keep.js). Reading it from the gallery a second time at the same moment makes both slow:
+   * the scan ran at a quarter of its speed. So as long as copies keep coming, only what has come is scanned. */
+  coming(p) { return !!p.coming && performance.now() - this.came < 4000; }
+  arrived(p) { p.coming = false; this.came = performance.now(); this.feed(); }
+
   next(lane) {
     const q = this.photos;
     // a photo that stopped a scanner is kept for a fresh one: a tired scanner must not take the photo down with it
-    const waiting = (p) => p.scan === 'waiting' && (!p.tries || !lane.did || !this.crew.some((l) => !l.did));
-    const mine = q.find((p) => waiting(p) && p.tries) || q.find((p) => waiting(p) && p.lane === lane);
+    const waiting = (p) => p.scan === 'waiting' && (!p.tries || !lane.did || !this.crew.some((l) => !l.did)), here = (p) => waiting(p) && !this.coming(p);
+    const mine = q.find((p) => here(p) && p.tries) || q.find((p) => here(p) && p.lane === lane);
     if (mine) return mine;
-    const from = q.findIndex((p) => waiting(p) && !p.lane);
+    const from = q.findIndex((p) => here(p) && !p.lane);
     if (from >= 0) {
       for (let i = from; i < Math.min(q.length, from + IN_A_ROW) && waiting(q[i]) && !q[i].lane; i++) q[i].lane = lane;
       return q[from];
     }
+    if (q.some((p) => this.coming(p))) { clearTimeout(this.look); this.look = setTimeout(() => this.feed(), 500); return null; }
     for (let i = q.length - 1; i >= 0; i--) if (waiting(q[i])) return q[i]; // help another one finish
     return null;
   }
