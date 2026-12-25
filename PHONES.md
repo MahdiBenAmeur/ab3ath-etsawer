@@ -298,3 +298,8 @@ All on 24 December 2026.
   PC in Chrome 0.01. Saved all at once instead of one by one they were much faster in a page of their own, but not in the app: 100
   photos on iOS 18.6 took 57.5, 67.5 and 65.1 s before and 60.7, 79.6 and 81.3 s with it. The saving waits for a free core, and
   the other scanners use that time. So it was dropped: with all cores busy only less calculating makes a scan faster.
+  iOS 26.5 says the same: 98.2, 102.1 and 115.3 s before, 82.3, 130.6 and 93.0 s with it.
+- Round 59, other ways to calculate faster without a graphics chip, none of them worth it. The outfit model is a third of the scan and
+  nine tenths of it are 1 x 1 convolutions. With whole numbers (int8) it is 45 to 55% slower in the browser. onnxruntime-web 1.20 and
+  1.23 are as fast as 1.18. A loop of our own does 16 to 18 thousand million sums a second in Safari on an Apple chip, the library 12 to
+  16 (`lab/kernel.html`); Safari 17.5 and 18.6 do not have the newer instructions (relaxed SIMD) that help Chrome.
