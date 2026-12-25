@@ -465,13 +465,17 @@ export function groupPeople(instances, people, opt = {}) {
   const protos = new Map();
   for (const g of groups) { const x = outfitOf(g); if (x) protos.set(g, x); }
   const night = o.nlP != null ? nightOutfits(groups, o) : null;
+  // Only outfits whose face was seen count, not the ones added here one after the other: a first mistake used to pull in more of them
+  // (31 photo sets, faces hidden, lab/hidden.mjs: wrong 661 -> 564, right 4343 -> 4315)
+  const seen = new Map(groups.map((g) => [g, g.bodies.slice()]));
   for (const inst of bodyOnly) {
     let best = null, bestS = -1, second = -1;
     const sOf = new Map();
     for (const g of groups) {
-      if (!g.bodies.length || g.photos.has(inst.photoId)) continue;
-      const pr = protos.get(g);
-      const s = pr ? Math.max(top2Sim(g.bodies, inst.body.emb), dot(pr.p, inst.body.emb)) : top2Sim(g.bodies, inst.body.emb);
+      const outfits = seen.get(g) || g.bodies; // somebody whose face nobody has seen: all there is
+      if (!outfits.length || g.photos.has(inst.photoId)) continue;
+      const pr = protos.get(g), near = top2Sim(outfits, inst.body.emb);
+      const s = pr ? Math.max(near, dot(pr.p, inst.body.emb)) : near;
       sOf.set(g, s);
       if (s > bestS) { second = bestS; bestS = s; best = g; } else if (s > second) second = s;
     }

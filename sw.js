@@ -7,7 +7,7 @@
  * - Models and the ONNX runtime: saved once, by the scanner itself (fetchModel in engine/worker.js, which has the same cache
  *   names). They are large and their addresses never change content (bump MODEL_CACHE when a model file changes).
  */
-const V = '73'; // the release (lab/release.py sets it everywhere)
+const V = '74'; // the release (lab/release.py sets it everywhere)
 const SHELL_CACHE = 'ab3ath-shell-' + V;
 const MODEL_CACHE = 'ab3ath-models-v6'; // v6: OSNet-AIN outfit model, SCRFD (drops yunet, osnet x0.25)
 const RUNTIME_CACHE = 'ab3ath-runtime-v2';
