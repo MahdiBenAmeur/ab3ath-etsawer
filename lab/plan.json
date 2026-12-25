@@ -4,9 +4,9 @@
  },
  "ios": [
   {
-   "os": "macos-15",
+   "os": "xcode-27",
    "pick": "",
-   "runs": "18.6|iPhone SE (3rd generation)|live|n=100&ext=night.jpg&hold=8|many1;18.5|iPhone 16|live|n=100&ext=night.jpg&hold=8|many1"
+   "runs": "27.2|iPhone 17|live|n=100&ext=night.jpg&hold=8|many1"
   }
  ],
  "mac": [],
