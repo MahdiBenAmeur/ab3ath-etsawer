@@ -259,3 +259,7 @@ All on 24 December 2026.
   runs, 0.65 GB with the page left open for eight minutes. With the small copies shown, 96 can be seen after 1.0 s (17.5) and 3.1 s
   (18.6, 30.5 s without); the scan on 18.6 took 34.7 s instead of 31.2. (One run looked as if it never ended: a line of the log was
   lost on its way. Lines are now sent again.)
+- Round 50, photos shrunk with `imageSmoothingQuality = 'medium'` (build 69), 100 photos, in turns with build 68 on the same phone:
+  the faces have no jagged edges any more, 37, 36 and 37 groups became 25, 25 and 26, and the scan takes as long (Chrome 124: 81.2
+  and 80.1 s before, 81.8 and 83.4 s after; Chrome 133: 52.1 and 51.2 s). The 13 photos without a face that went to the first woman
+  are gone with Chrome 133, with 124 she still gets them.
