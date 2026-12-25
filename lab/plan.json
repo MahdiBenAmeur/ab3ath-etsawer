@@ -1,6 +1,6 @@
 {
  "refs": {
-  "next": "46f1778fefe158f7145a2f400e78ad0585ba4d9e",
+  "next": "f2be2cfd997c491fea1428e5878a94e8159fd0ff",
   "live": "10f2a91c8eb9a7dd02ffde2024813784c3370f17",
   "gpu": "10f2a91c8eb9a7dd02ffde2024813784c3370f17"
  },
@@ -9,24 +9,21 @@
  "android": [
   {
    "api": "34",
+   "ram": "3072",
    "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
   },
   {
    "api": "34",
-   "ram": "3072",
-   "runs": "next|hand=1&many=1|many3|new;next|hand=1&many=1|many4|new"
-  },
-  {
-   "api": "33",
-   "runs": "next|hand=1&many=1|many1|new"
-  },
-  {
-   "api": "35",
+   "ram": "2048",
    "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
   },
   {
    "api": "36",
-   "runs": "next|hand=1&many=1|many1|new"
+   "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
+  },
+  {
+   "api": "34",
+   "runs": "next|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
   }
  ],
  "pick": [],
