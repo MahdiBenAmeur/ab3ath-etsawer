@@ -294,3 +294,7 @@ All on 24 December 2026.
   those that did not change; 75.5 s in round 54). On the PC 255 of 255 and 169 of 169 checks. The tests fetch the runtime from the
   internet once and keep it in memory, so a bad connection of the PC no longer fails them. A screenshot while Firefox is open
   freezes the emulator, so there are none.
+- Rounds 57 and 58, a try that did not help: the small pictures of a photo take 0.4 to 0.6 s in Safari without a graphics chip, on a
+  PC in Chrome 0.01. Saved all at once instead of one by one they were much faster in a page of their own, but not in the app: 100
+  photos on iOS 18.6 took 57.5, 67.5 and 65.1 s before and 60.7, 79.6 and 81.3 s with it. The saving waits for a free core, and
+  the other scanners use that time. So it was dropped: with all cores busy only less calculating makes a scan faster.
