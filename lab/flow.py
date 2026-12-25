@@ -43,7 +43,7 @@ async def library(route):
         for k in range(12):
             if url in LIBRARY: break
             try:
-                a = await route.fetch(url=url, timeout=40000); body = await a.body()
+                a = await route.fetch(url=url.replace('https://cdn.jsdelivr.net', os.environ['LIB']) if os.environ.get('LIB') else url, timeout=40000); body = await a.body()
                 if a.ok: LIBRARY[url] = (a.status, {k: v for k, v in a.headers.items() if k.lower() not in ('content-encoding', 'content-length', 'transfer-encoding')}, body)
             except Exception as e:
                 if 'closed' in str(e): return
