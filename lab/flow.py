@@ -748,8 +748,10 @@ FileSystemSyncAccessHandle.prototype.write = function (x, o) { if (!ArrayBuffer.
 async def t_previews(b):
     print('the small pictures that cameras put into photos are on the screen before the scan')
     import tempfile, preview
-    with tempfile.TemporaryDirectory() as d:
-        async with Phone(b, service_workers='block') as p:
+    for ua in (None, ANDROID % ('', '')): # on Android the beginnings come from the copier
+      with tempfile.TemporaryDirectory() as d:
+        if ua and BROWSER == 'webkit': continue
+        async with Phone(b, service_workers='block', **({'user_agent': ua} if ua else {})) as p:
             files = []; src = p.files('meetup') + p.files('party', 15)
             for i, f in enumerate(src): # every third is held upright (6), one has none, one is cut off inside its notes
                 data = open(f, 'rb').read(); data = data if i == 1 else preview.add(data, 6 if i % 3 == 0 else 1); files.append(os.path.join(d, f'{i:02}.jpg')); open(files[-1], 'wb').write(data)
