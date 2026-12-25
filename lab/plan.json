@@ -1,14 +1,14 @@
 {
  "refs": {
-  "nexts": "9b0399b6c49eea7a3e9a7450b7b09b603b1b2987",
-  "nextx": "9b0399b6c49eea7a3e9a7450b7b09b603b1b2987",
-  "next": "9b0399b6c49eea7a3e9a7450b7b09b603b1b2987"
+  "nexts": "16f09650397731a853560a8974780a7ee91c1ef1",
+  "nextx": "16f09650397731a853560a8974780a7ee91c1ef1",
+  "next": "16f09650397731a853560a8974780a7ee91c1ef1"
  },
  "ios": [
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "17.5|iPhone 12 Pro|piecestest|of=nexts|p1;18.6|iPhone 16|piecestest|of=nexts|p1;18.6|iPhone 16|nextx|n=4&ext=jpg&hold=3&wait=200|rest1;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=8|many1"
+   "runs": "17.5|iPhone 12 Pro|piecestest|of=nexts|p1;17.5|iPhone 12 Pro|piecestest|of=nexts|p2;17.5|iPhone 12 Pro|piecestest|of=nexts|p3;18.6|iPhone 16|piecestest|of=nexts|p1;18.6|iPhone 16|piecestest|of=nexts|p2;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=8|many1"
   }
  ],
  "mac": [],
@@ -19,7 +19,7 @@
   },
   {
    "api": "33",
-   "runs": "piecestest|of=nexts|p1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;next|hand=1&many=1|many1|chrome"
+   "runs": "piecestest|of=nexts|p1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;next|hand=1&many=1&plain=1|many1|chrome"
   },
   {
    "api": "36",
