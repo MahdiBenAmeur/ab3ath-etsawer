@@ -10,6 +10,18 @@
 
   function app() { return window.__ab3ath; }
   function every(ms, fn) { var id = setInterval(function () { if (fn() === false) clearInterval(id); }, ms); }
+  /** Who was found: everybody's face, small, with the photos they are in. */
+  function who() {
+    var S = app().S, seen = [];
+    S.instances.forEach(function (i) { var g = S.byInstance.get(i.id); if (g && seen.indexOf(g) < 0) seen.push(g); });
+    seen.sort(function (a, b) { return b.photos.size - a.photos.size; }).slice(0, 12).forEach(function (g, k) {
+      g.members.slice(0, 1).concat(g.members.filter(function (m) { return m.avatarUrl; }).slice(-2)).forEach(function (m, n) {
+        if (!m.avatarUrl) return;
+        var img = new Image(); img.src = m.avatarUrl;
+        img.onload = function () { var c = document.createElement('canvas'); c.width = c.height = 96; c.getContext('2d').drawImage(img, 0, 0, 96, 96); log('who', { k: k, n: n, photos: g.photos.size, sightings: g.members.length, faces: g.faces.length, pic: c.toDataURL('image/jpeg', 0.8) }); };
+      });
+    });
+  }
   /** When the photos can be seen in their tiles. */
   function eyes(n) {
     var from = Date.now(), want = [1, Math.ceil(n / 2), n > 20 ? n - 4 : n], eye = setInterval(function () {
@@ -78,7 +90,7 @@
       place('send', document.querySelector('.pill:not(.done)'));
       var r = document.querySelector('#people-list .row'), toast = document.getElementById('toast');
       note('row', r && [r.querySelector('.meta').textContent, r.querySelector('.pill').textContent, toast.classList.contains('show') ? toast.textContent : '']);
-      once('scanned', function () { var r = report(true, ''); r.sinceCame = Date.now() - came; return r; });
+      once('scanned', function () { if (q.who) try { who(); } catch (e) { log('who', String(e)); } var r = report(true, ''); r.sinceCame = Date.now() - came; return r; });
       if (S.photos.every(function (p) { return p.shareFile; })) once('copies', function () { return { ms: Date.now() - came, sends: report(true, '').sends }; });
     });
     return;
