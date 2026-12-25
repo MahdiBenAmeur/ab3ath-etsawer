@@ -66,7 +66,7 @@ jobs:
           for r in "${LIST[@]}"; do IFS='|' read -r v d t q tag <<< "$r"; bash lab/ios.sh "$v" "$d" "$t" "$q" "$tag" || true; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "iphones-${{ matrix.os }}", path: /tmp/lab, retention-days: 5 }
+        with: { name: "iphones-${{ matrix.os }}-${{ strategy.job-index }}", path: /tmp/lab, retention-days: 5 }
   pick:
     needs: [plan, photos]
     if: needs.plan.outputs.pick != '[]'
