@@ -1185,7 +1185,13 @@ async def t_pieces(b):
             check('the file is right, and the pieces are gone', whole == want and left == 0, (whole[:8], want[:8], left))
             i = await p.info(); check('the scanners start', bool(i['stats']))
         kind.asked.clear()
-        async with Phone(b) as p: await p.open('?mode=cpu'); check('a fast download writes no pieces', await p.js(PIECES) == 0)
+        async with Phone(b) as p:
+            await p.open('?mode=cpu'); check('a fast download writes no pieces', await p.js(PIECES) == 0); whole = ''
+            for _ in range(20):
+                whole = await p.js(WHOLE)
+                if whole: break
+                await p.pg.wait_for_timeout(250)
+            check('and is saved whole', whole == want, (whole[:8], want[:8]))
     finally: URL = old; server.shutdown()
 
 

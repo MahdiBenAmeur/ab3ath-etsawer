@@ -4,7 +4,7 @@
 /* Somebody closes the page in the middle of a slow download and opens it again. The app runs in a frame. ?of=nexts */
 (async () => {
   const LAB = window.__lab, of = LAB.q.of || 'nexts', wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {}, t0 = Date.now();
-  const keys = async () => { let pieces = 0, whole = false; for (const c of await caches.keys()) for (const r of await (await caches.open(c)).keys()) { if (/[?]piece=/.test(r.url)) pieces++; if (/mbf[.]q8$/.test(r.url)) whole = true; } return { pieces, whole }; };
+  const keys = async () => { let pieces = 0, whole = false; for (const c of await caches.keys()) for (const r of await (await caches.open(c)).keys()) { if (/[?]piece=/.test(r.url)) pieces++; if (/mbf[.]q8$/.test(r.url)) whole = (await (await (await caches.open(c)).match(r)).arrayBuffer()).byteLength === 3500824; } return { pieces, whole }; };
   const open = () => { const f = document.createElement('iframe'); f.style.cssText = 'width:100%;height:500px'; f.src = `/${of}/?mode=cpu`; document.body.append(f); return f; };
   try {
     for (const c of await caches.keys()) await caches.delete(c);

@@ -1,24 +1,29 @@
 {
  "refs": {
-  "live": "39b87db681ef04ead40d8992e4bbe08ba373ffb2",
-  "nexts": "6aba4f9e1654ab5f4b5e0d54919414fc18373dc7",
-  "next": "6aba4f9e1654ab5f4b5e0d54919414fc18373dc7"
+  "nexts": "1c5610f6683e7b93c7a2e3892e16eb7cdddb692f",
+  "nextx": "1c5610f6683e7b93c7a2e3892e16eb7cdddb692f",
+  "next": "1c5610f6683e7b93c7a2e3892e16eb7cdddb692f"
  },
- "ios": [],
+ "ios": [
+  {
+   "os": "macos-15",
+   "pick": "",
+   "runs": "17.5|iPhone 12 Pro|piecestest|of=nexts|p1;18.6|iPhone 16|piecestest|of=nexts|p1;18.6|iPhone 16|nextx|n=4&ext=jpg&hold=3&wait=200|rest1;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=8|many1"
+  }
+ ],
  "mac": [],
  "android": [
   {
-   "api": "26",
-   "runs": "next|hand=1&many=1|many1|1465706"
-  },
-  {
    "api": "28",
-   "runs": "next|hand=1&many=1|many1|1465706"
+   "runs": "piecestest|of=nexts|p1|1465706;nextx|n=4&ext=jpg&hold=3&wait=200|rest1|1465706"
   },
   {
-   "api": "29",
-   "ram": 2048,
-   "runs": "next|hand=1&many=1|many1|new"
+   "api": "33",
+   "runs": "piecestest|of=nexts|p1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;next|hand=1&many=1|many1|chrome"
+  },
+  {
+   "api": "36",
+   "runs": "piecestest|of=nexts|p1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome"
   }
  ],
  "pick": [],
