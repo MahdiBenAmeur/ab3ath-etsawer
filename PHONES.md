@@ -138,6 +138,10 @@ screen, and the button opens a browser that can. Sorting the photos works in the
   had their photos: these browsers do not know `svh` and `:has()`. Seen on Android 12 with Chrome 91. Build 63.
 - **Chrome older than 91** cannot run the scanner. It says that the browser needs an update.
 
+- **iOS 16 and 17: the first photo of a scanner could take up to 52 seconds**, and the count stood still. Safari sets up a scanner's
+  link to the graphics process at its first picture and blocks the scanner meanwhile. Build 75 has every scanner open a tiny picture
+  while the models are still coming. Perhaps this is the iPhone 12 Pro that got stuck after the models were loaded; not proven.
+
 ## How it is tested
 
 - `lab/flow.py` (branch `device-lab`): uses the app like a person in Chromium and WebKit on a PC, and breaks it on purpose:
@@ -156,11 +160,11 @@ say whether it works, not how fast a real phone is.
 
 | iPhone (simulator) | Build | Result |
 |---|---|---|
-| iOS 16.4, iPhone 12 Pro | 60, 69 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
-| iOS 17.5, iPhone 12 Pro | 58, 60, 66, 68 | fine, also with 100 photos; before that fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
+| iOS 16.4, iPhone 12 Pro | 60, 69, 75 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
+| iOS 17.5, iPhone 12 Pro | 58, 60, 66, 68, 75 | fine, also with 100 photos; before that fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
 | iOS 18.5, iPhone 16 | 60 | the copies for sending are right (scanning was last run with build 57, see the log) |
 | iOS 18.6, iPhone SE (3rd generation) | 60 | fine |
-| iOS 18.6, iPhone 16 | 66, 68 | fine, also with 100 photos, HEIC, from the photo picker to the share sheet |
+| iOS 18.6, iPhone 16 | 66, 68, 75 | fine, also with 100 photos, HEIC, from the photo picker to the share sheet |
 | iOS 26.0, iPhone 16 | 60 | fine, HEIC |
 | iOS 26.2, iPhone 17 | 60 | fine |
 | iOS 26.2, iPhone 12 Pro | 63 | fine, and everything back after a closed page |
@@ -184,6 +188,8 @@ say whether it works, not how fast a real phone is.
 | 15 | Chrome 124, Chromium 162 | the same as 13 |
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
+
+Build 75 with 100 photos, picked and sent by a robot: fine on Android 9 (Chrome 138), 13 (109) and 16 (133).
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
 
@@ -368,5 +374,9 @@ All on 24 December 2026.
 - Round 74, final build 75: Android 13 and 16 fine (Android 16 all 100 seen after 3 s, as before). Android 9: no
   result, today's Chromium cannot be installed there any more; it has to be 1465706 (version 138).
 - Version 75 is live since 25 Dec 2026. Real site, on the PC: Chrome and WebKit open it, scan 18 photos and send them, no errors.
-- Next: the same on Android 9 with version 138; why iOS 17.5 scans a little slower while the page opens photos itself; originals from an
-  iPhone ("Current") without a small picture inside stay grey until they are scanned.
+- Round 75, Android 9 with Chrome 138, 100 photos without previews, 74 -> 75: first picture 10.1 -> 4.8 s, scan 117 and 114 s, the same
+  people, everything sent, everything back after the page and the browser were closed.
+- Is the scan slower with 75 on iOS 17.5? No. Photos 21 to 100 took 48 to 55 s in six runs without and 46 to 64 s in eight runs of
+  75 (six of them 46 to 54); the two slow ones were slow in every step, also those that did not change. And no other step stalls: with
+  the tiny picture nothing but that one first run has a step above 5 s.
+- Next: originals from an iPhone ("Current") without a small picture inside stay grey until they are scanned.
