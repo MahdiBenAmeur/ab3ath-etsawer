@@ -189,7 +189,8 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Build 75 with 100 photos, picked and sent by a robot: fine on Android 9 (Chrome 138), 13 (109) and 16 (133).
+Builds 75 to 77 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
 
@@ -384,3 +385,13 @@ All on 24 December 2026.
   76 twice each. First 12 seen: iOS 17.5 15 and 17 -> 5 and 11 s, iOS 18.6 16 and 16 -> 9 and 12 s. Later ones and the whole scan are
   about the same (17.5 74 and 88, 80 and 90 s; 18.6 82 and 94, 84 and 87 s). The same people, nothing lost. PC 273 of 273 and 188
   of 188 (new test `original`). A photo straight from the camera has a small copy, for those nothing changes.
+- Round 77, version 76, 100 photos: iOS 26.2 (iPhone 12 Pro), 26.5 and 27.2 (iPhone 17), Android 8, 10 with 2 GB, 11, 12 (Chrome 91), 14
+  with 3 GB and 15: all scanned, the same people as ever, sent. On 8, 11 and 12 the robot could not close the browser (`am kill` does
+  nothing there), so "everything back" was not tested. The weak Android 10 showed its first picture only after 39 s.
+- Round 78, version 77: `engine/keep.js` opened all photos at once, because Android 13 and newer forget them otherwise. That is 200 MB
+  to read before the first photo is whole. Android 12 and older forget nothing: there the beginnings are read first (7 MB for all, the
+  small pictures are in them), then the photos in turn, three at a time, at most 60 MB in memory. 100 photos, 76 -> 77 in turns:
+  Android 10 with 2 GB, photos with a small picture inside: first seen 17.5 and 5.7 -> 0.6 and 0.5 s, 96 seen 17.5 and 5.8 -> 5.3 and
+  6.3 s. Without one: first 39 and 31 -> 12 and 14 s, twelve 83 and 46 -> 26 and 21 s (the last run of 76 was cut off by the lab's time
+  limit). Android 9, 11 and 12: about the same. The same people, nothing lost. The copies are finished up to 4 s later on Android 9
+  and 12. PC 280 of 280 and 188 of 188 (new test `inturn`).
