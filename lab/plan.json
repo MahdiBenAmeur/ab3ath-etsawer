@@ -7,28 +7,10 @@
    "os": "macos-26",
    "pick": "",
    "runs": "26.5|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=200|rest1;26.5|iPhone 12 Pro|nextx|n=100&ext=night.jpg&hold=8|many2"
-  },
-  {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "17.5|iPhone 12 Pro|nextx|n=4&ext=jpg&hold=3&wait=200|rest1"
   }
  ],
  "mac": [],
- "android": [
-  {
-   "api": "35",
-   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|firefox;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|firefox"
-  },
-  {
-   "api": "33",
-   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
-  },
-  {
-   "api": "36",
-   "runs": "nextx|n=4&ext=jpg&hold=3&wait=200|rest1|chrome;nextx|n=4&ext=jpg&hold=3&wait=200|rest2|chrome"
-  }
- ],
+ "android": [],
  "pick": [],
  "words": []
 }
