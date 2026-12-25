@@ -162,6 +162,15 @@ let offline = false;   // nothing has come in for a while. What did is kept, and
 const within = (ms, work) => { let t; return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error('no answer')), ms); })]).finally(() => clearTimeout(t)); };
 const pause = (ms) => new Promise((r) => { const go = () => { clearTimeout(t); removeEventListener('online', go); r(); }, t = setTimeout(go, ms); addEventListener('online', go); });
 
+/** Is this answer the rest of the file from this byte on? GitHub keeps a compressed copy as well, and a browser that says it takes
+ *  those gets a piece out of the middle of that one: useless, and near the end there is none.
+ *  Then the whole file is asked for. (Chrome only says "failed": see the tries below.) */
+function isRest(res, from, size) {
+  if (res.status !== 206) return res.status !== 416;
+  const range = res.headers.get('content-range'); // other sites may keep it from us
+  return !res.headers.get('content-encoding') && (!range || range.replace(/\s+/g, ' ') === `bytes ${from}-${size - 1}/${size}`);
+}
+
 /** One file: from the phone, or from the network in as many goes as it takes. Party wifi pauses and drops, so a new try goes
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page.
  *  The runtime can be had from two places. Chrome 138 on Android 8 and 9 sometimes waits a whole minute for the first. */
@@ -176,23 +185,27 @@ async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]
   } catch (_) { /* nothing can be saved here (private tabs in some browsers) */ }
   const out = new Uint8Array(size);
   const from = url.startsWith(self.location.origin) ? [url] : [url, url.replace('https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/')];
-  let got = 0, misses = 0, wrong = 0, tries = 0;
+  let got = 0, misses = 0, wrong = 0, tries = 0, parts = true;
   while (got < size) {
     const before = heard, stop = new AbortController();
+    const rest = got && parts && (misses < 2 || misses % 2); // every other time the whole file, should the rest be what fails
+    let at = rest ? got : 0;
     try {
-      const res = await within(misses < from.length - 1 ? PATIENCE : PATIENCE * 2, fetch(from[tries++ % from.length], { signal: stop.signal, cache: store ? 'no-store' : 'default', headers: got ? { Range: `bytes=${got}-` } : {} }));
+      const res = await within(misses < from.length - 1 ? PATIENCE : PATIENCE * 2, fetch(from[tries++ % from.length], { signal: stop.signal, cache: store ? 'no-store' : 'default', headers: rest ? { Range: `bytes=${got}-` } : {} }));
+      if (rest && !isRest(res, got, size)) { parts = false; throw new Error('not the rest of the file'); }
       if (!res.ok || /text\/html/.test(res.headers.get('content-type'))) throw new Error('HTTP ' + res.status);
-      if (res.status !== 206) got = 0; // this server only does whole files
+      if (res.status !== 206) at = 0; // this server only does whole files
       const reader = res.body.getReader();
       for (;;) {
         const { done, value } = await within(PATIENCE, reader.read());
         if (done) break;
-        if (got + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
-        out.set(value, got);
-        got += value.length; heard += value.length; offline = false;
+        if (at + value.length > size) { got = 0; wrong++; throw new Error('too long'); }
+        out.set(value, at);
+        at += value.length; heard += value.length; offline = false;
+        got = Math.max(got, at);
         onBytes(got, size);
       }
-      if (got < size) { if (res.status !== 206) wrong++; throw new Error('too short'); }
+      if (at < size) { if (res.status !== 206) wrong++; throw new Error('too short'); }
     } catch (e) {
       stop.abort();
       misses = heard === before ? misses + 1 : 0; // slow is fine, as long as something comes in
