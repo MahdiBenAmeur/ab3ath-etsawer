@@ -704,7 +704,9 @@ function workingCopy(bmp, t) {
   const long = Math.max(w0, h0), s = long > WORK_MAX + 1 ? WORK_MAX / long : 1; // + 1: browsers round up
   const w = Math.round(w0 * s), h = Math.round(h0 * s);
   const work = canvas(w, h);
-  work.getContext('2d', { willReadFrequently: readFast }).drawImage(bmp, 0, 0, w, h);
+  const ctx = work.getContext('2d', { willReadFrequently: readFast });
+  ctx.imageSmoothingQuality = 'medium'; // 'low', the usual one, leaves jagged edges when a photo becomes three times smaller
+  ctx.drawImage(bmp, 0, 0, w, h);
   bmp.close();
   return { work, w, h, ms: now() - t };
 }
