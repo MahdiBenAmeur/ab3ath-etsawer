@@ -8,24 +8,12 @@
  "mac": [],
  "android": [
   {
-   "api": "36",
-   "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
-  },
-  {
-   "api": "35",
-   "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
-  },
-  {
    "api": "33",
    "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
   },
   {
    "api": "34",
    "runs": "live|hand=1&many=1|many1|chrome;live|hand=1&many=1|many2|chrome"
-  },
-  {
-   "api": "31",
-   "runs": "live|hand=1|hand1|chrome;live|hand=1|hand2|new"
   }
  ],
  "pick": [],

@@ -101,16 +101,16 @@ def pick():
         places = apart(cells(seen, W))
         if places and not chosen and 'google.android.photopicker' in who and 'up' not in tried: # it opens at half height, and its bar would lie on the last row
             tried.add('up'); H = max(t['y'] + t['h'] for t in seen); adb('shell', 'input', 'swipe', str(W // 2), str(min(c['y'] for c in places) - 60), str(W // 2), str(int(H * 0.08)), '400'); time.sleep(2); continue
-        marked = lambda seen, c: c['on'] or any(t['desc'] == 'Selected' and c['x'] <= t['x'] < c['x'] + c['w'] and c['y'] <= t['y'] < c['y'] + c['h'] for t in seen)
+        marked = lambda seen, c: c['on'] or any((t['desc'] == 'Selected' or t['id'].endswith(':id/selected')) and c['x'] <= t['x'] < c['x'] + c['w'] and c['y'] <= t['y'] < c['y'] + c['h'] for t in seen)
         if places and not chosen:
             look('picker', seen); say('picker', screen=who, cells=len(places), first=places[0]['desc'] or places[0]['id'])
             files = 'documentsui' in who
             counts = lambda seen: max([int(m.group()) for t in seen for m in [re.match(r'\d+(?= (photo|item|video))', t['desc'])] if m] or [0])
             if N > 20: # a whole night: everything on the screen, then the next screen
-                counts = lambda seen: max([int(m.group(1)) for t in seen for x in (t['text'], t['desc']) for m in [re.search(r'^(\d+) (?:photo|item|video)|(?:add|done|selected)\D{0,3}(\d+)', x, re.I)] if m and m.group(1)] + [int(m.group(1)) for t in seen for m in [re.search(r'(?i)(?:add|done|view selected)\s*\((\d+)\)', t['text'])] if m] or [0])
+                counts = lambda seen: max([int(m.group(1)) for t in seen for x in (t['text'], t['desc']) for m in [re.search(r'^(\d+) (?:photo|item|video|selected)|(?:add|done|selected)\D{0,3}(\d+)', x, re.I)] if m and m.group(1)] + [int(m.group(1)) for t in seen for m in [re.search(r'(?i)(?:add|done|view selected)\s*\((\d+)\)', t['text'])] if m] or [0])
                 just = set() # tapped a moment ago: a row whose ticks cannot be seen would be ticked and unticked for ever (Android 16)
                 for turn in range(40):
-                    seen = things(); H = max(t['y'] + t['h'] for t in seen); low = min([t['y'] for t in named(seen, r'(?i)^(done|add|deselect all|view selected)\b')] + [H * 0.82]) - 20; got = counts(seen)
+                    seen = things(); H = max(t['y'] + t['h'] for t in seen); low = min([t['y'] for t in named(seen, r'(?i)^(done|add|deselect all|view selected)\b') if t['y'] > H / 2] + [H * 0.82]) - 20; got = counts(seen)
                     all_ = apart(cells(seen, W)); tall = max([c['h'] for c in all_] or [0]) # (a row half under a bar hides its ticks)
                     free = [c for c in all_ if c['h'] > 0.9 * tall and not marked(seen, c) and c['y'] + c['h'] // 2 < low and (c['x'], c['y']) not in just]; just = {(c['x'], c['y']) for c in free[:N - got]}
                     print('turn', turn, 'chosen', got, 'free', len(free), flush=True)
