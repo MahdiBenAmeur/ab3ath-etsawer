@@ -50,9 +50,9 @@ to ask for it only once:
 
 ## Choosing photos on Android
 
-Nothing is converted there. 100 photos of 4 MB were in the app 1.2 seconds after "Done" on Android 13, and 1.0 and 1.1 seconds
-on Android 14 (emulators, Chromium 162). Reading them all for ab3ath's own copy took another 9 to 15 seconds, while the scan
-was running already.
+Nothing is converted there. 100 photos of 4 MB were in the app 1.0 to 2.1 seconds after "Done", on Android 13 to 16 with 2, 3
+and 4 GB of memory (18 runs in emulators, Chromium 162). Reading them all for ab3ath's own copy took another 9 to 20 seconds,
+while the scan was running already.
 
 ## When the phone closes the page
 
@@ -218,3 +218,7 @@ All on 24 December 2026.
 - Round 37, build 67 with 12 photos of 12 MB on Android 13, 14 and 15: 12 of 12 runs perfect.
 - Round 38, 100 photos of 4 MB, the first form of build 67: Android 13 perfect, Android 14 lost 53 and 34 of them (see above),
   on Android 16 the robot ticked only 48 and 30: all kept.
+- Round 39, 100 photos, all held open: 5 of 5 runs perfect with 4 GB on Android 13, 14 and 15. With 3 GB, 27 lost in both runs:
+  phones with little memory had a lower limit, enough for 73.
+- Round 40, the same limit for all, the final build 67: 8 of 8 runs perfect, Android 14 with 2, 3 and 4 GB and Android 16. The
+  most memory Chrome's page and graphics needed was 0.7 to 1.3 GB, as before.
