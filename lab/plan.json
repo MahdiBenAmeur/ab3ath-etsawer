@@ -1,14 +1,13 @@
 {
  "refs": {
-  "live": "174e6d0538a7fb0cc6b56e3ed79eda9803e78ada",
-  "medium": "89d992a141389b59bb5a9586a2f21e94291c1245",
-  "high": "4ac42a3d0eb17feefaa1849459ed0a7544e516db"
+  "next": "cbf80b33d66ca2de0d9c1812635675cf70833f84",
+  "live": "174e6d0538a7fb0cc6b56e3ed79eda9803e78ada"
  },
  "ios": [
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "18.6|iPhone 16|live|n=100&ext=night.jpg&hold=8&who=1|many0;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=8&who=1|many1;18.6|iPhone 16|medium|n=100&ext=night.jpg&hold=8&who=1|many1;18.6|iPhone 16|high|n=100&ext=night.jpg&hold=8&who=1|many1;18.6|iPhone 16|high|n=100&ext=night.jpg&hold=8&who=1|many2;18.6|iPhone 16|medium|n=100&ext=night.jpg&hold=8&who=1|many2;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=8&who=1|many2"
+   "runs": "15.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=8&who=1&wait=900|many1;15.5|iPhone 8|next|n=100&ext=night.jpg&hold=8&who=1&wait=900|many1;16.4|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=8&who=1&wait=900|many1"
   }
  ],
  "mac": [],
