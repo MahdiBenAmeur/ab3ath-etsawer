@@ -251,3 +251,7 @@ All on 24 December 2026.
 - Round 46, iPhone originals with their small copy shown at once, Safari 26.5, 24 photos, in turns: 20 of them can be seen after 1.6
   to 2.8 s instead of 7.0 to 7.7, but the scan took 9.0, 9.2 and 11.8 s instead of 7.6, 8.5 and 9.0. Left out of 68, kept in the
   branch `iphone-previews`. On Android the scan takes as long as before (round 43: 86, 119, 121, 190 s before, 83, 122, 120, 188 s after).
+- Round 49, who those people are (`who=1` in the address makes `lab/autotest.js` save everybody's face): nobody is made one with
+  somebody else. The ninth person, an older man seen in profile, has a group of his own in Chrome 124 as well, with 12 photos instead
+  of 13, and is then not in the main list. The first woman gets 12 or 13 photos more in which no face is seen, only a blue flight
+  suit like several people there wear. The faces from Chrome 124 have jagged edges, those from 162 do not.
