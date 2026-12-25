@@ -156,11 +156,11 @@ say whether it works, not how fast a real phone is.
 
 | iPhone (simulator) | Build | Result |
 |---|---|---|
-| iOS 16.4, iPhone 12 Pro | 60 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
-| iOS 17.5, iPhone 12 Pro | 58, 60, 66 | fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
+| iOS 16.4, iPhone 12 Pro | 60, 69 | fine (HEIC cannot be read before iOS 17, but the photo picker there always converts) |
+| iOS 17.5, iPhone 12 Pro | 58, 60, 66, 68 | fine, also with 100 photos; before that fine in six runs, one of them from the photo picker to the share sheet; in an earlier one Safari closed the page once and ab3ath went on by itself with two scanners |
 | iOS 18.5, iPhone 16 | 60 | the copies for sending are right (scanning was last run with build 57, see the log) |
 | iOS 18.6, iPhone SE (3rd generation) | 60 | fine |
-| iOS 18.6, iPhone 16 | 66 | fine, HEIC, from the photo picker to the share sheet |
+| iOS 18.6, iPhone 16 | 66, 68 | fine, also with 100 photos, HEIC, from the photo picker to the share sheet |
 | iOS 26.0, iPhone 16 | 60 | fine, HEIC |
 | iOS 26.2, iPhone 17 | 60 | fine |
 | iOS 26.2, iPhone 12 Pro | 63 | fine, and everything back after a closed page |
@@ -185,7 +185,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Not tested yet: iOS 15, a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
+Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
 
 ## Log
 
@@ -263,3 +263,13 @@ All on 24 December 2026.
   the faces have no jagged edges any more, 37, 36 and 37 groups became 25, 25 and 26, and the scan takes as long (Chrome 124: 81.2
   and 80.1 s before, 81.8 and 83.4 s after; Chrome 133: 52.1 and 51.2 s). The 13 photos without a face that went to the first woman
   are gone with Chrome 133, with 124 she still gets them.
+- Round 48, iOS 26.5, 100 originals, how much each step of the small copies costs: nothing that can be measured. Scan without them 35.0
+  and 43.2 s, only taking them out 44.4 and 48.5, opening them as well 33.7 and 51.2, showing them 38.9 and 36.8. 96 photos can be
+  seen after 5.3 and 2.7 s instead of 33.7 and 42.3, memory 0.64 to 0.75 GB in all of them. So they are in build 70. (With 24 photos
+  in round 46 it had looked like 1 s more.)
+- Round 51, Safari on iOS 17.5 and 18.6: jagged faces as well, and `drawImage` does not help, because `createImageBitmap` does the
+  shrinking there (`resizeWidth`, usually of low quality).
+- Round 53, build 69 with the small copies: iOS 16.4 on an iPhone 12 Pro scans 24 photos and finds everybody. iOS 15.5: "not available
+  for download", on both kinds of Mac.
+- `lab/flow.py` for build 70: the connection of the PC failed in the middle, and all checks that download failed with it. Again on
+  a good one: all passed. WebKit lets go of letters when the PC is short of memory (build 66 too), so the check asks for them now.
