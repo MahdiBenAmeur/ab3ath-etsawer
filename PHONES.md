@@ -255,3 +255,7 @@ All on 24 December 2026.
   somebody else. The ninth person, an older man seen in profile, has a group of his own in Chrome 124 as well, with 12 photos instead
   of 13, and is then not in the main list. The first woman gets 12 or 13 photos more in which no face is seen, only a blue flight
   suit like several people there wear. The faces from Chrome 124 have jagged edges, those from 162 do not.
+- Round 48, 100 iPhone originals in Safari on a simulated iPhone 12 Pro (17.5) and 16 (18.6): starts and scans all of them, 4 of 4
+  runs, 0.65 GB with the page left open for eight minutes. With the small copies shown, 96 can be seen after 1.0 s (17.5) and 3.1 s
+  (18.6, 30.5 s without); the scan on 18.6 took 34.7 s instead of 31.2. (One run looked as if it never ended: a line of the log was
+  lost on its way. Lines are now sent again.)
