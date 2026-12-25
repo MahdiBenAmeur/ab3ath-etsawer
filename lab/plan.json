@@ -1,17 +1,37 @@
 {
  "refs": {
-  "live": "39b87db681ef04ead40d8992e4bbe08ba373ffb2",
-  "next": "a39c6dd1085861c4f29b891dc0d1165f8009307a"
+  "live": "39b87db681ef04ead40d8992e4bbe08ba373ffb2"
  },
- "ios": [
+ "ios": [],
+ "mac": [],
+ "android": [
   {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "18.6|iPhone 16|kerneltest|x=1|a;18.6|iPhone 16|kerneltest|x=1|b;17.5|iPhone 12 Pro|kerneltest|x=1|a"
+   "api": "26",
+   "runs": "live|hand=1&many=1|many1|1465706"
+  },
+  {
+   "api": "28",
+   "runs": "live|hand=1&many=1|many1|1465706"
+  },
+  {
+   "api": "29",
+   "ram": 2048,
+   "runs": "live|hand=1&many=1|many1|new"
+  },
+  {
+   "api": "30",
+   "runs": "live|hand=1&many=1|many1|new"
+  },
+  {
+   "api": "31",
+   "runs": "live|hand=1&many=1|many1|new"
+  },
+  {
+   "api": "36",
+   "ram": 3072,
+   "runs": "live|hand=1&many=1|many1|chrome"
   }
  ],
- "mac": [],
- "android": [],
  "pick": [],
  "words": []
 }
