@@ -725,6 +725,26 @@ async def t_pickhint(b):
             await p.open('?mode=cpu', ready=False); check('for good', not await line.is_visible()); check('no errors', not p.errs, p.errs)
 
 
+async def t_slowpick(b):
+    import tempfile
+    print('somebody waited for Safari to convert a whole night: the scan says how it goes faster')
+    link = "() => { const l = document.querySelector('#scan-line button'); return l ? l.textContent : ''; }"
+    async def pick(p, files):
+        async with p.pg.expect_file_chooser() as fc: await p.pg.evaluate("document.getElementById('picker').click()")
+        await (await fc.value).set_files(files); await p.pg.wait_for_function("window.__ab3ath.S.scan.running", timeout=20000)
+    async with Phone(b, user_agent=IPHONE % ('18_7', '27.2'), service_workers='block') as p:
+        night = p.files('meetup') + p.files('party', 15); again = "() => { document.getElementById('start-over').click(); }"
+        await p.open('?mode=cpu'); await pick(p, night); say = await p.js(link); check('says it', say.startswith('Long wait?'), [len(night), say])
+        await p.pg.wait_for_timeout(900); see = await p.js("() => { const l = document.querySelector('#scan-line button'), r = l.getBoundingClientRect(); return [getComputedStyle(l).color, r.top > 0 && r.bottom <= innerHeight && r.width > 100]; }"); check('and it can be seen', see == ['rgb(255, 255, 255)', True], see); await p.pg.screenshot(path=os.path.join(os.environ.get('SLOWSHOT') or tempfile.gettempdir(), 'slow1.png')); await p.pg.locator('#scan-line button').click(); await p.pg.wait_for_timeout(700)
+        text = await p.js("() => [...document.querySelectorAll('#fa-steps li')].map(e => e.textContent)"); check('for the next time', text[0].startswith('Next time, choose photos, then tap') and text[0].endswith('at the bottom left'), text)
+        await p.pg.screenshot(path=os.path.join(os.environ.get('SLOWSHOT') or tempfile.gettempdir(), 'slow2.png')); await p.pg.locator('#fa-pick').click(); await p.pg.wait_for_timeout(600)
+        check('goes away, opens nothing', await p.pg.locator('#sheet-faster').is_hidden()); await p.done(); i = await p.info(); check('and the scan went on', i['ok'] == len(night) and i['bad'] == 0, [i['ok'], i['bad']])
+        await pick(p, night); check('says it once', await p.js(link) == '', await p.js(link)); check('no errors', not p.errs, p.errs)
+    for name, ua, n, heic in (('a few photos', IPHONE % ('18_7', '27.2'), 5, False), ('photos as they are', IPHONE % ('18_7', '27.2'), 22, True), ('iOS 16', IPHONE % ('16_6', '16.6'), 22, False), ('Android', ANDROID % ('', ''), 22, False)):
+        async with Phone(b, user_agent=ua, service_workers='block') as p:
+            files = (p.files('meetup') + p.files('party', 15))[:n]; await p.open('?mode=cpu'); await pick(p, originals(files) if heic else files); say = await p.js(link); check(name + ': nothing', say == '', say)
+
+
 async def t_pickwords(b):
     print("the same guide, in the words of the phone's language")
     for lang, wants in (('fr-FR', 'Options, Actuel'), ('ar-TN', 'الخيارات, الحالي'), ('de-DE', 'Optionen, Aktuell'), ('zh-Hant-TW', '選項, 目前'), ('zh-CN', '选项, 当前'), ('en-GB', 'Options, Current'), ('sw-KE', 'Options, Current')):
