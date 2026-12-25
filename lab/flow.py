@@ -834,6 +834,26 @@ async def t_looks(b):
             check('a look that never ends does not stop the scan', i['ok'] == 21 and await p.js("() => window.asked") == 1 and not p.errs, [i['ok'], await p.js("() => window.asked"), p.errs])
 
 
+async def t_original(b):
+    print("an iPhone's original without a small copy inside is seen before the scanner is ready")
+    if BROWSER != 'webkit': return # (Chrome cannot open HEIC)
+    import tempfile
+    from PIL import Image, ImageDraw
+    with tempfile.TemporaryDirectory() as d: # JPEGs that say they are HEIC: this WebKit cannot open real ones
+        im = Image.new('RGB', (3000, 4000), (30, 60, 200)); ImageDraw.Draw(im).rectangle([0, 0, 1500, 2000], fill=(220, 30, 30)); ex = Image.Exif(); ex[0x112] = 6
+        im.rotate(90, expand=True).save(os.path.join(d, 'a.jpg'), exif=ex.tobytes()); os.rename(os.path.join(d, 'a.jpg'), os.path.join(d, 'a.heic')); open(os.path.join(d, 'b.heic'), 'wb').write(b'nothing' * 50)
+        async with Phone(b, service_workers='block') as p:
+            go = asyncio.Event()
+            async def late(r): await go.wait(); await r.continue_()
+            await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); await p.pg.set_input_files('#picker', [os.path.join(d, 'a.heic'), os.path.join(d, 'b.heic')] + p.files('meetup')[:2]); t = time.time()
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending')[0].querySelector('img')?.naturalWidth", timeout=15000)
+            except Exception: pass
+            seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); return i ? [i.naturalWidth, i.naturalHeight, i.style.transform] : null; })""")
+            check('it is there, upright and small', bool(seen[0]) and seen[0][0] < seen[0][1] <= 700, [round(time.time() - t, 1), seen])
+            check('a broken one stays grey', seen[1] is None, seen[1]); go.set()
+            await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=90000); i = await p.info(); check('the scan is as always', i['ok'] == 3 and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
+
+
 async def t_firstslow(b):
     print('one scanner is stuck at its first photo: in Safari the others go on')
     if BROWSER != 'webkit': return
