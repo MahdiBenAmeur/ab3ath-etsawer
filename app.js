@@ -674,7 +674,7 @@ function jpegSize(d) {
  * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen. A graphics chip
  * is done with the next eight in a moment, there they are left out. */
 let looking = false;
-const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }, { rootMargin: OWN_COPY ? '0px 0px 100% 0px' : '0px' }) : null; // on Android the screen below as well, for whoever scrolls. (Not on iPhones: in three of five runs on iOS 26.2 nothing moved for 25 to 41 s)
+const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }, { rootMargin: '0px 0px 100% 0px' }) : null; // on Android the screen below as well, for whoever scrolls. (Not on iPhones: in three of five runs on iOS 26.2 nothing moved for 25 to 41 s)
 const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && (S.engine.mode === 'gpu' ? i >= S.scan.done + 8 : p.scan !== 'busy')));
 async function quickLooks() {
   if (looking) return;
@@ -694,7 +694,18 @@ function inTurn(open) {
     navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
 }
+/** Only for measuring: what takes long while photos are opened. */
+const spied = [], span = (what, from) => { const to = Date.now(); spied.push(['page', what, from, to]); return to; };
+new BroadcastChannel('spy').onmessage = (e) => spied.push(e.data);
+let beat = Date.now(); setInterval(() => { const t = Date.now(); if (t - beat > 1500) spied.push(['page', 'STILL', beat, t]); beat = t; }, 200);
+function tell(t0) {
+  const all = spied.filter((x) => x[2] >= t0), by = {};
+  for (const [who, what, a, b] of all) (by[(who === 'page' ? 'page ' : 'scanner ') + what] ||= []).push(b - a);
+  for (const [k, v] of Object.entries(by)) { v.sort((a, b) => a - b); logEvent(`SPY sum ${k}: ${v.length} times, half under ${v[v.length >> 1]}, most ${v[v.length - 1]}`); }
+  for (const [who, what, a, b] of all.filter((x) => x[3] - x[2] > 2500).sort((x, y) => x[2] - y[2]).slice(0, 45)) logEvent(`SPY ${who} ${what} at ${a - t0}: ${b - a}`);
+}
 async function quickLook(file, turn, size) {
+  const asked = Date.now(); let began = asked;
   let small;
   const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
   if (turn === 0 && eighths <= 3 && typeof ImageDecoder === 'function' && !WEBKIT) {
@@ -703,14 +714,15 @@ async function quickLook(file, turn, size) {
   } else if (file.size < 25e6) {
     // Chrome before 112 and Safari 15 turn it without being told, and refuse the word. Whether they shrink a turned one rightly nobody knows, so it stays big
     const old = (e) => { if (!(e instanceof TypeError)) throw e; return turn === 0 ? createImageBitmap(file, { resizeWidth: 300 }) : createImageBitmap(file); };
-    small = await inTurn(() => createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }).catch(old));
+    small = await inTurn(() => (began = span('queue', asked), createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }).catch(old)));
   }
   else return null;
+  let at = span('open', began);
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
   k.getContext('2d', { willReadFrequently: true }).drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
-  small.close();
-  return k.toDataURL('image/jpeg', 0.7); // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
+  at = span('draw', at); small.close();
+  const out = k.toDataURL('image/jpeg', 0.7); span('save', at); return out; // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
 }
 function showPreview(p, it) {
   if (!it || !it.picture || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
@@ -848,6 +860,7 @@ function finishScan() {
   const n = S.scan.total - S.scan.startIndex;
   S.scan.lastMs = ms; S.scan.lastN = n;
   Night.falls = 0;
+  tell(Date.now() - (performance.now() - S.scan.t0));
   logEvent(`Scanned ${n} photos in ${(ms / 1000).toFixed(1)} s (${Math.round(ms / Math.max(1, n))} ms per photo)`);
   inPhotoOrder();
   regroup();
