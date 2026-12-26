@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 79 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 80 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -422,3 +422,15 @@ All on 24 December 2026.
   2 GB: 13 -> 6 s (with the probe in it), 12 -> 9 s, 21 -> 9 s. Android 9 and 14, and photos with a small picture inside: the same. The
   24th photo is below the screen on some phones and then waits for the scan (once 14 -> 40 s), so only the first twelve are compared. PC 288
   of 288 and 191 of 191 (new test `slowstart`; `original` was repeated alone, Windows had locked its file).
+- Round 83, version 80: on Android the screen below gets its quick pictures too, for whoever scrolls. 50 of 100 photos of 1600 pixels seen,
+  79 -> 80: Android 8 39 -> 4 s, 9 55 -> 4 s, 10 with 2 GB 37 -> 4 s (twice), 13 52 and 69 -> 4 and 5 s, 14 95 and 90 -> 9 and 6 s, 15 61 -> 4 s,
+  16 31 -> 3 s. The scan takes as long as before, the first twelve too.
+  Old browsers: Chrome before 112 and Safari 15 refuse `imageOrientation: 'from-image'`. The scanner had a way around that, the quick
+  pictures (app.js) and the JPEG copies (copies.js) did not. Android 12 with Chrome 91, three runs each: twelve seen after 42 to 64 -> 25 to 32 s,
+  fifty after 100 to 156 -> 44 to 57 s, the scan 5 to 14 % longer (it had no quick pictures to make before). And nobody waits 4 s any more for
+  a copier that has said it cannot work (Chrome before 102). Open: there the first photo still takes 16 s.
+  Not on iPhones: with the screen below, fifty were seen after 15 to 22 s instead of 41 to 60 s (iOS 17.5, 18.6), but on iOS 26.2 nothing
+  moved for 25 to 41 s in three of five runs (live: once, 14 s). Idea for later: make sure that two photos are never open at once there.
+  Version 80 on iOS 26.2 is as 79. Version 79 on iOS 16.4, 17.5, 18.6, 26.2, 26.5 and 27.2: all right.
+  Android 11's own robot has Chrome 83 and cannot scan (91 is the least); the page says "Update Chrome", which is right.
+  PC 294 of 294 and 194 of 194 (new tests `oldword`, `nocopier`).
