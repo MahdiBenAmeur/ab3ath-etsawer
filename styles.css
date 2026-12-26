@@ -255,13 +255,13 @@ html { background: var(--blue); }
 .thumb-grid .t { position: relative; aspect-ratio: 1; background: var(--soft); overflow: hidden; border-radius: 6px; }
 #scan-grid .t { background: rgba(255, 255, 255, 0.1); }
 #scan-grid .t.pending::after { background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.16) 50%, transparent 70%); background-size: 200% 100%; }
-.thumb-grid .t img, .thumb-grid .t canvas { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade 300ms ease both; }
+.thumb-grid .t img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade 300ms ease both; }
 .thumb-grid .t.pending::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.8) 50%, transparent 70%);
   background-size: 200% 100%; animation: shimmer 1.2s linear infinite;
 }
-#scan-grid .t.pending img, #scan-grid .t canvas { opacity: 0.45; animation: none; }
+#scan-grid .t.pending img { opacity: 0.45; animation: none; }
 #scan-grid .t img.still { animation: none; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
