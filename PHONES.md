@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 82 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 83 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -457,3 +457,12 @@ All on 24 December 2026.
   the same or a few seconds later (3 -> 5, 4 -> 5 and 9, 8 -> 4 s). Most memory with 100 photos: 793 -> 957, 810 -> 777 and 826, 783 -> 750 MB.
   To look at: why 17.5 took more. The speeds of round 84 for iPhones and Chrome 91 belong to version 81 and are gone in part.
   PC 297 of 297 and 192 of 194 (`previews` in WebKit failed in the full run and passed four times of four alone).
+- Round 86, version 83: Chrome 138, the last one for Android 8 and 9, lets used memory pile up during a scan: 0.6 GB before, 2.4 GB after 100
+  photos, in every old run with that Chrome (newer ones stay level). Not the picture decoder: the same without it (`mem-off`, `mem-buffer`).
+  Every photo left about 18 MB for the browser to clear away: the working copy, the numbers for the models, two drawing surfaces. The scanner
+  now uses them again for the next photo or lets go of them at once (`numbers`, `letGo` in worker.js). Most memory with 100 photos, 82 -> 83:
+  from the real picker, one run each, Android 8 2420 -> 1794 MB, Android 9 2407 -> 1893; handed over by the lab, two runs each, Android 8
+  2222 and 2190 -> 1783 and 1782, Android 9 1881 and 2138 -> 1586 and 1610. No clear difference on Android 13 (Chrome 109), 16 (Chrome 162),
+  iOS 17.5 and 26.2. The same faces, outfits and people everywhere, and no clear change in speed. PC 297 of 297 and 195 of 195.
+  The higher number of iOS 17.5 in round 85 was the first run on a fresh machine: this time version 83 went first and had it (975, then 769 MB).
+  Next: 1.8 GB is still a lot for a phone with 3 GB; four scanners take 1.4 GB of it from the first photos on. `growth.py` shows memory over a scan.
