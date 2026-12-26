@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 83 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 85 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -466,3 +466,13 @@ All on 24 December 2026.
   iOS 17.5 and 26.2. The same faces, outfits and people everywhere, and no clear change in speed. PC 297 of 297 and 195 of 195.
   The higher number of iOS 17.5 in round 85 was the first run on a fresh machine: this time version 83 went first and had it (975, then 769 MB).
   Next: 1.8 GB is still a lot for a phone with 3 GB; four scanners take 1.4 GB of it from the first photos on. `growth.py` shows memory over a scan.
+- Round 87, version 84: outfits and faces go through the models two at a time, not eight. A scanner's memory grew from 73 to 126 MB with the first
+  crowd and never shrinks again (`lanes=1` on the PC; 88 with four, 73 with two or one: that is what the models need). Just as fast, and the numbers
+  are the same to the last digit. Arena or memory pattern switched off: no gain. Most memory with 100 photos, 83 -> 84, two runs each: iOS 17.5
+  995 and 788 -> 608 and 624 MB, 26.2 812 and 771 -> 689 and 664, Android 8 1698 and 1788 -> 1563 and 1626, 13 (Chrome 109) 1558 and 1599 -> 1383 and
+  1560, 16 (Chrome 162) 1410 and 1457 -> 1296 and 1307. Android 12 (Chrome 91) did not get through 100 photos in the lab's 240 s with either.
+  PC 297 of 297 and 195 of 195.
+- Round 88, version 85: Chrome before 97 puts quick pictures on the page as they are again (0.25 MB each, at most 150 of them), Safari never. Android 12
+  with Chrome 91, 100 photos, 84 -> 85, two runs each: twelve seen after 24 and 19 -> 8 and 8 s, fifty after 104 and 67 -> 18 and 16 s. Most memory
+  the same, 1.8 GB. 300 photos picked while the models are still coming: 458 -> 519 and 520 MB, 150 seen after 91 -> 36 and 21 s. PC 297 and 195, all passed.
+  The lab sometimes misses one or two of its 17 photos (`photo-failed`), and the face counts then differ: look at that before blaming the app.
