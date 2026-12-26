@@ -547,8 +547,9 @@ function similarity(src, dst) {
 
 /* A crowd goes through in portions. Safari takes the graphics away for good when a piece of work is not done after 3 s
  * (WebKit's Queue.mm; reported in https://github.com/microsoft/onnxruntime/issues/33753), and thirty faces at once can take
- * a slower iPhone that long. On the processor it keeps the memory down. */
-const AT_ONCE = 8;
+ * a slower iPhone that long. On the processor it keeps the memory down: a scanner takes 126 MB with 8 at a time, 88 with 4 and 73 with 2,
+ * as much as the models need anyway. It is as fast, and the numbers are the same to the last digit. */
+const AT_ONCE = 2;
 const portions = async (one, work, list) => {
   const out = [];
   for (let i = 0; i < list.length; i += AT_ONCE) out.push(...await one(work, list.slice(i, i + AT_ONCE)));
