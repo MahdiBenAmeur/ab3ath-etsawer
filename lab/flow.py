@@ -882,7 +882,10 @@ async def t_slowstart(b):
         for name, how in (('slow', 'await wait(1000);'), ('silent', 'if (later.length) { m.photo && await wait(1); continue; }')):
             async with Phone(b, user_agent=ua, service_workers='block') as p:
                 await p.ctx.add_init_script(count); await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 6000));")
-                await patched(p, "      m.begun = true;", "      m.begun = true; " + how, 'keep')
+                async def slowed(r):
+                    got = await r.fetch(); text = await got.text(); assert '      m.begun = true;' in text and 'async function put(name, bytes, at = 0) {' in text
+                    await r.fulfill(response=got, body=text.replace('      m.begun = true;', '      m.begun = true; ' + how).replace('async function put(name, bytes, at = 0) {', "async function put(name, bytes, at = 0) {\n  if (name[0] === 'p') await wait(700);"))
+                await p.ctx.route('**/engine/keep.js*', slowed)
                 await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files)
                 await p.pg.wait_for_function("window.__ab3ath.S.photos.length === 60 && window.__ab3ath.S.photos.every((x) => x.plain !== undefined || x.tile.firstChild)", timeout=60000)
                 reads, most = await p.js("() => [window.reads, window.most]")
