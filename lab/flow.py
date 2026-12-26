@@ -936,17 +936,17 @@ async def t_nocopier(b):
 
 
 async def t_oldcanvas(b):
-    print('a browser that always draws on the graphics chip (Chrome before 97): the scanner sets it up before the first photo, quick pictures are smaller')
+    print('a browser that always draws on the graphics chip (Chrome before 97): the scanner sets it up before the first photo, quick pictures go on the page as they are')
     if BROWSER == 'webkit': return
     GONE = "for (const c of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) if (c) c.prototype.getContextAttributes = () => ({ alpha: true });"
     async with Phone(b, service_workers='block') as p:
-        await p.ctx.add_init_script(GONE); await patched(p, 'async function firstPicture() {', GONE + '\n@')
+        await p.ctx.add_init_script(GONE + ' delete window.ImageDecoder;'); await patched(p, 'async function firstPicture() {', GONE + '\n@')
         await p.open('?mode=cpu&lanes=1', ready=False)
         go = asyncio.Event()
         async def late(r): await go.wait(); await r.continue_()
         await p.ctx.route('**/models/*', late); await p.pg.reload(); await p.pg.set_input_files('#picker', p.files('meetup'))
         await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 6", timeout=20000)
-        big = await p.js("() => Math.max(...[...document.querySelectorAll('#scan-grid .pending :is(img, canvas)')].map((i) => (i.naturalWidth || i.width) * (i.naturalHeight || i.height)))"); check('small enough for plain memory', 30000 < big < 257 * 256, big)
+        got = await p.js("() => [...document.querySelectorAll('#scan-grid .pending :is(img, canvas)')].map((i) => [i.tagName, i.naturalWidth || i.width])"); check('as they are, and small', all(x[0] == 'CANVAS' and x[1] == 300 for x in got), got)
         go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 7 and not p.errs, [i['ok'], i['bad'], p.errs])
 
 
