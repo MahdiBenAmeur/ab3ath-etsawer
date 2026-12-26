@@ -1,8 +1,6 @@
 {
  "refs": {
-  "live": "e12b9c3c53b2ed97acba89efeddee2d6a4e80f8d",
-  "soft": "c4d04b33bacdc955e42aecb2ceb000dcfa0a9c66",
-  "all": "b8df30006ebf7e531b50a18b046154980d825d8e"
+  "probe": "c863494384285dbb3b81239e354624674ea1e392"
  },
  "ios": [],
  "mac": [],
@@ -10,36 +8,27 @@
   {
    "api": "29",
    "ram": "2048",
-   "runs": "soft|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "all|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
   },
   {
    "api": "28",
    "ram": "2048",
-   "runs": "all|hand=1&many=1&plain=1&small=1|many1|1465706;live|hand=1&many=1&plain=1&small=1|many2|1465706"
+   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|1465706"
   },
   {
    "api": "34",
    "ram": "3072",
-   "runs": "soft|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new"
-  },
-  {
-   "api": "34",
-   "ram": "3072",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new;soft|hand=1&many=1&plain=1&small=1|many3|new"
-  },
-  {
-   "api": "36",
-   "runs": "all|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
   }
  ],
  "pick": [],
