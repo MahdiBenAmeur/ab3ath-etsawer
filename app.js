@@ -700,7 +700,7 @@ async function inTurn(open) {
 }
 /** The scanners are ready and would each open a photo before the page shows its first one: it opens the first few before them. They wait
  *  1.5 s at most, and 0.6 s when no photo needs it. */
-const AHEAD = 6;
+const AHEAD = 1;
 let ahead = null;
 function lookFirst() {
   if (!navigator.locks || ahead) return;
