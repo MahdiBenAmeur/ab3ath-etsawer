@@ -1,32 +1,26 @@
 {
  "refs": {
-  "v86": "6d40cc023a0acc180e3768bbaa05456faf62b851"
+  "spy": "63a6585ace589cfe19b2c0feab9a822b54fc7af6"
  },
  "ios": [
   {
-   "os": "macos-15-intel",
+   "os": "macos-26",
    "pick": "",
-   "runs": "16.4|iPhone 12 Pro|v86|n=40&ext=night.jpg&hold=1|jpg"
+   "runs": "26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s1;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s2;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s3;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s4;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s5;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s6;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s7;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s8;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s9"
+  },
+  {
+   "os": "macos-26",
+   "pick": "",
+   "runs": "26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s1;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s2;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s3;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s4;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s5;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s6;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s7;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s8;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s9"
+  },
+  {
+   "os": "macos-26",
+   "pick": "",
+   "runs": "26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s1;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s2;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s3;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s4;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s5;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s6;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s7;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s8;26.2|iPhone 12 Pro|spy|n=100&ext=night.heic&hold=1&look=1|s9"
   }
  ],
  "mac": [],
- "android": [
-  {
-   "api": "30",
-   "ram": "3072",
-   "runs": "v86|hand=1&many=1|h1|new"
-  },
-  {
-   "api": "30",
-   "ram": "4096",
-   "runs": "v86|hand=1&many=1|h1|new"
-  },
-  {
-   "api": "31",
-   "ram": "3072",
-   "runs": "v86|hand=1&many=1&plain=1&wait=290|h1|chrome"
-  }
- ],
+ "android": [],
  "pick": [],
  "words": []
 }

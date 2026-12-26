@@ -28,6 +28,7 @@
     var from = Date.now(), want = n > 60 ? [1, 12, 24, n / 2, n - 4] : [1, Math.ceil(n / 2), n > 20 ? n - 4 : n], eye = setInterval(function () {
       var i = document.querySelectorAll('#scan-grid .t img, #scan-grid .t canvas'), k = 0, wide = 0; for (var j = 0; j < i.length; j++) if (i[j].naturalWidth || i[j].width) { k++; wide = i[j].naturalWidth || i[j].width; }
       while (want.length && k >= want[0]) log('visible', { n: want.shift(), of: n, after: Date.now() - from, wide: wide, turned: (i[0].naturalHeight || i[0].height) > (i[0].naturalWidth || i[0].width), scanned: window.__ab3ath ? window.__ab3ath.S.scan.done : null });
+      if (q.look && k >= 24) { clearInterval(eye); log('done', { ok: true, why: 'seen', loads: LAB.load }); } // look = 1: only until 24 are on the screen
       if (!want.length) clearInterval(eye);
     }, 100);
   }
