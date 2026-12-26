@@ -698,11 +698,11 @@ async function quickLook(file, turn, size) {
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
   k.getContext('2d').drawImage(small, 0, 0, k.width, k.height);
   small.close();
-  return new Promise((ok) => k.toBlob(ok, 'image/jpeg', 0.7));
+  return k.toDataURL('image/jpeg', 0.7); // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
 }
 function showPreview(p, it) {
   if (!it || !it.picture || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
-  const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
+  const url = typeof it.picture === 'string' ? it.picture : URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
   img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
   p.tile.append(img);
 }
