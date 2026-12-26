@@ -221,9 +221,11 @@ export class Scanner {
     if (m.type === 'loading') {
       if (this.state === 'loading') { this.pct = m.total ? Math.round((m.got / m.total) * 100) : 0; this.offline = !!m.offline; this.on.state(); }
     } else if (m.type === 'step') {
-      lane.step = m.step;
+      lane.step = m.step; window.__spy('w' + (lane.no = lane.no || (window.__no = (window.__no || 0) + 1)), 'step ' + m.step);
+    } else if (m.type === 'spy') {
+      window.__spy('w' + (lane.no = lane.no || (window.__no = (window.__no || 0) + 1)), m.s, m.at);
     } else if (m.type === 'ready') {
-      lane.ready = true;
+      lane.ready = true; window.__spy('w' + (lane.no = lane.no || (window.__no = (window.__no || 0) + 1)), 'READY');
       lane.stats = m.stats;
       if (this.state === 'loading') {
         this.state = 'ready';

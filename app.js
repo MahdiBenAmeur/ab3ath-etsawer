@@ -688,10 +688,13 @@ async function quickLooks() {
 }
 /** The scanners open one photo at a time (engine/worker.js), and so does the page: with two at once Safari 17.5 took 52 s for one.
  *  They never wait longer than 5 s for the page. */
+window.__spy = (who, s, at) => { const l = window.__lab; if (l) l.log('spy', [at || Date.now(), who, s]); };
+{ let last = Date.now(); setInterval(() => { const n = Date.now(); if (n - last > 500) window.__spy('page', 'was held up ' + (n - last) + ' ms'); last = n; }, 100); }
 function inTurn(open) {
+  window.__spy('page', 'look: ask');
   if (!navigator.locks) return open();
   return new Promise((ok, no) => {
-    navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
+    navigator.locks.request('ab3ath-open', () => { window.__spy('page', 'look: go'); const it = open(); it.then(() => window.__spy('page', 'look: opened'), () => window.__spy('page', 'look: failed')); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
 }
 /** Chrome before 97 always draws on the graphics chip, and to get a picture back from there takes long: 440 ms on a simulated Android 12. */

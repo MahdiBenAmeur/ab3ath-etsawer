@@ -596,7 +596,7 @@ async function faceFingerprints(work, faces) {
       input[off + 2 * plane + i] = (px[p + 2] - 127.5) / 127.5;
     }
   });
-  const p0 = now();
+  spy('faces: found'); const p0 = now();
   const out = await sessions.face.run({ 'input.1': new ort.Tensor('float32', input, [n, 3, 112, 112]) });
   tick('faceRun', p0);
   const e = out[Object.keys(out)[0]].data;
@@ -752,7 +752,9 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
  *  for many seconds. So it opens a tiny one at once, while the models are still coming, and not the first photo.
  *  Chrome before 97 always draws on the graphics chip, and every scanner has to get hold of that first: 5 s on a simulated Android 12, one
  *  scanner after the other. A drawing as big as a photo gets it done now (small ones stay in plain memory). */
+const spy = (s) => postMessage({ type: 'spy', s, at: Date.now() });
 async function firstPicture() {
+  spy('first: go');
   if (!OWN_CANVAS) return;
   const t = now();
   try {
@@ -766,16 +768,17 @@ async function firstPicture() {
       return;
     }
     const c = canvas(32, 32), ctx = c.getContext('2d', { willReadFrequently: readFast });
-    ctx.fillStyle = '#c86'; ctx.fillRect(0, 0, 32, 32);
-    const bmp = await createImageBitmap(await c.convertToBlob({ type: 'image/jpeg' }), { imageOrientation: 'from-image', resizeWidth: 16, resizeQuality: 'medium' });
-    ctx.drawImage(bmp, 0, 0); ctx.getImageData(0, 0, 1, 1); bmp.close();
+    ctx.fillStyle = '#c86'; ctx.fillRect(0, 0, 32, 32); spy('first: drawn');
+    const saved = await c.convertToBlob({ type: 'image/jpeg' }); spy('first: saved');
+    const bmp = await createImageBitmap(saved, { imageOrientation: 'from-image', resizeWidth: 16, resizeQuality: 'medium' });
+    spy('first: opened'); ctx.drawImage(bmp, 0, 0); ctx.getImageData(0, 0, 1, 1); bmp.close(); spy('first: done');
   } catch (_) { /* then the first photo does it, as before */ }
   prof.firstPicture = Math.round(now() - t);
 }
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
 let sideBySide = false;
 async function decode(file) {
-  const t = now(), size = await photoSize(file).catch(() => null);
+  spy('decode: go'); const t = now(), size = await photoSize(file).catch(() => null); spy('decode: size known');
   if (size && size.jpeg) {
     const frame = await openReduced(file, size).catch(() => null);
     if (frame) return workingCopy(frame, t);
@@ -793,7 +796,7 @@ async function decode(file) {
 }
 const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent); // and every browser on an iPhone
 async function openOne(file, size) {
-  const t = now(), how = {};
+  spy('open: go'); const t = now(), how = {};
   /* Safari unpacks a photo above 5 megapixels at a half, a quarter or an eighth of its size, but only when it is asked for a small
    * picture straight away (WebKit's BitmapImageDescriptor.cpp). A 24 megapixel photo then takes 6 MB of memory instead of 98. */
   const long = size ? Math.max(size.w, size.h) : 0;
@@ -802,7 +805,7 @@ async function openOne(file, size) {
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image', ...how }); }
   catch (_) { bmp = await createImageBitmap(file, how).catch(() => createImageBitmap(file)); } // older browsers turn it without being told, and do not know the word
-  return workingCopy(bmp, t);
+  spy('open: done'); const made = workingCopy(bmp, t); spy('copy: done'); return made;
 }
 function workingCopy(bmp, t) {
   const w0 = bmp.displayWidth || bmp.width, h0 = bmp.displayHeight || bmp.height;
@@ -1034,7 +1037,7 @@ async function build(work, w, h, faces, people, t) {
   tc.getContext('2d', { willReadFrequently: true }).drawImage(work, 0, 0, tc.width, tc.height);
   const thumb = await toPicture(tc, 0.78);
   letGo(tc);
-  t.crops = now() - t0;
+  t.crops = now() - t0; spy('photo done');
   return { w, h, thumb, instances, timing: t };
 }
 
