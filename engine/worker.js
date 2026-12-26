@@ -751,8 +751,11 @@ async function firstPicture() {
   prof.firstPicture = Math.round(now() - t);
 }
 /** Scanners side by side open one photo at a time: a 48 megapixel one takes 190 MB while it is open. */
+const spy = new BroadcastChannel('spy'), me = Math.random().toString(36).slice(2, 4); // only for measuring
+const span = (what, from) => { const to = Date.now(); spy.postMessage([me, what, from, to]); return to; };
 let sideBySide = false;
 async function decode(file) {
+  file.asked = Date.now();
   const t = now(), size = await photoSize(file).catch(() => null);
   if (size && size.jpeg) {
     const frame = await openReduced(file, size).catch(() => null);
@@ -771,7 +774,7 @@ async function decode(file) {
 }
 const SAFARI = /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent); // and every browser on an iPhone
 async function openOne(file, size) {
-  const t = now(), how = {};
+  const t = now(), how = {}, began = span('queue', file.asked);
   /* Safari unpacks a photo above 5 megapixels at a half, a quarter or an eighth of its size, but only when it is asked for a small
    * picture straight away (WebKit's BitmapImageDescriptor.cpp). A 24 megapixel photo then takes 6 MB of memory instead of 98. */
   const long = size ? Math.max(size.w, size.h) : 0;
@@ -780,7 +783,7 @@ async function openOne(file, size) {
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image', ...how }); }
   catch (_) { bmp = await createImageBitmap(file, how).catch(() => createImageBitmap(file)); } // older browsers turn it without being told, and do not know the word
-  return workingCopy(bmp, t);
+  const opened = span('open', began), it = workingCopy(bmp, t); span('draw', opened); return it;
 }
 function workingCopy(bmp, t) {
   const w0 = bmp.displayWidth || bmp.width, h0 = bmp.displayHeight || bmp.height;
