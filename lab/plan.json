@@ -1,9 +1,6 @@
 {
  "refs": {
-  "v84": "fbd20d01c6c4fcb46a42f6f99649c4018da6cb99",
-  "v85": "c94afa3969fe4eb73d5f8569e1ed1dc756fc8122",
-  "late84": "0fced00e1362d1b6818ad25b427dcde63b078485",
-  "late85": "379684277418ecbaa4eafda3e2f96ff981e9cc87"
+  "v85": "0bdf56eba83a71ce7a19ebd13cc4031cd40ee553"
  },
  "ios": [],
  "mac": [],
@@ -11,12 +8,12 @@
   {
    "api": "31",
    "ram": 4096,
-   "runs": "late85|n=300&early=1&wait=200&hold=1|e1|chrome;late84|n=300&early=1&wait=200&hold=1|e2|chrome;late85|n=300&early=1&wait=200&hold=1|e3|chrome"
+   "runs": "canvastest|a=1|c1|chrome;canvastest|a=1|c2|chrome"
   },
   {
-   "api": "31",
+   "api": "33",
    "ram": 4096,
-   "runs": "v84|n=100&hold=1&wait=290|m1|chrome;v85|n=100&hold=1&wait=290|m2|chrome;v84|n=100&hold=1&wait=290|m3|chrome;v85|n=100&hold=1&wait=290|m4|chrome"
+   "runs": "canvastest|a=1|c1|chrome"
   }
  ],
  "pick": [],

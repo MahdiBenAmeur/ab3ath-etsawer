@@ -1,0 +1,62 @@
+<!doctype html><meta name="viewport" content="width=device-width"><title>old canvas</title><pre id="o">working</pre>
+<script src="/lab/early.js"></script>
+<script>
+// Chrome before 97 draws on the graphics chip whatever it is told. What does each step of a photo cost there, and what does it cost without the chip?
+const code = `
+const now = () => performance.now(), canvas = (w, h) => new OffscreenCanvas(w, h), ctxOf = (c) => c.getContext('2d', { willReadFrequently: true });
+let file, bmp, work, plain, plainImage; const t = {}, keep = {};
+const add = (k, v) => { (t[k] = t[k] || []).push(v); };
+async function timed(k, fn) { const a = now(); const r = await fn(); add(k, now() - a); return r; }
+const SMALL = 16000; // pixels in one go that stay in plain memory
+function strips(src, sx, sy, sw, sh, w, h, fill, W = w, H = h) { // sx.. of src drawn to w x h, in a W x H box
+  const rows = Math.floor(SMALL / W), x = keep[W] || (keep[W] = ctxOf(canvas(W, rows))), out = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y += rows) { const n = Math.min(rows, H - y); if (fill) { x.fillStyle = fill; x.fillRect(0, 0, W, n); } if (y < h) x.drawImage(src, sx, sy, sw, sh, 0, -y, w, h); out.set(x.getImageData(0, 0, W, n).data, y * W * 4); }
+  return out;
+}
+const box = (src, size, fill) => { const c = canvas(size, size), x = ctxOf(c), r = size / Math.max(work.width, work.height); x.fillStyle = fill; x.fillRect(0, 0, size, size); x.drawImage(src, 0, 0, Math.round(work.width * r), Math.round(work.height * r)); return x.getImageData(0, 0, size, size).data; };
+const boxS = (src, size, fill) => { const r = size / Math.max(work.width, work.height); return strips(src, 0, 0, work.width, work.height, Math.round(work.width * r), Math.round(work.height * r), fill, size, size); };
+const face = keep.f = ctxOf(canvas(112, 112)), body = ctxOf(canvas(128, 256));
+const faces = (src) => { for (let k = 0; k < 4; k++) { face.setTransform(0.6, 0.05, -0.05, 0.6, -100 * k, -60); face.drawImage(src, 0, 0); face.getImageData(0, 0, 112, 112); } };
+const bodies = (src) => { let d; for (let k = 0; k < 4; k++) { body.drawImage(src, 100 + 200 * k, 100, 250, 500, 0, 0, 128, 256); d = body.getImageData(0, 0, 128, 256).data; } return d; };
+const bodiesS = (src) => { let d; for (let k = 0; k < 4; k++) d = strips(src, 100 + 200 * k, 100, 250, 500, 128, 256); return d; };
+const jpeg = (c, q) => c.convertToBlob({ type: 'image/jpeg', quality: q });
+const crops = async (src) => { for (let k = 0; k < 5; k++) { const c = canvas(176, 176); ctxOf(c).drawImage(src, 100 + k * 150, 200, 260, 260, 0, 0, 176, 176); await jpeg(c, 0.82); } const c = canvas(420, 280); ctxOf(c).drawImage(src, 0, 0, 420, 280); return jpeg(c, 0.78); };
+const shrunk = async (src, x, y, w, h, W, H, q) => { const b = await createImageBitmap(src, x, y, w, h, { resizeWidth: W, resizeHeight: H, resizeQuality: 'medium' }), c = canvas(W, H); c.getContext('bitmaprenderer').transferFromImageBitmap(b); return jpeg(c, q); };
+const cropsB = async (src) => { for (let k = 0; k < 5; k++) await shrunk(src, 100 + k * 150, 200, 260, 260, 176, 176, 0.82); return shrunk(src, 0, 0, work.width, work.height, 420, 280, 0.78); };
+const diff = (a, b) => { let s = 0, m = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); s += d; if (d > m) m = d; } return (s / a.length).toFixed(2) + ' most ' + m; };
+onmessage = async (e) => {
+  try {
+    if (e.data.size) { const { w, h } = e.data.size, c = canvas(w, h), x = ctxOf(c), l = []; for (let i = 0; i < 12; i++) { const a = now(); x.fillStyle = i % 2 ? '#123' : '#fed'; x.fillRect(0, 0, w, h); x.getImageData(0, 0, w, h); l.push(now() - a); } l.sort((a, b) => a - b); postMessage(+l[6].toFixed(2)); return; }
+    file = e.data.file;
+    for (let r = 0; r < e.data.rounds; r++) {
+      bmp = await timed('0 open the photo', () => createImageBitmap(file));
+      const s = 1280 / Math.max(bmp.width, bmp.height), w = Math.round(bmp.width * s), h = Math.round(bmp.height * s);
+      await timed('1 working copy: canvas', () => { work = canvas(w, h); const x = ctxOf(work); x.imageSmoothingQuality = 'medium'; x.drawImage(bmp, 0, 0, w, h); x.getImageData(0, 0, 1, 1); });
+      plain = await timed('1 working copy: bitmap', () => createImageBitmap(bmp, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }));
+      bmp.close();
+      const a = await timed('2 box 640: now', () => box(work, 640, '#000')), b = await timed('2 box 640: strips', () => boxS(plain, 640, '#000')); await timed('2 box 640: bitmap, canvas', () => box(plain, 640, '#000'));
+      await timed('3 box 416: now', () => box(work, 416, '#727272')); await timed('3 box 416: strips', () => boxS(plain, 416, '#727272'));
+      await timed('4 four faces: now', () => faces(work)); await timed('4 four faces: bitmap', () => faces(plain));
+      const p = await timed('5 four bodies: now', () => bodies(work)), q = await timed('5 four bodies: strips', () => bodiesS(plain)); await timed('5 four bodies: bitmap, canvas', () => bodies(plain));
+      const j = await timed('6 pictures: now', () => crops(work)), k = await timed('6 pictures: bitmaps', () => cropsB(plain));
+      keep.d = { box: diff(a, b), body: diff(p, q), jpeg: j.size + ' ' + k.size, type: k.type };
+      plain.close(); work.width = work.height = 1;
+    }
+    const mid = {}; for (const k in t) { t[k].sort((a, b) => a - b); mid[k] = Math.round(t[k][t[k].length >> 1]); }
+    postMessage({ mid, diff: keep.d });
+  } catch (err) { postMessage({ error: String(err && err.stack || err) }); }
+};`;
+(async () => {
+  const log = window.__lab.log, url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  const ask = (w, m) => new Promise((r) => { w.onmessage = (e) => r(e.data); w.onerror = (e) => r({ error: e.message }); w.postMessage(m); });
+  const N = +(window.__lab.q.lanes || 4), W = Array.from({ length: N }, () => new Worker(url)), out = {};
+  for (const [w, h] of [[112, 112], [128, 128], [128, 129], [176, 176], [128, 256], [256, 256], [257, 256], [420, 280], [640, 640]]) out['fill and read ' + w + 'x' + h] = await ask(W[0], { size: { w, h } });
+  log('sizes', out);
+  const names = await (await fetch('/lab/photos.json')).json(), files = await Promise.all(names.slice(0, N).map(async (n) => (await fetch('/lab/photos/' + n)).blob()));
+  log('one', await ask(W[0], { file: files[0], rounds: 6 }));
+  for (const w of W) w.terminate();
+  const V = files.map(() => new Worker(url));
+  log('all', await Promise.all(V.map((w, i) => ask(w, { file: files[i], rounds: 6 }))));
+  document.getElementById('o').textContent = 'done'; log('done', { ok: true });
+})().catch((e) => window.__lab.log('done', { ok: false, why: String(e) }));
+</script>
