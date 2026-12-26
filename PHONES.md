@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 78 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 79 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -415,3 +415,10 @@ All on 24 December 2026.
   17 and 34 -> 3 and 7 s, Android 16 25 and 39 -> 4 and 12 s. iOS 17.5 (only without toBlob): the same as before. The scan is as fast as
   before, the same people. PC 286 of 286 and 190 of 190. Open: on Android 9 and 10 one picture per run needs 4 to 15 s to open, just when
   the scanners begin, and all others wait behind it.
+- Round 82, version 79: the one picture that took 4 to 15 s was our own doing. A probe (branch `probe82`) timed small jobs during the scan:
+  opening pictures never waits, reading files does, always from 4 s after the start. `previews()` in app.js read every photo the copier had
+  not reported after 4 s, all at once, on a slow phone 50 and more. Now it waits until the copier has said nothing for 4 s and reads one after
+  the other. Longest file read on Android 10 and 9: 4.2 to 10.3 s -> 0.7 s (one run). Twelve of 100 photos seen, 78 -> 79, Android 10 with
+  2 GB: 13 -> 6 s (with the probe in it), 12 -> 9 s, 21 -> 9 s. Android 9 and 14, and photos with a small picture inside: the same. The
+  24th photo is below the screen on some phones and then waits for the scan (once 14 -> 40 s), so only the first twelve are compared. PC 288
+  of 288 and 191 of 191 (new test `slowstart`; `original` was repeated alone, Windows had locked its file).
