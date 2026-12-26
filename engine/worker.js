@@ -437,11 +437,20 @@ async function init({ base, opts, kit }) {
 
 // ---------- image helpers ----------
 function canvas(w, h) { return new OffscreenCanvas(w, h); }
+/* A photo needs about 18 MB for a moment. Browsers clear away what is no longer used when they feel like it, and Chrome 138, the last one for
+ * Android 8 and 9, felt like it too late: 100 photos took 2.3 GB. So the big pieces are used again for the next photo, or let go by hand. */
+const kept = {};
+let givesAway = false; // a helper hands its numbers over to the scanner, so it needs new ones every time
+function numbers(name, n, most = n) {
+  if (givesAway) return new Float32Array(n);
+  if (!kept[name] || kept[name].length < n) kept[name] = new Float32Array(most);
+  return kept[name].length === n ? kept[name] : kept[name].subarray(0, n);
+}
+function letGo(c) { if (c.close) c.close(); else c.width = c.height = 1; }
 
 /** Draws src (w x h) scaled into a size x size square at top-left. Returns its pixels. */
 function letterbox(src, w, h, size, fill) {
-  const c = canvas(size, size);
-  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const ctx = kept['box' + size] || (kept['box' + size] = canvas(size, size).getContext('2d', { willReadFrequently: true }));
   ctx.fillStyle = fill; ctx.fillRect(0, 0, size, size);
   const r = size / Math.max(w, h);
   ctx.drawImage(src, 0, 0, Math.round(w * r), Math.round(h * r));
@@ -450,7 +459,7 @@ function letterbox(src, w, h, size, fill) {
 
 /** RGBA bytes -> CHW float tensor data, in BGR or RGB order, raw 0-255. */
 function toCHW(rgba, size, bgr) {
-  const n = size * size, out = new Float32Array(3 * n);
+  const n = size * size, out = numbers('people', 3 * n);
   const o0 = bgr ? 2 : 0, o2 = bgr ? 0 : 2;
   for (let i = 0, p = 0; i < n; i++, p += 4) {
     out[i] = rgba[p + o0]; out[n + i] = rgba[p + 1]; out[2 * n + i] = rgba[p + o2];
@@ -483,7 +492,7 @@ function tick(k, t0) { prof[k] = (prof[k] || 0) + (now() - t0); return now(); }
 function faceInput(work, w, h, raw = !!chip) { // raw: the graphics chip takes the bytes as they are
   const { data } = letterbox(work, w, h, FACE_IN, '#000');
   if (raw) return data;
-  const n = FACE_IN * FACE_IN, input = new Float32Array(3 * n);
+  const n = FACE_IN * FACE_IN, input = numbers('faces', 3 * n);
   for (let i = 0, p = 0; i < n; i++, p += 4) {
     input[i] = (data[p] - 127.5) / 128; input[n + i] = (data[p + 1] - 127.5) / 128; input[2 * n + i] = (data[p + 2] - 127.5) / 128;
   }
@@ -567,7 +576,7 @@ async function faceFingerprints(work, faces) {
   if (chip) return (await chipPrints(work, faces, [])).faces;
   if (faces.length > AT_ONCE) return portions(faceFingerprints, work, faces);
   const plane = 112 * 112, n = faces.length;
-  const input = new Float32Array(n * 3 * plane);
+  const input = numbers('prints', n * 3 * plane, AT_ONCE * 3 * plane);
   faces.forEach((f, k) => {
     const px = faceCrop(work, f), off = k * 3 * plane;
     for (let i = 0, p = 0; i < plane; i++, p += 4) {
@@ -653,7 +662,7 @@ async function bodyFingerprints(work, people) {
   if (!people.length) return [];
   if (people.length > AT_ONCE) return portions(bodyFingerprints, work, people);
   const n = people.length, plane = 256 * 128;
-  const input = new Float32Array(n * 3 * plane);
+  const input = numbers('outfits', n * 3 * plane, AT_ONCE * 3 * plane);
   const casts = [];
   people.forEach((d, k) => {
     const px = bodyCrop(work, d), off = k * 3 * plane;
@@ -722,7 +731,9 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
   const x = Math.min(Math.max(0, cx - side / 2), w - side), y = Math.min(Math.max(0, cy - side / 2), h - side);
   const c = canvas(size, size);
   c.getContext('2d', { willReadFrequently: true }).drawImage(work, x, y, side, side, 0, 0, size, size); // not on the graphics chip: it would only go there and straight back
-  return toPicture(c, 0.82);
+  const b = await toPicture(c, 0.82);
+  letGo(c);
+  return b;
 }
 
 // ---------- one photo ----------
@@ -877,6 +888,7 @@ function openPhoto(file) {
 }
 /** the helper's side */
 async function openForOther(m) {
+  givesAway = true;
   try {
     const dec = await decode(m.file);
     dec.sig = signature(dec.work, dec.w, dec.h);
@@ -1010,6 +1022,7 @@ async function build(work, w, h, faces, people, t) {
   const tc = canvas(Math.round(w * Math.min(1, THUMB_MAX / Math.max(w, h))), Math.round(h * Math.min(1, THUMB_MAX / Math.max(w, h))));
   tc.getContext('2d', { willReadFrequently: true }).drawImage(work, 0, 0, tc.width, tc.height);
   const thumb = await toPicture(tc, 0.78);
+  letGo(tc);
   t.crops = now() - t0;
   return { w, h, thumb, instances, timing: t };
 }
@@ -1026,7 +1039,7 @@ async function end({ m: { job, key }, x, stop }) {
   if (stop) { postMessage({ type: 'photo', job, key, ...stop }); return; }
   try {
     const result = await finish(x);
-    if (x.dec.work.close) x.dec.work.close();
+    letGo(x.dec.work);
     const transfer = [];
     for (const inst of result.instances) {
       if (inst.face) transfer.push(inst.face.desc.buffer);
