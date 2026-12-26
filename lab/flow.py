@@ -935,6 +935,21 @@ async def t_nocopier(b):
         check('quick pictures at once', took < 2.5 and not p.errs, [took, p.errs])
 
 
+async def t_oldcanvas(b):
+    print('a browser that always draws on the graphics chip (Chrome before 97): the scanner sets it up before the first photo, quick pictures are smaller')
+    if BROWSER == 'webkit': return
+    GONE = "for (const c of [self.CanvasRenderingContext2D, self.OffscreenCanvasRenderingContext2D]) if (c) c.prototype.getContextAttributes = () => ({ alpha: true });"
+    async with Phone(b, service_workers='block') as p:
+        await p.ctx.add_init_script(GONE); await patched(p, 'async function firstPicture() {', GONE + '\n@')
+        await p.open('?mode=cpu&lanes=1', ready=False)
+        go = asyncio.Event()
+        async def late(r): await go.wait(); await r.continue_()
+        await p.ctx.route('**/models/*', late); await p.pg.reload(); await p.pg.set_input_files('#picker', p.files('meetup'))
+        await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 6", timeout=20000)
+        big = await p.js("() => Math.max(...[...document.querySelectorAll('#scan-grid .pending img')].map((i) => i.naturalWidth * i.naturalHeight))"); check('small enough for plain memory', 30000 < big < 257 * 256, big)
+        go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 7 and not p.errs, [i['ok'], i['bad'], p.errs])
+
+
 async def t_original(b):
     print("an iPhone's original without a small copy inside is seen before the scanner is ready")
     if BROWSER != 'webkit': return # (Chrome cannot open HEIC)
