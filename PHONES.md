@@ -395,3 +395,13 @@ All on 24 December 2026.
   6.3 s. Without one: first 39 and 31 -> 12 and 14 s, twelve 83 and 46 -> 26 and 21 s (the last run of 76 was cut off by the lab's time
   limit). Android 9, 11 and 12: about the same. The same people, nothing lost. The copies are finished up to 4 s later on Android 9
   and 12. PC 280 of 280 and 188 of 188 (new test `inturn`).
+- Round 79, dropped (branch `calm`): quick pictures for everything on the screen, also for the eight photos that are scanned next, and on
+  Android 12 and older the copying only after that. On the PC with a scanner that only waits: screen full after 0.7 s instead of not after
+  15 s. On simulated phones no gain. Twelve seen, live and new: Android 10 with 2 GB 29 to 38 and 33 to 37 s, Android 13 27 and 23 s, iOS
+  17.5 and 18.6 4 to 5 and 4 to 7 s. From the end of the screen towards the scanner: Android 10 13 to 40 and 27 to 98 s, Android 9 21 and
+  18 s, Android 14 13 to 26 and 12 to 28 s. One run of it had 24 of 100 scanned after 220 s, not explained.
+- The photos "without a small picture" of rounds 77 to 79 were filled up to 4 MB, far more than WhatsApp sends. `small=1` in the lab makes
+  them 1600 pixels wide (100 are 25 MB). The pictures come just as late with those: three scanners take every core.
+- Round 80, dropped (branch `first`): the scanners wait until the screen is full, 3 s at most. Twelve seen, live and new: Android 10 87 and
+  25 -> 13 and 47 s, Android 9 28 -> 29 s, Android 14 30 and 22 -> 27 and 27 s. No iPhone was tested. Runs of the same version differ up to
+  three times, so such a gain has to be seen in the time one quick picture takes, not in the whole. Next: measure that one by itself.
