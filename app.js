@@ -664,10 +664,11 @@ function jpegSize(d) {
   return null;
 }
 /* Photos without a small picture of their own are opened at an eighth of their size, one at a time: all of them as long as the
- * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen that are not about to be scanned anyway. */
+ * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen. A graphics chip
+ * is done with the next eight in a moment, there they are left out. */
 let looking = false;
 const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }) : null;
-const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && i >= S.scan.done + 8));
+const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && (S.engine.mode === 'gpu' ? i >= S.scan.done + 8 : p.scan !== 'busy')));
 async function quickLooks() {
   if (looking) return;
   looking = true;
