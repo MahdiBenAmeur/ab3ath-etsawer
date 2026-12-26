@@ -642,8 +642,8 @@ async function previewHeic(file) {
  *  the copier says how each one begins, and only when it has said nothing for 4 s the rest is read here, one after the other: a slow phone
  *  is still at it after 4 s, and 50 of them at once blocked its storage for 5 to 15 s. */
 async function previews(photos) {
-  if (OWN_COPY && !Night.off) {
-    for (let quiet = 0; quiet < 4000; quiet = performance.now() - Math.max(Night.heard, S.scan.t0)) await new Promise((r) => setTimeout(r, Math.max(50, 4000 - quiet)));
+  if (OWN_COPY) { // (a copier that cannot work here says so at once: then nobody waits for it)
+    for (const from = performance.now(); !Night.off && performance.now() - Math.max(Night.heard, from) < 4000;) await new Promise((r) => setTimeout(r, 100));
   }
   for (const p of photos) {
     if (!p.tile || p.tile.firstChild || p.plain !== undefined || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
@@ -674,7 +674,7 @@ function jpegSize(d) {
  * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen. A graphics chip
  * is done with the next eight in a moment, there they are left out. */
 let looking = false;
-const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }, { rootMargin: '0px 0px 100% 0px' }) : null; // and the screen below, for whoever scrolls
+const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }, { rootMargin: OWN_COPY ? '0px 0px 100% 0px' : '0px' }) : null; // on Android the screen below as well, for whoever scrolls. (Not on iPhones: in three of five runs on iOS 26.2 nothing moved for 25 to 41 s)
 const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && (S.engine.mode === 'gpu' ? i >= S.scan.done + 8 : p.scan !== 'busy')));
 async function quickLooks() {
   if (looking) return;
