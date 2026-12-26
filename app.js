@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=80';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=80';
+import { groupPeople, PROFILES } from './engine/group.js?v=81';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=81';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '80';
+const BUILD = '81';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -694,6 +694,12 @@ function inTurn(open) {
     navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
 }
+/** Chrome before 97 always draws on the graphics chip, and to get a picture back from there takes long. */
+let saves;
+function savesFast() {
+  if (saves === undefined) { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); saves = !!x && 'willReadFrequently' in (x.getContextAttributes ? x.getContextAttributes() : {}); }
+  return saves;
+}
 async function quickLook(file, turn, size) {
   let small;
   const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
@@ -707,12 +713,10 @@ async function quickLook(file, turn, size) {
   }
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
-  const over = WEBKIT && w <= 300 && k.getContext('bitmaprenderer');
-  if (over) { over.transferFromImageBitmap(small); return k; } // goes on the page as it is. To save it as a JPEG first held the page up for 100 ms each
-  const x = k.getContext('2d', { willReadFrequently: true }), says = x.getContextAttributes ? x.getContextAttributes() : {}, h0 = small.displayHeight || small.height;
-  // Chrome before 97 does not know that wish: there only drawings of less than 257 x 256 stay in plain memory
-  k.width = Math.min(300, w, WEBKIT || 'willReadFrequently' in says ? 300 : Math.floor(Math.sqrt(65000 * w / h0))); k.height = Math.round(h0 * k.width / w);
-  x.drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
+  const over = (WEBKIT || !savesFast()) && small instanceof ImageBitmap && w <= 300 && k.getContext('bitmaprenderer');
+  if (over) { over.transferFromImageBitmap(small); return k; } // goes on the page as it is. To save it as a JPEG first held the page up each time: 100 ms in Safari, 440 ms in Chrome before 97
+  k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
+  k.getContext('2d', { willReadFrequently: true }).drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
   small.close();
   return k.toDataURL('image/jpeg', 0.7); // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
 }
