@@ -1,12 +1,12 @@
-import { groupPeople, PROFILES } from './engine/group.js?v=84';
-import { Scanner, WEBKIT } from './engine/scanner.js?v=84';
+import { groupPeople, PROFILES } from './engine/group.js?v=85';
+import { Scanner, WEBKIT } from './engine/scanner.js?v=85';
 
 /* ============================================================
    ab3ath: pick photos, find who is in them, send each friend theirs.
    Everything runs on the phone. engine/scanner.js decides how, engine/worker.js does the heavy lifting.
    ============================================================ */
 
-const BUILD = '84';
+const BUILD = '85';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -694,6 +694,12 @@ function inTurn(open) {
     navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
 }
+/** Chrome before 97 always draws on the graphics chip, and to get a picture back from there takes long: 440 ms on a simulated Android 12. */
+let saves;
+function savesFast() {
+  if (saves === undefined) { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); saves = !!x && 'willReadFrequently' in (x.getContextAttributes ? x.getContextAttributes() : {}); }
+  return saves;
+}
 async function quickLook(file, turn, size) {
   let small;
   const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
@@ -707,13 +713,17 @@ async function quickLook(file, turn, size) {
   }
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
+  // so there it goes on the page as it is, 0.25 MB each. NEVER in Safari, which keeps the whole photo behind it, 33 MB (version 81)
+  const over = !WEBKIT && !savesFast() && small instanceof ImageBitmap && w <= 300 && $('scan-grid').querySelectorAll('canvas').length < 150 && k.getContext('bitmaprenderer');
+  if (over) { over.transferFromImageBitmap(small); return k; }
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
   k.getContext('2d', { willReadFrequently: true }).drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
-  small.close(); // (and not on the page as it is: Safari keeps the whole photo behind it, 33 MB each)
+  small.close();
   return k.toDataURL('image/jpeg', 0.7); // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
 }
 function showPreview(p, it) {
   if (!it || !it.picture || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
+  if (it.picture instanceof HTMLCanvasElement) { it.picture.setAttribute('aria-hidden', 'true'); p.tile.append(it.picture); return; }
   const url = typeof it.picture === 'string' ? it.picture : URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
   img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
   p.tile.append(img);
@@ -766,7 +776,7 @@ function onPhoto(photo, m) {
     Night.note({ seen: photo.id, model: S.engine.model, thumb: r.thumb, people });
     if (tile) {
       const img = h('img', { src: photo.thumbUrl, alt: '' }), small = tile.firstChild;
-      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => { small.remove(); tile.append(img); }); } else tile.append(img);
+      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => { small.remove(); if (small instanceof HTMLCanvasElement) small.width = small.height = 0; /* gives the memory back now */ tile.append(img); }); } else tile.append(img);
     }
   }
   if (tile) tile.classList.remove('pending');
