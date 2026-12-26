@@ -502,3 +502,5 @@ All on 24 December 2026.
   simulator never opened the page this time; 86 passed there in round 90.
   One bad start: iPhone 12 Pro, iOS 26.2, originals: nothing for 48 s, then all as always. The page was alive, but neither it nor the scanners got a photo
   open, and afterwards each took 0.3 s. Round 91 had looked for this with converted photos only.
+  Not explained yet. Branch `spy92` with the lab's `look=1` checks every second whether reading a photo or the queue `ab3ath-open` is stuck; run 51976594232
+  gave no result (no free Mac, then too slow). Work stopped here on 26 December 2026, with version 86 live. Whoever goes on starts with that.
