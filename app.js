@@ -707,6 +707,8 @@ async function quickLook(file, turn, size) {
   }
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
+  const over = WEBKIT && w <= 300 && k.getContext('bitmaprenderer');
+  if (over) { over.transferFromImageBitmap(small); return k; } // goes on the page as it is. To save it as a JPEG first held the page up for 100 ms each
   const x = k.getContext('2d', { willReadFrequently: true }), says = x.getContextAttributes ? x.getContextAttributes() : {}, h0 = small.displayHeight || small.height;
   // Chrome before 97 does not know that wish: there only drawings of less than 257 x 256 stay in plain memory
   k.width = Math.min(300, w, WEBKIT || 'willReadFrequently' in says ? 300 : Math.floor(Math.sqrt(65000 * w / h0))); k.height = Math.round(h0 * k.width / w);
@@ -716,6 +718,7 @@ async function quickLook(file, turn, size) {
 }
 function showPreview(p, it) {
   if (!it || !it.picture || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
+  if (it.picture instanceof HTMLCanvasElement) { it.picture.setAttribute('aria-hidden', 'true'); p.tile.append(it.picture); return; }
   const url = typeof it.picture === 'string' ? it.picture : URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
   img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
   p.tile.append(img);
@@ -768,7 +771,7 @@ function onPhoto(photo, m) {
     Night.note({ seen: photo.id, model: S.engine.model, thumb: r.thumb, people });
     if (tile) {
       const img = h('img', { src: photo.thumbUrl, alt: '' }), small = tile.firstChild;
-      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => { small.remove(); tile.append(img); }); } else tile.append(img);
+      if (small) { img.className = 'still'; img.decode().catch(() => {}).then(() => { small.remove(); if (small instanceof HTMLCanvasElement) small.width = small.height = 0; /* gives the memory back now */ tile.append(img); }); } else tile.append(img);
     }
   }
   if (tile) tile.classList.remove('pending');
