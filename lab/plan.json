@@ -1,51 +1,45 @@
 {
  "refs": {
   "live": "e12b9c3c53b2ed97acba89efeddee2d6a4e80f8d",
-  "next": "551111faca299ba51444bf590de917c48f20b1da",
-  "timing": "0e187c9bd0cb6ea827a05f1c5a1baff5e0887e24"
+  "soft": "c4d04b33bacdc955e42aecb2ceb000dcfa0a9c66",
+  "all": "b8df30006ebf7e531b50a18b046154980d825d8e"
  },
- "ios": [
-  {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many1;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many2;17.5|iPhone 12 Pro|timing|n=100&ext=night.jpg&hold=1|many3;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many4;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many5"
-  }
- ],
+ "ios": [],
  "mac": [],
  "android": [
   {
    "api": "29",
    "ram": "2048",
-   "runs": "timing|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new"
+   "runs": "soft|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "all|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "28",
    "ram": "2048",
-   "runs": "timing|hand=1&many=1&plain=1&small=1|many1|1465706;next|hand=1&many=1&plain=1&small=1|many2|1465706;live|hand=1&many=1&plain=1&small=1|many3|1465706"
+   "runs": "all|hand=1&many=1&plain=1&small=1|many1|1465706;live|hand=1&many=1&plain=1&small=1|many2|1465706"
   },
   {
    "api": "34",
    "ram": "3072",
-   "runs": "timing|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new;next|hand=1&many=1&plain=1&small=1|many3|new"
+   "runs": "soft|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new;live|hand=1&many=1&plain=1&small=1|many3|new"
   },
   {
    "api": "34",
    "ram": "3072",
-   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new;next|hand=1&many=1&plain=1&small=1|many3|new"
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;all|hand=1&many=1&plain=1&small=1|many2|new;soft|hand=1&many=1&plain=1&small=1|many3|new"
   },
   {
    "api": "36",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
+   "runs": "all|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
   }
  ],
  "pick": [],
