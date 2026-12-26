@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 81 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 82 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -447,3 +447,13 @@ All on 24 December 2026.
   pictures go on the page as they are (440 ms each to save). First / twelve / fifty seen: 18 to 26 / 18 to 42 / 33 to 74 -> 1 / 2 to 4 /
   3 to 7 s. Android 8, 10, 13, 14 and 16 as before. PC 296 of 296 and 194 of 194 (new test `oldcanvas`).
   The lab hides the simulator's own error messages now: twice Android 16's home screen hung and its message lay over the page.
+- Round 85, version 82: a repair. NEVER put an ImageBitmap that Safari shrank on the page (`transferFromImageBitmap`): Safari keeps the whole
+  opened photo behind it, 33 MB for one of 8 megapixels. Version 81 did that and was live for an hour (26 Dec 2026, 08:03 to 08:59 UTC). 300 photos
+  picked while the models are still coming (`early=1`), most memory: version 80 331 MB, 81 9.8 GB, a limit of 80 such pictures 1.3 GB, 82
+  262 MB. A real iPhone closes the page at about 1.5 GB, so 81 could already die with 100. The simulator has no limit and shows nothing; its
+  memory was written down all along, and nobody looked. Now `collect.sh` prints it for every phone (`lab/memory.py`), with an ALARM above 1 GB.
+  82 saves the quick pictures as JPEGs again, for old Chromes as well, and keeps the rest of round 84: the screen below on iPhones and the
+  drawing surface set up early. 100 photos, fifty seen, 80 -> 82: iOS 17.5 39 -> 15 s, 26.2 45 -> 26 and 18 s, 27.2 56 -> 15 s; the first twelve
+  the same or a few seconds later (3 -> 5, 4 -> 5 and 9, 8 -> 4 s). Most memory with 100 photos: 793 -> 957, 810 -> 777 and 826, 783 -> 750 MB.
+  To look at: why 17.5 took more. The speeds of round 84 for iPhones and Chrome 91 belong to version 81 and are gone in part.
+  PC 297 of 297 and 192 of 194 (`previews` in WebKit failed in the full run and passed four times of four alone).
