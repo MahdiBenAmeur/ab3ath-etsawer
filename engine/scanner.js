@@ -162,8 +162,12 @@ export class Scanner {
     if (this.state === 'error' || this.state === 'resting') this.begin();
     this.feed();
   }
+  /** The scanners take every core there is, and the page shows no photo meanwhile. So it may ask for a moment before they begin. */
+  hold(ms) { this.held = setTimeout(() => this.release(), ms); }
+  release() { if (!this.held) return; clearTimeout(this.held); this.held = 0; this.feed(); }
   /** Stops the scan. Photos not checked yet are dropped. */
   stop() {
+    clearTimeout(this.held); this.held = 0;
     if (this.running) this.flight.set('after');
     this.running = false;
     for (const l of this.crew) if (l.busy.length) l.w.postMessage({ type: 'cancel', job: this.job });
@@ -187,7 +191,7 @@ export class Scanner {
     return null;
   }
   feed() {
-    if (this.state !== 'ready' || !this.running || this.away) return;
+    if (this.state !== 'ready' || !this.running || this.away || this.held) return;
     if (this.model && this.model !== this.stats.model) {
       // The phone moved to another mode with another face model. Fingerprints of two models cannot be compared, so
       // everything is read again and every face speaks the same language.

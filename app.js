@@ -574,6 +574,7 @@ function startScan(added, first) {
   updateScanCount();
   renderScanTitle();
   go('scan');
+  if (!during && sight && S.engine.state === 'ready' && S.engine.mode !== 'gpu') S.engine.hold(3000); // see screenFull
   S.engine.add(added);
 }
 
@@ -667,16 +668,24 @@ function jpegSize(d) {
  * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen that are not about to be scanned anyway. */
 let looking = false;
 const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }) : null;
-const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && i >= S.scan.done + 8));
+const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && (S.engine.held || i >= S.scan.done + 8)));
+/** Every photo on the screen has its picture, as far as it can get one: now the scanners may begin. */
+function screenFull() {
+  if (!S.engine.held) return;
+  const here = S.photos.filter((p) => p.tile && p.tile.inSight);
+  if (here.length && here.every((p) => p.tile.firstChild || p.plain === null)) S.engine.release();
+}
 async function quickLooks() {
   if (looking) return;
   looking = true;
   for (let p; (p = S.photos.find(wantsLook));) {
     const { turn, size } = p.plain;
-    p.plain = null;
     try { showPreview(p, { picture: await quickLook(p.file, turn, size), turn: 0 }); } catch (_) { /* it is seen when it is scanned */ }
+    p.plain = null;
+    screenFull();
   }
   looking = false;
+  screenFull();
 }
 /** The scanners open one photo at a time (engine/worker.js), and so does the page: with two at once Safari 17.5 took 52 s for one.
  *  They never wait longer than 5 s for the page. */
@@ -705,6 +714,7 @@ function showPreview(p, it) {
   const url = URL.createObjectURL(it.picture), img = h('img', { src: url, alt: '', style: `transform: rotate(${it.turn}deg)` }), gone = () => URL.revokeObjectURL(url);
   img.addEventListener('load', gone); img.addEventListener('error', () => { gone(); img.remove(); });
   p.tile.append(img);
+  screenFull();
 }
 
 function renderScanTitle() {
