@@ -122,6 +122,7 @@ for l in sys.stdin:
 print(json.dumps({"run":sys.argv[1],"kind":"mem","s":int(time.time())-int(sys.argv[2]),"web":round(web),"gpu":round(gpu),"both":round(web+gpu)}))' "$RUN" "$T0" >> "$MEM"
     grep -q '"kind":"done"' "$LOG" 2>/dev/null && break
     [ -n "$HAND" ] && ! kill -0 $HAND 2>/dev/null && break
+    [[ "$QUERY" == *dump=1* ]] && [ $((i % 12)) -eq 0 ] && { P=$(adb shell 'ps -A -o RSS,PID,NAME' 2>/dev/null | grep sandboxed | sort -rn | head -1 | awk '{print $2}'); { echo "== $(( $(date +%s) - T0 )) s, process $P"; adb shell dumpsys meminfo $P 2>/dev/null | grep -E 'Native Heap|Ashmem|Other dev|mmap|Unknown|TOTAL|GL|EGL|Gfx' | head -20; } >> "/tmp/lab/$RUN.dump.txt"; }
     if [ $i -eq 20 ] || [ $i -eq 90 ]; then shot "/tmp/lab/$RUN.$i.png"; fi
     if [ $i -eq 25 ] && ! grep -q '"kind":"page"' "$LOG" 2>/dev/null; then echo "no page yet, opening again"; go; fi
   done

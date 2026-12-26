@@ -1,28 +1,23 @@
 {
  "refs": {
-  "v80": "f743c1675a575cbdb6b8e6780d60aaf1d8940195",
-  "v82": "4d707381d6e9575dddd67e12ee8a148fbac03411",
-  "late82": "1d33cd73b89c6b4a51e3a6e8e2178dc4eccd37ff"
+  "v82": "0fd943bf9b860d7cf930d95ff1d865ce76bdfacb",
+  "off": "209645f286a6725c32c30963e0521bc92e21621b",
+  "buffer": "7b1a7f43951846b42e68d3db2a666d554ba19698"
  },
- "ios": [
+ "ios": [],
+ "mac": [],
+ "android": [
   {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "17.5|iPhone 12 Pro|v82|n=100&ext=night.jpg&hold=1|m1;17.5|iPhone 12 Pro|late82|n=300&ext=night.jpg&early=1&wait=140&hold=1|m2;17.5|iPhone 12 Pro|v80|n=100&ext=night.jpg&hold=1|m3"
+   "api": "28",
+   "ram": 4096,
+   "runs": "v82|n=100&hold=1&dump=1|v82|1465706;off|n=100&hold=1&dump=1|off|1465706;buffer|n=100&hold=1&dump=1|buffer|1465706"
   },
   {
-   "os": "macos-26",
-   "pick": "",
-   "runs": "26.2|iPhone 12 Pro|v80|n=100&ext=night.jpg&hold=1|m1;26.2|iPhone 12 Pro|late82|n=300&ext=night.jpg&early=1&wait=140&hold=1|m2;26.2|iPhone 12 Pro|v82|n=100&ext=night.jpg&hold=1|m3;26.2|iPhone 12 Pro|v82|n=100&ext=night.jpg&hold=1|m4"
-  },
-  {
-   "os": "xcode-27",
-   "pick": "",
-   "runs": "27.2|iPhone 17|v82|n=100&ext=night.jpg&hold=1|m1;27.2|iPhone 17|v80|n=100&ext=night.jpg&hold=1|m2"
+   "api": "33",
+   "ram": 4096,
+   "runs": "v82|n=100&hold=1&dump=1|v82|1465706;off|n=100&hold=1&dump=1|off|1465706;buffer|n=100&hold=1&dump=1|buffer|1465706"
   }
  ],
- "mac": [],
- "android": [],
  "pick": [],
  "words": []
 }
