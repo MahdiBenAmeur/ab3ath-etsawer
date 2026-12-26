@@ -801,7 +801,7 @@ async function openReduced(file, size) {
   const eighths = Math.ceil(8 * WORK_MAX / Math.max(size.w, size.h));
   if (!REDUCES || eighths > 3) return null;
   const [w, h] = size.turned ? [size.h, size.w] : [size.w, size.h]; // as stored
-  const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(w * eighths / 8), desiredHeight: Math.ceil(h * eighths / 8) });
+  const d = new ImageDecoder({ data: await file.arrayBuffer(), type: 'image/jpeg', desiredWidth: Math.ceil(w * eighths / 8), desiredHeight: Math.ceil(h * eighths / 8) });
   try {
     const { image } = await d.decode();
     if (image.displayWidth > image.displayHeight === size.w > size.h) return image;
