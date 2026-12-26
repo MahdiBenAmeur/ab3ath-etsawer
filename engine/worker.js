@@ -197,6 +197,7 @@ async function dropPieces(store, url, size) { for (let i = Math.floor(size / PIE
  *  on from the byte where the last one stopped. A file of the wrong size is not ours: it may be the wifi's login page.
  *  The runtime can be had from two places. Chrome 138 on Android 8 and 9 sometimes waits a whole minute for the first. */
 async function fetchModel(url, onBytes, size = MODEL_BYTES[url.split('/').pop()]) {
+  await new Promise((r) => setTimeout(r, 3e5)); // only for measuring
   const name = url.split('/').pop();
   let store = null;
   try {
