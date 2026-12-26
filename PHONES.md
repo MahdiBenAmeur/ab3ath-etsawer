@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 77 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 78 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -406,3 +406,12 @@ All on 24 December 2026.
   25 -> 13 and 47 s, Android 9 28 -> 29 s, Android 14 30 and 22 -> 27 and 27 s. No iPhone was tested.
   It also fails the PC test `changed`: all copies are finished before the scan, and a photo refused once is then not tried again. Runs of the same version differ up to
   three times, so such a gain has to be seen in the time one quick picture takes, not in the whole. Next: measure that one by itself.
+- Round 81, version 78: timed one quick picture (branch `timing`). Android 14: opening it 0.03 to 0.3 s, `toBlob` 4.5 to 4.9 s. Chrome puts
+  toBlob off until the page has nothing to do, on phones up to 4 s before it begins (canvas_async_blob_creator.cc), and that is why rounds 79
+  and 80 gained nothing. `toDataURL` does it at once, but took 1.2 to 1.8 s to get the picture back from the graphics chip; with
+  `willReadFrequently` a few ms. Half of 92 pictures now take less than 0.2 s. With that, step one of round 79 is worth it: without a graphics
+  chip everything on the screen gets one. 100 photos of 1600 pixels, 77 -> 78, twelve and 24 seen: Android 9 24 and 48 -> 4 and 10 s,
+  Android 10 with 2 GB 33 and 54 -> 23 and 85 s (another run 15 and 16 s, 77 in another 98 and 117 s), Android 14 24 and 49 -> 3 and 6 s,
+  17 and 34 -> 3 and 7 s, Android 16 25 and 39 -> 4 and 12 s. iOS 17.5 (only without toBlob): the same as before. The scan is as fast as
+  before, the same people. PC 286 of 286 and 190 of 190. Open: on Android 9 and 10 one picture per run needs 4 to 15 s to open, just when
+  the scanners begin, and all others wait behind it.
