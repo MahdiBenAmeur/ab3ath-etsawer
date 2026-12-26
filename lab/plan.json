@@ -1,19 +1,24 @@
 {
  "refs": {
-  "v80": "9be2c39c701d581ecb70e65556f8aaaee52140bc",
-  "v81": "74579c9e44a6f866960693be39c82d00cff9c962",
-  "v82": "704678f2503693e02fe5b84a2eac86f5aa2bd75d"
+  "v80": "f743c1675a575cbdb6b8e6780d60aaf1d8940195",
+  "v82": "4d707381d6e9575dddd67e12ee8a148fbac03411",
+  "late82": "1d33cd73b89c6b4a51e3a6e8e2178dc4eccd37ff"
  },
  "ios": [
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "17.5|iPhone 12 Pro|v80|n=300&ext=night.jpg&early=1&wait=140&hold=1|late1;17.5|iPhone 12 Pro|v81|n=300&ext=night.jpg&early=1&wait=140&hold=1|late2;17.5|iPhone 12 Pro|v82|n=300&ext=night.jpg&early=1&wait=140&hold=1|late3"
+   "runs": "17.5|iPhone 12 Pro|v82|n=100&ext=night.jpg&hold=1|m1;17.5|iPhone 12 Pro|late82|n=300&ext=night.jpg&early=1&wait=140&hold=1|m2;17.5|iPhone 12 Pro|v80|n=100&ext=night.jpg&hold=1|m3"
   },
   {
    "os": "macos-26",
    "pick": "",
-   "runs": "26.2|iPhone 12 Pro|v82|n=300&ext=night.jpg&early=1&wait=140&hold=1|late1;26.2|iPhone 12 Pro|v81|n=300&ext=night.jpg&early=1&wait=140&hold=1|late2;26.2|iPhone 12 Pro|v80|n=300&ext=night.jpg&early=1&wait=140&hold=1|late3"
+   "runs": "26.2|iPhone 12 Pro|v80|n=100&ext=night.jpg&hold=1|m1;26.2|iPhone 12 Pro|late82|n=300&ext=night.jpg&early=1&wait=140&hold=1|m2;26.2|iPhone 12 Pro|v82|n=100&ext=night.jpg&hold=1|m3;26.2|iPhone 12 Pro|v82|n=100&ext=night.jpg&hold=1|m4"
+  },
+  {
+   "os": "xcode-27",
+   "pick": "",
+   "runs": "27.2|iPhone 17|v82|n=100&ext=night.jpg&hold=1|m1;27.2|iPhone 17|v80|n=100&ext=night.jpg&hold=1|m2"
   }
  ],
  "mac": [],
