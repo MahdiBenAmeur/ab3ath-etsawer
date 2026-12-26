@@ -854,7 +854,7 @@ async def t_inturn(b):
 async def t_screenfirst(b):
     print('a slow scanner: what is on the screen is seen at once, and an older Android copies after that')
     import tempfile
-    night = Phone(b).files('meetup') + Phone(b).files('party', 15)
+    night = (Phone(b).files('meetup') + Phone(b).files('party', 15)) * 3
     for name in ((None,) if BROWSER == 'webkit' else ('Android 11', 'Android 14')):
         async with Phone(b, service_workers='block', **({'user_agent': (ANDROID % ('', '')).replace('Android 14', name)} if name else {})) as p:
             await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 6000));")
@@ -863,6 +863,8 @@ async def t_screenfirst(b):
             try: await p.pg.wait_for_function("(() => { const on = window.__ab3ath.S.photos.filter((x) => x.tile && x.tile.inSight && x.scan !== 'busy'); return on.length > 5 && on.every((x) => x.tile.firstChild); })()", timeout=15000); ok = True
             except Exception: ok = False
             took = round(time.time() - t, 1); done = await p.js("() => window.__ab3ath.S.scan.done"); check(f'{name or "iPhone"}: the screen is full before the second photo is scanned', ok and done <= 1, [took, done])
+            await p.pg.wait_for_timeout(2500); below = await p.js("() => { const h = innerHeight, t = [...document.querySelectorAll('#scan-grid .t')].filter((x) => { const y = x.getBoundingClientRect().top; return y > h && y < 1.9 * h; }); return [t.length, t.filter((x) => x.firstChild).length, window.__ab3ath.S.scan.done]; }")
+            check('and soon the screen below as well', below[0] > 0 and below[0] == below[1] and below[2] <= 1, below)
             if name:
                 await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=20000); check('and a copy of every one soon after', await p.js("() => window.__ab3ath.S.photos.every((x) => x.ours)"), round(time.time() - t, 1))
             check('no errors', not p.errs, p.errs)
