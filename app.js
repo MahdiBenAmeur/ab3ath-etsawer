@@ -282,6 +282,7 @@ const Night = {
   id: '', found: null, worker: null, off: false, timer: 0, asked: 0, waiting: new Map(),
   hoping: new Map(), // photos the scanner could not open, until their copy is there
   slowest: 0, since: 0, // our own copies: how long reading took, and when it began
+  heard: 0, // when the copier last said how a photo begins
   falls: 0, // how often in a row the phone closed the page in the middle of this night's work
   /** The night of this tab. It is still known after the phone closed the page. */
   get mine() { try { return sessionStorage.getItem('ab3ath:night') || ''; } catch (_) { return ''; } },
@@ -296,7 +297,7 @@ const Night = {
         if (a.full) logEvent('No more photos are kept: ' + a.full);
         const p = a.copied && a.night === this.id && S.photos.find((x) => x.id === a.copied);
         if (p) p.shareFile = forSending(p.id, a.file, 'image/jpeg'); // the one on disk: the one in memory can go
-        if (a.head) { const p = S.photos.find((x) => x.id === a.head); if (p) begins(p, a.bytes.buffer); }
+        if (a.head) { this.heard = performance.now(); const p = S.photos.find((x) => x.id === a.head); if (p) begins(p, a.bytes.buffer); }
         if (a.kept && a.night === this.id) this.has(a.kept, a.file, a.read);
         this.answer(a.ask, a);
       };
@@ -638,13 +639,19 @@ async function previewHeic(file) {
   return picture && { picture, turn: 0 };
 }
 /** On Android the photos are being copied at the same time (engine/keep.js), and whoever reads them as well waits behind that. So
- *  the copier says how each one begins, and only what it did not say for a while is read here. */
+ *  the copier says how each one begins, and only when it has said nothing for 4 s the rest is read here, one after the other: a slow phone
+ *  is still at it after 4 s, and 50 of them at once blocked its storage for 5 to 15 s. */
 async function previews(photos) {
-  if (OWN_COPY && !Night.off) await new Promise((r) => setTimeout(r, 4000));
+  if (OWN_COPY && !Night.off) {
+    for (let quiet = 0; quiet < 4000; quiet = performance.now() - Math.max(Night.heard, S.scan.t0)) await new Promise((r) => setTimeout(r, Math.max(50, 4000 - quiet)));
+  }
   for (const p of photos) {
     if (!p.tile || p.tile.firstChild || p.plain !== undefined || (isHeic(p.file) && !WEBKIT)) continue; // (Chrome cannot show HEIC)
     if (isHeic(p.file)) previewHeic(p.file).catch(() => null).then((it) => { if (it) showPreview(p, it); else { p.plain = {}; quickLooks(); } }); // edited or saved by an app: often without
-    else p.file.slice(0, 70000).arrayBuffer().then((b) => begins(p, b)).catch(() => {});
+    else {
+      const read = p.file.slice(0, 70000).arrayBuffer().then((b) => begins(p, b)).catch(() => {});
+      if (OWN_COPY) await read;
+    }
   }
 }
 /** How this photo begins is known now. */
