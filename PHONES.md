@@ -403,5 +403,6 @@ All on 24 December 2026.
 - The photos "without a small picture" of rounds 77 to 79 were filled up to 4 MB, far more than WhatsApp sends. `small=1` in the lab makes
   them 1600 pixels wide (100 are 25 MB). The pictures come just as late with those: three scanners take every core.
 - Round 80, dropped (branch `first`): the scanners wait until the screen is full, 3 s at most. Twelve seen, live and new: Android 10 87 and
-  25 -> 13 and 47 s, Android 9 28 -> 29 s, Android 14 30 and 22 -> 27 and 27 s. No iPhone was tested. Runs of the same version differ up to
+  25 -> 13 and 47 s, Android 9 28 -> 29 s, Android 14 30 and 22 -> 27 and 27 s. No iPhone was tested.
+  It also fails the PC test `changed`: all copies are finished before the scan, and a photo refused once is then not tried again. Runs of the same version differ up to
   three times, so such a gain has to be seen in the time one quick picture takes, not in the whole. Next: measure that one by itself.
