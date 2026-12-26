@@ -397,11 +397,12 @@ async function init({ base, opts, kit }) {
     let graph = await coming[k];
     const so = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
     const data = unpackWeights(await coming[k + 'W']);
-    if (RUNTIMES[runtime].inline) graph = inlineWeights(new Uint8Array(graph), data);
+    if (RUNTIMES[runtime].inline) { graph = inlineWeights(new Uint8Array(graph), data); giveBack(data); }
     else so.externalData = [{ path: files[k].split('/').pop().replace('.onnx', '.weights'), data }];
     const t = now();
     postMessage({ type: 'step', step: 'setup ' + k });
     sessions[k] = await ort.InferenceSession.create(graph, so);
+    if (RUNTIMES[runtime].inline) giveBack(graph); // (the runtime has its own copy)
     tCreate += now() - t;
     delete coming[k]; delete coming[k + 'W'];
   }
@@ -447,6 +448,15 @@ function numbers(name, n, most = n) {
   return kept[name].length === n ? kept[name] : kept[name].subarray(0, n);
 }
 function letGo(c) { if (c.close) c.close(); else c.width = c.height = 1; }
+/** Gives a block of bytes back now. Every scanner unpacks 30 MB of numbers and puts them into the models, 30 MB more, and never needs them again.
+ *  Browsers before Chrome 114 and Safari 17.4 cannot do that on request: there they are sent to nobody. */
+function giveBack({ buffer }) {
+  try {
+    if (buffer.transfer) { buffer.transfer(0); return; }
+    const { port1, port2 } = new MessageChannel();
+    port1.postMessage(0, [buffer]); port1.close(); port2.close();
+  } catch (_) { /* then the browser clears it away when it likes */ }
+}
 
 /** Draws src (w x h) scaled into a size x size square at top-left. Returns its pixels. */
 function letterbox(src, w, h, size, fill) {
