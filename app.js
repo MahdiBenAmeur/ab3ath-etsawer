@@ -713,7 +713,8 @@ async function quickLook(file, turn, size) {
   }
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
-  const over = (WEBKIT || !savesFast()) && small instanceof ImageBitmap && w <= 300 && k.getContext('bitmaprenderer');
+  // (no more than 80 of them: that is the screen and the one below, and 40 MB. Whoever picks 500 photos before the scanner is ready gets JPEGs for the rest)
+  const over = (WEBKIT || !savesFast()) && small instanceof ImageBitmap && w <= 300 && $('scan-grid').querySelectorAll('canvas').length < 80 && k.getContext('bitmaprenderer');
   if (over) { over.transferFromImageBitmap(small); return k; } // goes on the page as it is. To save it as a JPEG first held the page up each time: 100 ms in Safari, 440 ms in Chrome before 97
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
   k.getContext('2d', { willReadFrequently: true }).drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
