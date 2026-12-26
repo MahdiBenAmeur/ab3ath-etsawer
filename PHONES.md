@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 85 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 86 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -476,3 +476,12 @@ All on 24 December 2026.
   with Chrome 91, 100 photos, 84 -> 85, two runs each: twelve seen after 24 and 19 -> 8 and 8 s, fifty after 104 and 67 -> 18 and 16 s. Most memory
   the same, 1.8 GB. 300 photos picked while the models are still coming: 458 -> 519 and 520 MB, 150 seen after 91 -> 36 and 21 s. PC 297 and 195, all passed.
   The lab sometimes misses one or two of its 17 photos (`photo-failed`), and the face counts then differ: look at that before blaming the app.
+- Round 89, Android 12 with Chrome 91 scans slowly (1.8 to 2.2 s per photo). Not because of the graphics chip: `canvastest` (lab/oldcanvas.html) times
+  every step of a photo there. Cutting everything out costs a few tenths of a second per photo, and none of three ways around the chip is quicker (in
+  strips that stay small 5 to 10 times slower: every size goes to the chip in a scanner, also 112x112). The models take the rest. Nothing changed.
+- Round 90, version 86: a scanner unpacks 30 MB of numbers, copies them into the models, 30 MB more, and never needs either again. Both are given back at
+  once now (`giveBack`: `transfer(0)`, before Chrome 114 and Safari 17.4 sent to nobody). Most memory with 100 photos, 85 -> 86, two runs each:
+  Android 8 1635 and 1707 -> 1591 and 1542 MB, 12 1751 and 1832 -> 1699 and 1751, 13 1557 and 1614 -> 1417 and 1482, 16 1311 and 1290 -> 1224 and 1210;
+  iOS 17.5 784 and 604 -> 616 and 583, 26.2 632 and 632 -> 635 and 614, 16.4 (40 photos, one run) 799 -> 770. The same people everywhere.
+  Scans of 100: no clear change, only iOS 17.5 was slower, 88 and 91 -> 122 and 96 s; the change only touches the start, so look at it again next time.
+  PC 297 of 297 and 195 of 195.
