@@ -35,7 +35,8 @@ async function toJpeg(file, info, small) {
   for (; ; step++) {
     const how = { imageOrientation: 'from-image' };
     if (small && info && info.w * info.h > 8e6) how.resizeWidth = Math.round(info.w / 2); // opened at half the size it takes a quarter of the memory
-    const bmp = await createImageBitmap(file, how), { width: w, height: h } = bmp;
+    const old = (e) => { if (!(e instanceof TypeError)) throw e; const { imageOrientation, ...rest } = how; return createImageBitmap(file, rest); }; // (Chrome before 112 and Safari 15 do not know the word)
+    const bmp = await createImageBitmap(file, how).catch(old), { width: w, height: h } = bmp;
     if (ours) return writeOurs(bmp);
     const k = Math.min(1, Math.sqrt(SIZES[step] / (w * h))), c = new OffscreenCanvas(Math.floor(w * k), Math.floor(h * k));
     let blob = null;

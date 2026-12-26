@@ -700,7 +700,11 @@ async function quickLook(file, turn, size) {
   if (turn === 0 && eighths <= 3 && typeof ImageDecoder === 'function' && !WEBKIT) {
     const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(size[0] * eighths / 8), desiredHeight: Math.ceil(size[1] * eighths / 8) });
     try { small = (await d.decode()).image; } finally { d.close(); }
-  } else if (file.size < 25e6) small = await inTurn(() => createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }));
+  } else if (file.size < 25e6) {
+    // Chrome before 112 and Safari 15 turn it without being told, and refuse the word. Whether they shrink a turned one rightly nobody knows, so it stays big
+    const old = (e) => { if (!(e instanceof TypeError)) throw e; return turn === 0 ? createImageBitmap(file, { resizeWidth: 300 }) : createImageBitmap(file); };
+    small = await inTurn(() => createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }).catch(old));
+  }
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
