@@ -674,7 +674,7 @@ function jpegSize(d) {
  * scanner is getting ready for the first one, afterwards (also when it has to start again, short of memory) only those on the screen. A graphics chip
  * is done with the next eight in a moment, there they are left out. */
 let looking = false;
-const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }, { rootMargin: OWN_COPY ? '0px 0px 100% 0px' : '0px' }) : null; // on Android the screen below as well, for whoever scrolls. (Not on iPhones: in three of five runs on iOS 26.2 nothing moved for 25 to 41 s)
+const sight = typeof IntersectionObserver === 'function' ? new IntersectionObserver((seen) => { for (const e of seen) e.target.inSight = e.isIntersecting; quickLooks(); }, { rootMargin: '0px 0px 100% 0px' }) : null; // on Android the screen below as well, for whoever scrolls. (Not on iPhones: in three of five runs on iOS 26.2 nothing moved for 25 to 41 s)
 const wantsLook = (p, i) => p.plain && p.tile && !p.tile.firstChild && ((S.engine.state !== 'ready' && S.scan.done === S.scan.startIndex) || (p.tile.inSight && (S.engine.mode === 'gpu' ? i >= S.scan.done + 8 : p.scan !== 'busy')));
 async function quickLooks() {
   if (looking) return;
