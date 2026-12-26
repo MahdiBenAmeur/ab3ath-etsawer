@@ -494,3 +494,11 @@ All on 24 December 2026.
   first and twelve seen: iOS 26.2 (six runs each, 24 photos) 1.7 and 5.1 / 2.2 and 6.1 / 1.1 and 4.3 s; 17.5 (two each, 100 photos) 0.7 and 3.9 /
   1.5 and 5.6 / 0.7 and 4.5 s; 18.6 (two each) 1.1 and 4.3 / 1.1 and 4.1 / 1.2 and 4.5 s. The scan takes as long, the same people. One gains nothing,
   six perhaps half a second on 26.2 only, less than two runs of the same version differ. Dropped. PC 297 of 297 and 201 of 201 with it.
+- Round 92, version 86 on every phone there is a simulator for, 100 photos each. Android through the real picker, then sent to a friend, 10 at a time:
+  8, 9 and 10 (2 GB), 11 (3 and 4 GB), 12 (Chrome 91), 13 (Chrome 109), 14 (3 GB), 15 (Chrome 124), 16: nothing lost anywhere, the main people as before.
+  Fifty seen after 3 to 20 s, the scan 71 to 250 s (Android 14 with 3 GB the slowest, 12 took 217 s). Two first came back empty because of the lab: the
+  robot tapped while the screen was still black (11), and Chrome 91's own picker shows grey tiles, as 109 and 113 do (`plain=1`).
+  iPhone: converted photos on 18.5, 26.4, 26.5, 27.0, 27.2, originals (HEIC) on 17.5, 18.6, 26.2, 26.5, 27.2: nothing lost, the same people. 16.4: the
+  simulator never opened the page this time; 86 passed there in round 90.
+  One bad start: iPhone 12 Pro, iOS 26.2, originals: nothing for 48 s, then all as always. The page was alive, but neither it nor the scanners got a photo
+  open, and afterwards each took 0.3 s. Round 91 had looked for this with converted photos only.
