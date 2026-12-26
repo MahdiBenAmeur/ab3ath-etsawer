@@ -816,15 +816,15 @@ async def t_looks(b):
                 check('small, and nothing for the broken one', all(x[2] <= 700 for x in seen if x) and seen[8] is None, [max(x[2] for x in seen if x), seen[8]])
                 go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 15 and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
         many = []
-        for k in range(90): many.append(os.path.join(d, f'n{k:02}.jpg')); open(many[-1], 'wb').write(made['a.jpg'])
+        for k in range(200): many.append(os.path.join(d, f'n{k:02}.jpg')); open(many[-1], 'wb').write(made['a.jpg'])
         async with Phone(b, service_workers='block') as p:
             await patched(p, 'async function decode(file) {', "async function decode(file) {\n  self.slow = (self.slow || 0) + 1; if (self.slow > 2) await new Promise((r) => setTimeout(r, 6000));")
             await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', many)
             await p.pg.wait_for_function("window.__ab3ath.S.scan.done >= 1", timeout=30000); await p.js("() => { window.__ab3ath.S.engine.state = 'loading'; }"); await p.pg.wait_for_timeout(5000)
-            n = await p.js("() => { const has = (t) => !!t.querySelector('img'), see = (t) => t.getBoundingClientRect().top < innerHeight, all = [...document.querySelectorAll('#scan-grid .pending')].slice(8); return [all.filter(see).length, all.filter((t) => see(t) && has(t)).length, all.filter((t) => !see(t)).length, all.filter((t) => !see(t) && has(t)).length]; }")
-            check('a scanner that starts again in the middle: only what is on the screen', n[0] > 5 and n[1] >= n[0] - 8 and n[2] > 20 and n[3] == 0, n)
-            await p.js("() => document.querySelectorAll('#scan-grid .t')[85].scrollIntoView()"); t = time.time()
-            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t')[85].querySelector('img')", timeout=20000); came = True
+            n = await p.js("() => { const has = (t) => !!t.querySelector('img'), see = (t) => t.getBoundingClientRect().top < innerHeight, near = (t) => t.getBoundingClientRect().top < 2 * innerHeight + 5, all = [...document.querySelectorAll('#scan-grid .pending')].slice(8); return [all.filter(see).length, all.filter((t) => see(t) && has(t)).length, all.filter((t) => !near(t)).length, all.filter((t) => !near(t) && has(t)).length]; }")
+            check('a scanner that starts again in the middle: only the screen and the one below', n[0] > 5 and n[1] >= n[0] - 8 and n[2] > 20 and n[3] == 0, n)
+            await p.js("() => document.querySelectorAll('#scan-grid .t')[190].scrollIntoView()"); t = time.time()
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t')[190].querySelector('img')", timeout=20000); came = True
             except Exception: came = False
             check('and what comes on the screen later', came, round(time.time() - t, 1))
         async with Phone(b, service_workers='block') as p: # the page never gets its photo open: the scanners go on
@@ -893,6 +893,34 @@ async def t_slowstart(b):
                 reads, most = await p.js("() => [window.reads, window.most]")
                 if name == 'slow': check('a slow one: the page reads none itself', reads == 0 and not p.errs, [reads, most, p.errs])
                 else: check('one that says nothing: the page reads them, one after the other', reads > 0 and most == 1 and not p.errs, [reads, most, p.errs])
+
+
+async def t_oldword(b):
+    print('a browser that does not know "from-image" (Chrome before 112, Safari 15): quick pictures all the same, upright')
+    from PIL import Image
+    import tempfile
+    OLD = """(() => { delete window.ImageDecoder; const open = window.createImageBitmap.bind(window); window.old = [0, 0];
+      window.createImageBitmap = async (f, how = {}) => { if (how.imageOrientation === 'from-image') { window.old[0]++; throw new TypeError("The provided value 'from-image' is not a valid enum value of type ImageOrientation."); } window.old[1]++; return open(f, { ...how, imageOrientation: 'from-image' }); }; })()"""
+    with tempfile.TemporaryDirectory() as d:
+        files = []
+        for k, turn in enumerate((None, 1, 6, 8, 3)): # red in the corner that is at the top left once it is upright
+            im = Image.new('RGB', (900, 1200) if turn in (None, 1, 3) else (1200, 900), 'blue'); w, h = im.size
+            im.paste('red', {None: (0, 0, w // 2, h // 2), 1: (0, 0, w // 2, h // 2), 6: (0, h // 2, w // 2, h), 8: (w // 2, 0, w, h // 2), 3: (w // 2, h // 2, w, h)}[turn])
+            ex = Image.Exif(); files.append(os.path.join(d, f'o{k}.jpg'))
+            if turn: ex[0x112] = turn; im.save(files[-1], exif=ex.tobytes(), quality=92)
+            else: im.save(files[-1], quality=92)
+        async with Phone(b, service_workers='block') as p:
+            go = asyncio.Event()
+            async def late(r): await go.wait(); await r.continue_()
+            await p.ctx.add_init_script(OLD); await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); await p.pg.set_input_files('#picker', files + p.files('meetup'))
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 12", timeout=15000)
+            except Exception: pass
+            await p.pg.wait_for_timeout(500)
+            seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); if (!i) return null; const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = i.naturalWidth; c.height = i.naturalHeight; k.drawImage(i, 0, 0);
+                const red = (x, y) => { const v = k.getImageData(c.width * x | 0, c.height * y | 0, 1, 1).data; return v[0] > v[2] ? 1 : 0; }; return [c.width, c.height, [red(.2, .2), red(.8, .2), red(.2, .8), red(.8, .8)].join('')]; })""")
+            check('every one of them, small', len(seen) == 12 and all(x and x[0] <= 300 for x in seen), [len(seen), sum(x is not None for x in seen), await p.js('() => window.old')])
+            check('upright and not squashed', all(x == [300, 400, '1000'] for x in seen[:5]), seen[:5])
+            go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 12 and not p.errs, [i['ok'], i['bad'], p.errs])
 
 
 async def t_original(b):
