@@ -727,11 +727,22 @@ async function squareCrop(work, w, h, cx, cy, side, size = AVATAR) {
 
 // ---------- one photo ----------
 /** Safari sets up a scanner's link to the graphics process at the first picture it opens, and on iOS 16 and 17 that can block the scanner
- *  for many seconds. So it opens a tiny one at once, while the models are still coming, and not the first photo. */
+ *  for many seconds. So it opens a tiny one at once, while the models are still coming, and not the first photo.
+ *  Chrome before 97 always draws on the graphics chip, and every scanner has to get hold of that first: 5 s on a simulated Android 12, one
+ *  scanner after the other. A drawing as big as a photo gets it done now (small ones stay in plain memory). */
 async function firstPicture() {
-  if (!SAFARI || !OWN_CANVAS) return;
+  if (!OWN_CANVAS) return;
   const t = now();
   try {
+    if (!SAFARI) {
+      const c = canvas(1, 1), ctx = c.getContext('2d', { willReadFrequently: true }), says = ctx.getContextAttributes ? ctx.getContextAttributes() : {};
+      if ('willReadFrequently' in says) return; // it draws in plain memory when asked
+      c.width = WORK_MAX; c.height = 960;
+      ctx.fillStyle = '#c86'; ctx.fillRect(0, 0, 32, 32); ctx.getImageData(0, 0, 1, 1);
+      c.width = c.height = 1;
+      prof.firstPicture = Math.round(now() - t);
+      return;
+    }
     const c = canvas(32, 32), ctx = c.getContext('2d', { willReadFrequently: readFast });
     ctx.fillStyle = '#c86'; ctx.fillRect(0, 0, 32, 32);
     const bmp = await createImageBitmap(await c.convertToBlob({ type: 'image/jpeg' }), { imageOrientation: 'from-image', resizeWidth: 16, resizeQuality: 'medium' });
