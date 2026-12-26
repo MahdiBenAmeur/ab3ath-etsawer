@@ -864,7 +864,7 @@ async def t_screenfirst(b):
             except Exception: ok = False
             took = round(time.time() - t, 1); done = await p.js("() => window.__ab3ath.S.scan.done"); check(f'{name or "iPhone"}: the screen is full before the second photo is scanned', ok and done <= 1, [took, done])
             await p.pg.wait_for_timeout(2500); below = await p.js("() => { const h = innerHeight, t = [...document.querySelectorAll('#scan-grid .t')].filter((x) => { const y = x.getBoundingClientRect().top; return y > h && y < 1.9 * h; }); return [t.length, t.filter((x) => x.firstChild).length, window.__ab3ath.S.scan.done]; }")
-            check('and soon the screen below as well', below[0] > 0 and below[0] == below[1] and below[2] <= 1, below)
+            check('and soon the screen below as well' if name else 'the screen below has to wait on an iPhone', below[0] > 0 and below[1] == (below[0] if name else 0) and below[2] <= 1, below)
             if name:
                 await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=20000); check('and a copy of every one soon after', await p.js("() => window.__ab3ath.S.photos.every((x) => x.ours)"), round(time.time() - t, 1))
             check('no errors', not p.errs, p.errs)
@@ -921,6 +921,18 @@ async def t_oldword(b):
             check('every one of them, small', len(seen) == 12 and all(x and x[0] <= 300 for x in seen), [len(seen), sum(x is not None for x in seen), await p.js('() => window.old')])
             check('upright and not squashed', all(x == [300, 400, '1000'] for x in seen[:5]), seen[:5])
             go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 12 and not p.errs, [i['ok'], i['bad'], p.errs])
+
+
+async def t_nocopier(b):
+    print('an older Android without a place for copies (Chrome before 102): the page does not wait for the copier')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    ua = (ANDROID % ('', '')).replace('Android 14', 'Android 12')
+    async with Phone(b, user_agent=ua, service_workers='block') as p:
+        await patched(p, 'if (!root) root = ', "if (!root) throw new TypeError('navigator.storage.getDirectory is not a function'); @", 'keep')
+        await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 6000));")
+        await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', p.files('meetup')); t = time.time()
+        await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t img').length >= 6", timeout=20000); took = round(time.time() - t, 1)
+        check('quick pictures at once', took < 2.5 and not p.errs, [took, p.errs])
 
 
 async def t_original(b):
