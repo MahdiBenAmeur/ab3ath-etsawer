@@ -560,7 +560,7 @@ function scanFiles(files) {
   logEvent(S.scan.running ? `${files.length} more photos` : `Scanning ${files.length} photos`);
   startScan(added, first);
   Night.add(added);
-  previews(added);
+  window.__spy('page', 'picked'); window.__probe(files); previews(added);
 }
 /** first: how many of the batch were checked before. */
 function startScan(added, first) {
@@ -634,7 +634,23 @@ function preview(bytes) {
   return { picture: new Blob([new Uint8Array(d.buffer, from, small[0x202])], { type: 'image/jpeg' }), turn };
 }
 /** The same from an iPhone's original. It says itself how it is turned. */
+window.__probe = (files) => {
+  const own = new Blob(['0123456789']), t0 = Date.now(); let n = 0;
+  const look = (name, make) => { const t = Date.now(); let over = false; const id = ++n; setTimeout(() => { if (!over) window.__spy('page', 'STUCK ' + name + ' #' + id); }, 1000);
+    make().then(() => { over = true; const ms = Date.now() - t; if (ms > 400) window.__spy('page', 'LATE ' + name + ' #' + id + ' ' + ms + ' ms'); }, (e) => { over = true; window.__spy('page', 'NO ' + name + ' ' + e); }); };
+  const all = () => {
+    look('own bytes', () => own.slice(0, 5).arrayBuffer()); look('last photo', () => files[files.length - 1].slice(0, 10).arrayBuffer());
+    look('other lock', () => navigator.locks.request('spy', async () => {})); look('message', () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(1); }));
+    navigator.locks.query().then((q) => { const h = q.held.filter((x) => x.name === 'ab3ath-open').length, w = q.pending.filter((x) => x.name === 'ab3ath-open').length; if (Date.now() - t0 > 3000 && !document.querySelector('#scan-grid img')) window.__spy('page', 'open lock held ' + h + ' waiting ' + w); });
+  };
+  all(); const id = setInterval(() => { if (Date.now() - t0 > 70000) clearInterval(id); else all(); }, 1000);
+};
+let heics = 0;
 async function previewHeic(file) {
+  const mine = ++heics; if (mine < 4 || mine % 25 === 0) { window.__spy('page', 'heic ' + mine + ': go'); const t = Date.now(); file.slice(0, 10).arrayBuffer().then(() => window.__spy('page', 'heic ' + mine + ': first bytes ' + (Date.now() - t))); }
+  try { return await previewHeic0(file); } finally { if (mine < 4 || mine % 25 === 0) window.__spy('page', 'heic ' + mine + ': done'); }
+}
+async function previewHeic0(file) {
   const { smallHeic } = await import('./engine/small.js?v=' + BUILD), picture = await smallHeic(file);
   return picture && { picture, turn: 0 };
 }
