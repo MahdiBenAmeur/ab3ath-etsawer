@@ -485,3 +485,12 @@ All on 24 December 2026.
   iOS 17.5 784 and 604 -> 616 and 583, 26.2 632 and 632 -> 635 and 614, 16.4 (40 photos, one run) 799 -> 770. The same people everywhere.
   Scans of 100: no clear change, only iOS 17.5 was slower, 88 and 91 -> 122 and 96 s; the change only touches the start, so look at it again next time.
   PC 297 of 297 and 195 of 195.
+- Round 91, nothing changed. Is 86 slower on iOS 17.5 (round 90)? No: 100 photos, two Macs, in turns, 85 took 63 to 98 s (five runs), 86 took 59 to 79 s
+  (four; in a fifth the simulator stayed on its lock screen and the app was never opened).
+  The slow starts on iOS 26.2: 18 starts with 24 photos, every step timed (branch `spy91`), and none froze. Twelve were seen after 2.9 to 12.5 s, and
+  the two slowest were on a Mac that was slow at everything (scanners ready after 35 to 54 s instead of 5). In 14 of 18 the four scanners each
+  opened a photo before the page got its turn, 1 to 2 s.
+  So (branches `first1`, `first6`, with 86 in turns) the page opens its first one or six photos before the scanners may. Medians of 86 / one / six,
+  first and twelve seen: iOS 26.2 (six runs each, 24 photos) 1.7 and 5.1 / 2.2 and 6.1 / 1.1 and 4.3 s; 17.5 (two each, 100 photos) 0.7 and 3.9 /
+  1.5 and 5.6 / 0.7 and 4.5 s; 18.6 (two each) 1.1 and 4.3 / 1.1 and 4.1 / 1.2 and 4.5 s. The scan takes as long, the same people. One gains nothing,
+  six perhaps half a second on 26.2 only, less than two runs of the same version differ. Dropped. PC 297 of 297 and 201 of 201 with it.
