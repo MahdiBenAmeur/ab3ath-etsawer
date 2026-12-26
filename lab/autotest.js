@@ -1,6 +1,7 @@
 /* Drives the app like a person would, minus the photo picker: waits for "Ready", hands it photos, waits for the
  * results, then keeps the page open for a while (the iOS 26 crash comes seconds AFTER the work). Old syntax on purpose.
  * Options in the address: n = how many photos, ext = jpg|heic, hold = seconds to stay open at the end, wait = max seconds,
+ * early = 1: hands over the photos while the models are still coming. More photos than there are: the same ones again.
  * all = 1: wait until every scanner is ready (for timing). The app's own test switches (mode, lanes, runtime) work too.
  * hand = 1: a robot uses the app from outside (lab/hand.py, lab/robot); this only writes down what the page sees. */
 (function () {
@@ -156,7 +157,7 @@
     if (now !== last && (e.state !== 'loading' || e.pct % 20 === 0)) { last = now; log('engine', now + (e.error ? ' | ' + e.error : '')); }
     var up = e.crew ? e.crew.filter(function (l) { return l.ready; }).length : 1;
     if (up !== crew) { crew = up; if (e.crew) log('scanners', up + ' of ' + e.lanes + ' ready'); }
-    if (phase === 'start' && e.state === 'ready' && (!q.all || !e.crew || e.mode !== 'cpu' || up >= e.lanes)) {
+    if (phase === 'start' && (e.state === 'ready' || (q.early && e.on && e.on.photo)) && (!q.all || !e.crew || e.mode !== 'cpu' || up >= e.lanes)) {
       phase = 'photos';
       log('ready', e.stats);
       if (e.on && e.on.photo) { // how long each photo took, not only the average
@@ -164,6 +165,7 @@
         e.on.photo = function (p, m) { log('photo', { id: p.id, kb: Math.round(p.file.size / 1000), error: m.error, t: m.result && m.result.timing }); return tell(p, m); };
       }
       getPhotos(function (files) {
+        for (var k = 0, have = files.length; have && files.length < N; k++) files.push(new File([files[k % have]], files.length + '-' + files[k % have].name, { type: files[k % have].type, lastModified: 1e12 + files.length * 1000 }));
         log('photos', files.length + ' photos, ' + Math.round(files.reduce(function (s, f) { return s + f.size; }, 0) / 1e5) / 10 + ' MB');
         phase = 'scan'; tScan = Date.now();
         eyes(files.length); a.scanFiles(files);

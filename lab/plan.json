@@ -1,28 +1,19 @@
 {
  "refs": {
-  "live": "f743c1675a575cbdb6b8e6780d60aaf1d8940195",
-  "next": "6d2549ae3d9412348dd03761644569ff5edbea4a"
+  "v80": "9be2c39c701d581ecb70e65556f8aaaee52140bc",
+  "v81": "74579c9e44a6f866960693be39c82d00cff9c962",
+  "v82": "704678f2503693e02fe5b84a2eac86f5aa2bd75d"
  },
  "ios": [
   {
-   "os": "macos-26",
-   "pick": "",
-   "runs": "26.5|iPhone 17|live|n=100&ext=night.heic&hold=1|many1;26.5|iPhone 17|next|n=100&ext=night.heic&hold=1|many2;26.5|iPhone 17|next|n=100&ext=night.heic&hold=1|many3;26.5|iPhone 17|live|n=100&ext=night.heic&hold=1|many4"
-  },
-  {
-   "os": "macos-26",
-   "pick": "",
-   "runs": "26.5|iPhone 17|next|n=100&ext=night.heic&hold=1|many1;26.5|iPhone 17|live|n=100&ext=night.heic&hold=1|many2;26.5|iPhone 17|live|n=100&ext=night.heic&hold=1|many3;26.5|iPhone 17|next|n=100&ext=night.heic&hold=1|many4"
-  },
-  {
-   "os": "xcode-27",
-   "pick": "",
-   "runs": "27.2|iPhone 17|live|n=100&ext=night.heic&hold=1|many1;27.2|iPhone 17|next|n=100&ext=night.heic&hold=1|many2;27.2|iPhone 17|next|n=100&ext=night.heic&hold=1|many3;27.2|iPhone 17|live|n=100&ext=night.heic&hold=1|many4"
-  },
-  {
    "os": "macos-15",
    "pick": "",
-   "runs": "18.6|iPhone 16|next|n=100&ext=night.heic&hold=1|many1;18.6|iPhone 16|live|n=100&ext=night.heic&hold=1|many2;18.6|iPhone 16|live|n=100&ext=night.heic&hold=1|many3;18.6|iPhone 16|next|n=100&ext=night.heic&hold=1|many4"
+   "runs": "17.5|iPhone 12 Pro|v80|n=300&ext=night.jpg&early=1&wait=140&hold=1|late1;17.5|iPhone 12 Pro|v81|n=300&ext=night.jpg&early=1&wait=140&hold=1|late2;17.5|iPhone 12 Pro|v82|n=300&ext=night.jpg&early=1&wait=140&hold=1|late3"
+  },
+  {
+   "os": "macos-26",
+   "pick": "",
+   "runs": "26.2|iPhone 12 Pro|v82|n=300&ext=night.jpg&early=1&wait=140&hold=1|late1;26.2|iPhone 12 Pro|v81|n=300&ext=night.jpg&early=1&wait=140&hold=1|late2;26.2|iPhone 12 Pro|v80|n=300&ext=night.jpg&early=1&wait=140&hold=1|late3"
   }
  ],
  "mac": [],

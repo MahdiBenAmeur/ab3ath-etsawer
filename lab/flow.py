@@ -950,6 +950,19 @@ async def t_oldcanvas(b):
         go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 7 and not p.errs, [i['ok'], i['bad'], p.errs])
 
 
+async def t_manylooks(b):
+    print('200 photos while the models are still coming: every one gets a quick picture, and in Safari no more than 80 of them raw')
+    async with Phone(b, service_workers='block') as p:
+        go = asyncio.Event()
+        async def late(r): await go.wait(); await r.continue_()
+        await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); night = p.files('meetup'); t = time.time()
+        await p.pg.set_input_files('#picker', [night[i % len(night)] for i in range(200)])
+        try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 200", timeout=60000)
+        except Exception: pass
+        raw, jpeg = await p.js("() => ['canvas', 'img'].map((x) => document.querySelectorAll('#scan-grid .pending ' + x).length)")
+        check('all of them', raw + jpeg == 200 and raw == (80 if BROWSER == 'webkit' else 0) and not p.errs, [raw, jpeg, round(time.time() - t, 1), p.errs])
+
+
 async def t_original(b):
     print("an iPhone's original without a small copy inside is seen before the scanner is ready")
     if BROWSER != 'webkit': return # (Chrome cannot open HEIC)
