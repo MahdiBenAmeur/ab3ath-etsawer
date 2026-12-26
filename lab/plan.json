@@ -1,22 +1,32 @@
 {
  "refs": {
-  "live": "b9e5d7e74ef91f8252211a9888290665ce258234",
-  "next": "a1bd10432ecaa95a17e3f69e1ba29c97260592be",
-  "probe": "82f7b2a891492c8b5d70fbcbf2504a496be6c0ef"
+  "live": "a166dfb48848f7b676c457b9a0d5757009699da0",
+  "next": "1bd1a03260a29cb582e81594a4f01d0cea3e4e91"
  },
- "ios": [],
+ "ios": [
+  {
+   "os": "macos-15",
+   "pick": "",
+   "runs": "17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many1;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many2;17.5|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many3;17.5|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many4"
+  },
+  {
+   "os": "macos-15",
+   "pick": "",
+   "runs": "18.6|iPhone 16|next|n=100&ext=night.jpg&hold=1|many1;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=1|many2;18.6|iPhone 16|live|n=100&ext=night.jpg&hold=1|many3;18.6|iPhone 16|next|n=100&ext=night.jpg&hold=1|many4"
+  },
+  {
+   "os": "macos-26",
+   "pick": "",
+   "runs": "26.2|iPhone 12 Pro|live|n=100&ext=night.jpg&hold=1|many1;26.2|iPhone 12 Pro|next|n=100&ext=night.jpg&hold=1|many2;26.5|iPhone 17|live|n=100&ext=night.heic&hold=1|many1"
+  },
+  {
+   "os": "xcode-27",
+   "pick": "",
+   "runs": "27.2|iPhone 17|live|n=100&ext=night.jpg&hold=1|many1;27.2|iPhone 17|next|n=100&ext=night.jpg&hold=1|many2"
+  }
+ ],
  "mac": [],
  "android": [
-  {
-   "api": "29",
-   "ram": "2048",
-   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
-  },
-  {
-   "api": "29",
-   "ram": "2048",
-   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
-  },
   {
    "api": "29",
    "ram": "2048",
@@ -28,19 +38,30 @@
    "runs": "next|hand=1&many=1&plain=1&small=1|many1|1465706;live|hand=1&many=1&plain=1&small=1|many2|1465706"
   },
   {
-   "api": "28",
-   "ram": "2048",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|1465706;next|hand=1&many=1&plain=1&small=1|many2|1465706"
-  },
-  {
-   "api": "29",
-   "ram": "2048",
-   "runs": "live|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
+   "api": "34",
+   "ram": "3072",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "34",
    "ram": "3072",
    "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
+  },
+  {
+   "api": "26",
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|1465706;live|hand=1&many=1&plain=1&small=1|many2|1465706"
+  },
+  {
+   "api": "31",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|chrome;next|hand=1&many=1&plain=1&small=1|many2|chrome"
+  },
+  {
+   "api": "33",
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|chrome;live|hand=1&many=1&plain=1&small=1|many2|chrome"
+  },
+  {
+   "api": "35",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|chrome;next|hand=1&many=1&plain=1&small=1|many2|chrome"
   }
  ],
  "pick": [],
