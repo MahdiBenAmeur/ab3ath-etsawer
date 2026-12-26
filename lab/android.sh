@@ -24,6 +24,7 @@ done
 for i in $(seq 1 90); do adb shell pm path android 2>/dev/null | grep -q package: && break; sleep 2; done # Android 17 says it has started long before it has
 OS=$(adb shell getprop ro.build.version.release | tr -d '\r')
 echo "Android $OS (API $API), $(adb shell cat /proc/meminfo | head -1 | tr -d '\r')"
+adb shell settings put global hide_error_dialogs 1 || true # the simulator's own home screen hangs now and then, and its message lay over the page
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000; adb shell wm dismiss-keyguard >/dev/null 2>&1; adb shell input keyevent 82
 

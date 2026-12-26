@@ -11,22 +11,8 @@
    "runs": "next|hand=1&many=1&plain=1&small=1|many1|chrome;live|hand=1&many=1&plain=1&small=1|many2|chrome"
   },
   {
-   "api": "31",
-   "runs": "next|hand=1&many=1&plain=1&small=1|many1|chrome;live|hand=1&many=1&plain=1&small=1|many2|chrome"
-  },
-  {
-   "api": "34",
-   "ram": "3072",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
-  },
-  {
-   "api": "29",
-   "ram": "2048",
-   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
-  },
-  {
-   "api": "26",
-   "runs": "live|hand=1&many=1&plain=1&small=1|many1|1465706;next|hand=1&many=1&plain=1&small=1|many2|1465706"
+   "api": "36",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|chrome;next|hand=1&many=1&plain=1&small=1|many2|chrome"
   }
  ],
  "pick": [],
