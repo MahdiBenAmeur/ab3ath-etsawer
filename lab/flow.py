@@ -864,7 +864,7 @@ async def t_screenfirst(b):
             except Exception: ok = False
             took = round(time.time() - t, 1); done = await p.js("() => window.__ab3ath.S.scan.done"); check(f'{name or "iPhone"}: the screen is full before the second photo is scanned', ok and done <= 1, [took, done])
             await p.pg.wait_for_timeout(2500); below = await p.js("() => { const h = innerHeight, t = [...document.querySelectorAll('#scan-grid .t')].filter((x) => { const y = x.getBoundingClientRect().top; return y > h && y < 1.9 * h; }); return [t.length, t.filter((x) => x.firstChild).length, window.__ab3ath.S.scan.done]; }")
-            check('and soon the screen below as well' if name else 'the screen below has to wait on an iPhone', below[0] > 0 and below[1] == (below[0] if name else 0) and below[2] <= 1, below)
+            check('and soon the screen below as well', below[0] > 0 and below[0] == below[1] and below[2] <= 1, below)
             if name:
                 await p.pg.wait_for_function("window.__ab3ath.S.photos.every((x) => x.settled)", timeout=20000); check('and a copy of every one soon after', await p.js("() => window.__ab3ath.S.photos.every((x) => x.ours)"), round(time.time() - t, 1))
             check('no errors', not p.errs, p.errs)
