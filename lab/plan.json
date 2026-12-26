@@ -1,41 +1,22 @@
 {
  "refs": {
-  "v83": "4bfa9338dc8c5bf25a3c299f98abf3fbd697ec8a",
-  "v84": "fbd20d01c6c4fcb46a42f6f99649c4018da6cb99"
+  "v84": "fbd20d01c6c4fcb46a42f6f99649c4018da6cb99",
+  "v85": "c94afa3969fe4eb73d5f8569e1ed1dc756fc8122",
+  "late84": "0fced00e1362d1b6818ad25b427dcde63b078485",
+  "late85": "379684277418ecbaa4eafda3e2f96ff981e9cc87"
  },
- "ios": [
-  {
-   "os": "macos-15",
-   "pick": "",
-   "runs": "17.5|iPhone 12 Pro|v83|n=100&ext=night.jpg&hold=1|m1;17.5|iPhone 12 Pro|v84|n=100&ext=night.jpg&hold=1|m2;17.5|iPhone 12 Pro|v83|n=100&ext=night.jpg&hold=1|m3;17.5|iPhone 12 Pro|v84|n=100&ext=night.jpg&hold=1|m4"
-  },
-  {
-   "os": "macos-26",
-   "pick": "",
-   "runs": "26.2|iPhone 12 Pro|v84|n=100&ext=night.jpg&hold=1|m1;26.2|iPhone 12 Pro|v83|n=100&ext=night.jpg&hold=1|m2;26.2|iPhone 12 Pro|v84|n=100&ext=night.jpg&hold=1|m3;26.2|iPhone 12 Pro|v83|n=100&ext=night.jpg&hold=1|m4"
-  }
- ],
+ "ios": [],
  "mac": [],
  "android": [
   {
-   "api": "26",
+   "api": "31",
    "ram": 4096,
-   "runs": "v84|n=100&hold=1|m1|1465706;v83|n=100&hold=1|m2|1465706;v84|n=100&hold=1|m3|1465706;v83|n=100&hold=1|m4|1465706"
+   "runs": "late85|n=300&early=1&wait=200&hold=1|e1|chrome;late84|n=300&early=1&wait=200&hold=1|e2|chrome;late85|n=300&early=1&wait=200&hold=1|e3|chrome"
   },
   {
    "api": "31",
    "ram": 4096,
-   "runs": "v83|n=100&hold=1|m1|chrome;v84|n=100&hold=1|m2|chrome;v83|n=100&hold=1|m3|chrome;v84|n=100&hold=1|m4|chrome"
-  },
-  {
-   "api": "33",
-   "ram": 4096,
-   "runs": "v84|n=100&hold=1|m1|chrome;v83|n=100&hold=1|m2|chrome;v84|n=100&hold=1|m3|chrome;v83|n=100&hold=1|m4|chrome"
-  },
-  {
-   "api": "36",
-   "ram": 4096,
-   "runs": "v83|n=100&hold=1|m1|new;v84|n=100&hold=1|m2|new;v83|n=100&hold=1|m3|new;v84|n=100&hold=1|m4|new"
+   "runs": "v84|n=100&hold=1&wait=290|m1|chrome;v85|n=100&hold=1&wait=290|m2|chrome;v84|n=100&hold=1&wait=290|m3|chrome;v85|n=100&hold=1&wait=290|m4|chrome"
   }
  ],
  "pick": [],

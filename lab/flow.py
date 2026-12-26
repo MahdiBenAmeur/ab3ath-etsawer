@@ -946,7 +946,7 @@ async def t_oldcanvas(b):
         async def late(r): await go.wait(); await r.continue_()
         await p.ctx.route('**/models/*', late); await p.pg.reload(); await p.pg.set_input_files('#picker', p.files('meetup'))
         await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 6", timeout=20000)
-        got = await p.js("() => [...document.querySelectorAll('#scan-grid .pending :is(img, canvas)')].map((i) => [i.tagName, i.naturalWidth || i.width])"); check('and small', len(got) >= 6 and all(x[1] <= 300 for x in got), got)
+        got = await p.js("() => [...document.querySelectorAll('#scan-grid .pending :is(img, canvas)')].map((i) => [i.tagName, i.naturalWidth || i.width])"); check('as they are, and small', len(got) >= 6 and all(x[0] == 'CANVAS' and x[1] <= 300 for x in got), got)
         go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 7 and not p.errs, [i['ok'], i['bad'], p.errs])
 
 
