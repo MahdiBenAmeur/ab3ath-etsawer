@@ -778,8 +778,8 @@ async def t_previews(b):
             bad = os.path.join(d, 'z.jpg'); open(bad, 'wb').write(preview.add(open(src[2], 'rb').read())[:3000]); files.append(bad)
             await patched(p, 'async function decode(file) {', "async function decode(file) {\n  self.slow = (self.slow || 0) + 1; if (self.slow < 7) await new Promise((r) => setTimeout(r, 900));")
             await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files); t = time.time()
-            await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 20", timeout=5000); took = round(time.time() - t, 2)
-            await p.pg.wait_for_timeout(300); tiles = await p.js("() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); return i ? [i.naturalWidth > 0, i.style.transform, getComputedStyle(i).opacity] : null; })")
+            await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 20", timeout=5000); took = round(time.time() - t, 2)
+            await p.pg.wait_for_timeout(300); tiles = await p.js("() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img, canvas'); return i ? [(i.naturalWidth || i.width) > 0, i.style.transform, getComputedStyle(i).opacity] : null; })")
             check('there while nothing is scanned yet', took < 1, took); check('the one without gets one as well, the broken one does not', bool(tiles[1]) and tiles[-1] is None and sum(t is not None for t in tiles) == len(src), [tiles[1], tiles[-1]])
             check('turned like the photo, and pale', tiles[3][1] == 'rotate(90deg)' and tiles[2][1] == 'rotate(0deg)' and tiles[4][2] == '0.45' and all(t[0] for t in tiles if t), [tiles[3], tiles[2], tiles[4]])
             await p.pg.screenshot(path=os.path.join(os.environ.get('SLOWSHOT') or d, 'previews.png'))
@@ -808,8 +808,8 @@ async def t_looks(b):
                 go = asyncio.Event()
                 async def late(r): await go.wait(); await r.continue_()
                 await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); await p.pg.set_input_files('#picker', files + p.files('meetup')); t = time.time()
-                await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 15", timeout=15000); took = round(time.time() - t, 1); await p.pg.wait_for_timeout(500)
-                seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); if (!i) return null; const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = i.naturalWidth; c.height = i.naturalHeight; k.drawImage(i, 0, 0);
+                await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 15", timeout=15000); took = round(time.time() - t, 1); await p.pg.wait_for_timeout(500)
+                seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img, canvas'); if (!i) return null; const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = (i.naturalWidth || i.width); c.height = (i.naturalHeight || i.height); k.drawImage(i, 0, 0);
                     const red = (x, y) => { const v = k.getImageData(c.width * x | 0, c.height * y | 0, 1, 1).data; return v[0] > v[2] ? 1 : 0; }; return [c.width > c.height, [red(.2, .2), red(.8, .2), red(.2, .8), red(.8, .8)].join(''), Math.max(c.width, c.height)]; })""")
                 check('all of them, while nothing can be scanned', took < 12 and all(seen[:8]) and all(seen[9:]) and await p.js("() => window.__ab3ath.S.scan.done") == 0, [took, sum(x is not None for x in seen)])
                 check('upright, whatever the camera did', all(x[1] == '1000' for x in seen[:8]), seen[:8])
@@ -821,10 +821,10 @@ async def t_looks(b):
             await patched(p, 'async function decode(file) {', "async function decode(file) {\n  self.slow = (self.slow || 0) + 1; if (self.slow > 2) await new Promise((r) => setTimeout(r, 6000));")
             await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', many)
             await p.pg.wait_for_function("window.__ab3ath.S.scan.done >= 1", timeout=30000); await p.js("() => { window.__ab3ath.S.engine.state = 'loading'; }"); await p.pg.wait_for_timeout(5000)
-            n = await p.js("() => { const has = (t) => !!t.querySelector('img'), see = (t) => t.getBoundingClientRect().top < innerHeight, near = (t) => t.getBoundingClientRect().top < 2 * innerHeight + 5, all = [...document.querySelectorAll('#scan-grid .pending')].slice(8); return [all.filter(see).length, all.filter((t) => see(t) && has(t)).length, all.filter((t) => !near(t)).length, all.filter((t) => !near(t) && has(t)).length]; }")
+            n = await p.js("() => { const has = (t) => !!t.querySelector('img, canvas'), see = (t) => t.getBoundingClientRect().top < innerHeight, near = (t) => t.getBoundingClientRect().top < 2 * innerHeight + 5, all = [...document.querySelectorAll('#scan-grid .pending')].slice(8); return [all.filter(see).length, all.filter((t) => see(t) && has(t)).length, all.filter((t) => !near(t)).length, all.filter((t) => !near(t) && has(t)).length]; }")
             check('a scanner that starts again in the middle: only the screen and the one below', n[0] > 5 and n[1] >= n[0] - 8 and n[2] > 20 and n[3] == 0, n)
             await p.js("() => document.querySelectorAll('#scan-grid .t')[190].scrollIntoView()"); t = time.time()
-            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t')[190].querySelector('img')", timeout=20000); came = True
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t')[190].querySelector('img, canvas')", timeout=20000); came = True
             except Exception: came = False
             check('and what comes on the screen later', came, round(time.time() - t, 1))
         async with Phone(b, service_workers='block') as p: # the page never gets its photo open: the scanners go on
@@ -913,10 +913,10 @@ async def t_oldword(b):
             go = asyncio.Event()
             async def late(r): await go.wait(); await r.continue_()
             await p.ctx.add_init_script(OLD); await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); await p.pg.set_input_files('#picker', files + p.files('meetup'))
-            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 12", timeout=15000)
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 12", timeout=15000)
             except Exception: pass
             await p.pg.wait_for_timeout(500)
-            seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); if (!i) return null; const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = i.naturalWidth; c.height = i.naturalHeight; k.drawImage(i, 0, 0);
+            seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img, canvas'); if (!i) return null; const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = (i.naturalWidth || i.width); c.height = (i.naturalHeight || i.height); k.drawImage(i, 0, 0);
                 const red = (x, y) => { const v = k.getImageData(c.width * x | 0, c.height * y | 0, 1, 1).data; return v[0] > v[2] ? 1 : 0; }; return [c.width, c.height, [red(.2, .2), red(.8, .2), red(.2, .8), red(.8, .8)].join('')]; })""")
             check('every one of them, small', len(seen) == 12 and all(x and x[0] <= 300 for x in seen), [len(seen), sum(x is not None for x in seen), await p.js('() => window.old')])
             check('upright and not squashed', all(x == [300, 400, '1000'] for x in seen[:5]), seen[:5])
@@ -931,7 +931,7 @@ async def t_nocopier(b):
         await patched(p, 'if (!root) root = ', "if (!root) throw new TypeError('navigator.storage.getDirectory is not a function'); @", 'keep')
         await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 6000));")
         await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', p.files('meetup')); t = time.time()
-        await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t img').length >= 6", timeout=20000); took = round(time.time() - t, 1)
+        await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .t :is(img, canvas)').length >= 6", timeout=20000); took = round(time.time() - t, 1)
         check('quick pictures at once', took < 2.5 and not p.errs, [took, p.errs])
 
 
@@ -945,8 +945,8 @@ async def t_oldcanvas(b):
         go = asyncio.Event()
         async def late(r): await go.wait(); await r.continue_()
         await p.ctx.route('**/models/*', late); await p.pg.reload(); await p.pg.set_input_files('#picker', p.files('meetup'))
-        await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending img').length >= 6", timeout=20000)
-        big = await p.js("() => Math.max(...[...document.querySelectorAll('#scan-grid .pending img')].map((i) => i.naturalWidth * i.naturalHeight))"); check('small enough for plain memory', 30000 < big < 257 * 256, big)
+        await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending :is(img, canvas)').length >= 6", timeout=20000)
+        big = await p.js("() => Math.max(...[...document.querySelectorAll('#scan-grid .pending :is(img, canvas)')].map((i) => (i.naturalWidth || i.width) * (i.naturalHeight || i.height)))"); check('small enough for plain memory', 30000 < big < 257 * 256, big)
         go.set(); await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=120000); i = await p.info(); check('the scan is as always', i['ok'] == 7 and not p.errs, [i['ok'], i['bad'], p.errs])
 
 
@@ -962,9 +962,9 @@ async def t_original(b):
             go = asyncio.Event()
             async def late(r): await go.wait(); await r.continue_()
             await p.ctx.route('**/models/*', late); await p.open('?mode=cpu&lanes=1', ready=False); await p.pg.set_input_files('#picker', [os.path.join(d, 'a.heic'), os.path.join(d, 'b.heic')] + p.files('meetup')[:2]); t = time.time()
-            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending')[0].querySelector('img')?.naturalWidth", timeout=15000)
+            try: await p.pg.wait_for_function("document.querySelectorAll('#scan-grid .pending')[0].querySelector('img, canvas')?.naturalWidth", timeout=15000)
             except Exception: pass
-            seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img'); return i ? [i.naturalWidth, i.naturalHeight, i.style.transform] : null; })""")
+            seen = await p.js("""() => [...document.querySelectorAll('#scan-grid .t')].map((t) => { const i = t.querySelector('img, canvas'); return i ? [(i.naturalWidth || i.width), (i.naturalHeight || i.height), i.style.transform] : null; })""")
             check('it is there, upright and small', bool(seen[0]) and seen[0][0] < seen[0][1] <= 700, [round(time.time() - t, 1), seen])
             check('a broken one stays grey', seen[1] is None, seen[1]); go.set()
             await p.pg.wait_for_function("window.__ab3ath.S.screen === 'results' && !window.__ab3ath.S.scan.running", timeout=90000); i = await p.info(); check('the scan is as always', i['ok'] == 3 and i['bad'] == 1 and not p.errs, [i['ok'], i['bad'], p.errs])
