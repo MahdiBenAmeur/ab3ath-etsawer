@@ -1,6 +1,8 @@
 {
  "refs": {
-  "probe": "c863494384285dbb3b81239e354624674ea1e392"
+  "live": "b9e5d7e74ef91f8252211a9888290665ce258234",
+  "next": "a1bd10432ecaa95a17e3f69e1ba29c97260592be",
+  "probe": "82f7b2a891492c8b5d70fbcbf2504a496be6c0ef"
  },
  "ios": [],
  "mac": [],
@@ -8,27 +10,37 @@
   {
    "api": "29",
    "ram": "2048",
-   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
+   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "29",
    "ram": "2048",
-   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|new;next|hand=1&many=1&plain=1&small=1|many2|new"
   },
   {
    "api": "28",
    "ram": "2048",
-   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|1465706"
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|1465706;live|hand=1&many=1&plain=1&small=1|many2|1465706"
+  },
+  {
+   "api": "28",
+   "ram": "2048",
+   "runs": "live|hand=1&many=1&plain=1&small=1|many1|1465706;next|hand=1&many=1&plain=1&small=1|many2|1465706"
+  },
+  {
+   "api": "29",
+   "ram": "2048",
+   "runs": "live|hand=1&many=1|many1|new;next|hand=1&many=1|many2|new"
   },
   {
    "api": "34",
    "ram": "3072",
-   "runs": "probe|hand=1&many=1&plain=1&small=1|many1|new"
+   "runs": "next|hand=1&many=1&plain=1&small=1|many1|new;live|hand=1&many=1&plain=1&small=1|many2|new"
   }
  ],
  "pick": [],

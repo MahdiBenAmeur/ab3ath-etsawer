@@ -868,6 +868,28 @@ async def t_screenfirst(b):
             check('no errors', not p.errs, p.errs)
 
 
+async def t_slowstart(b):
+    print('an older, slow Android: the page does not read all photos at once while the copier is still at it')
+    if BROWSER == 'webkit': print(NO_DISK); return
+    import tempfile
+    p0 = Phone(b); data = open(p0.files('meetup')[0], 'rb').read(); ua = (ANDROID % ('', '')).replace('Android 14', 'Android 11')
+    count = """(() => { const slice = File.prototype.slice, read = Blob.prototype.arrayBuffer, some = new WeakSet(); window.reads = 0; window.most = 0; let now = 0;
+      Blob.prototype.slice = function (a, b, c) { const it = slice.call(this, a, b, c); if (b === 70000) some.add(it); return it; };
+      Blob.prototype.arrayBuffer = async function () { if (!some.has(this)) return read.call(this); window.reads++; window.most = Math.max(window.most, ++now); await new Promise((r) => setTimeout(r, 20)); try { return await read.call(this); } finally { now--; } }; })()"""
+    with tempfile.TemporaryDirectory() as d:
+        one, files = os.path.join(d, 'one'), [os.path.join(d, f'{i:03}.jpg') for i in range(60)]; open(one, 'wb').write(data)
+        for f in files: os.link(one, f)
+        for name, how in (('slow', 'await wait(1000);'), ('silent', 'if (later.length) { m.photo && await wait(1); continue; }')):
+            async with Phone(b, user_agent=ua, service_workers='block') as p:
+                await p.ctx.add_init_script(count); await patched(p, 'async function decode(file) {', "async function decode(file) {\n  await new Promise((r) => setTimeout(r, 6000));")
+                await patched(p, "      m.begun = true;", "      m.begun = true; " + how, 'keep')
+                await p.open('?mode=cpu&lanes=1'); await p.pg.wait_for_function("window.__ab3ath.S.engine.state === 'ready'"); await p.pg.set_input_files('#picker', files)
+                await p.pg.wait_for_function("window.__ab3ath.S.photos.length === 60 && window.__ab3ath.S.photos.every((x) => x.plain !== undefined || x.tile.firstChild)", timeout=60000)
+                reads, most = await p.js("() => [window.reads, window.most]")
+                if name == 'slow': check('a slow one: the page reads none itself', reads == 0 and not p.errs, [reads, most, p.errs])
+                else: check('one that says nothing: the page reads them, one after the other', reads > 0 and most == 1 and not p.errs, [reads, most, p.errs])
+
+
 async def t_original(b):
     print("an iPhone's original without a small copy inside is seen before the scanner is ready")
     if BROWSER != 'webkit': return # (Chrome cannot open HEIC)
