@@ -696,7 +696,7 @@ async function quickLook(file, turn, size) {
   else return null;
   const w = small.displayWidth || small.width, k = document.createElement('canvas');
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
-  k.getContext('2d').drawImage(small, 0, 0, k.width, k.height);
+  k.getContext('2d', { willReadFrequently: true }).drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
   small.close();
   return k.toDataURL('image/jpeg', 0.7); // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
 }
