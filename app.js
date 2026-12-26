@@ -686,19 +686,22 @@ function inTurn(open) {
     navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
 }
+let looks = 0;
 async function quickLook(file, turn, size) {
-  let small;
+  let small; const t0 = performance.now();
   const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
   if (turn === 0 && eighths <= 3 && typeof ImageDecoder === 'function' && !WEBKIT) {
     const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(size[0] * eighths / 8), desiredHeight: Math.ceil(size[1] * eighths / 8) });
     try { small = (await d.decode()).image; } finally { d.close(); }
   } else if (file.size < 25e6) small = await inTurn(() => createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }));
   else return null;
-  const w = small.displayWidth || small.width, k = document.createElement('canvas');
+  const t1 = performance.now(), w = small.displayWidth || small.width, k = document.createElement('canvas');
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
   k.getContext('2d').drawImage(small, 0, 0, k.width, k.height);
   small.close();
-  return new Promise((ok) => k.toBlob(ok, 'image/jpeg', 0.7));
+  const t2 = performance.now(), url = k.toDataURL('image/jpeg', 0.7), t3 = performance.now(), blob = await new Promise((ok) => k.toBlob(ok, 'image/jpeg', 0.7)), t4 = performance.now();
+  if (++looks <= 30) logEvent(`LOOK ${looks} at ${Math.round(t0 - S.scan.t0)}: open ${Math.round(t1 - t0)}, draw ${Math.round(t2 - t1)}, dataurl ${Math.round(t3 - t2)} (${url.length}), blob ${Math.round(t4 - t3)}, scanned ${S.scan.done}, ${eighths} eighths, turn ${turn}`);
+  return blob;
 }
 function showPreview(p, it) {
   if (!it || !it.picture || !p.tile || p.tile.firstChild) return; // (scanned in the meantime)
