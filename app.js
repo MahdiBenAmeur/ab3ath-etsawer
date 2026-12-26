@@ -694,11 +694,38 @@ function inTurn(open) {
     navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
 }
+let looks = 0, probing = false;
+/** Only for measuring: which small job has to wait while the scanners work? */
+async function probe() {
+  if (probing) return; probing = true;
+  const k = document.createElement('canvas'); k.width = 160; k.height = 120; const x = k.getContext('2d', { willReadFrequently: true }); for (let i = 0; i < 60; i++) { x.fillStyle = `hsl(${i * 37} 80% 50%)`; x.fillRect(i * 13 % 160, i * 29 % 120, 30, 30); }
+  const bytes = Uint8Array.from(atob(k.toDataURL('image/jpeg', 0.9).split(',')[1]), (c) => c.charCodeAt(0)), blob = new Blob([bytes], { type: 'image/jpeg' });
+  const jobs = {
+    timer: () => new Promise((r) => setTimeout(r, 0)),
+    file: (i) => S.photos[(i * 7) % S.photos.length].file.slice(100000 + i * 100, 140000 + i * 100).arrayBuffer(),
+    memory: () => blob.arrayBuffer(),
+    decoder: async () => { const d = new ImageDecoder({ data: bytes, type: 'image/jpeg' }); const r = await d.decode(); r.image.close(); d.close(); },
+    bitmap: async () => { (await createImageBitmap(blob)).close(); },
+    img: async () => { const m = new Image(), u = URL.createObjectURL(blob); m.src = u; await m.decode(); URL.revokeObjectURL(u); },
+  };
+  const sums = {};
+  await Promise.all(Object.entries(jobs).map(async ([name, job]) => {
+    const all = sums[name] = [];
+    for (let i = 0; performance.now() - S.scan.t0 < 30000; i++) {
+      const t = performance.now(); try { await job(i); } catch (e) { logEvent(`PROBE ${name} failed ${e.message}`); return; }
+      const ms = Math.round(performance.now() - t); all.push(ms);
+      if (ms > 1200) logEvent(`PROBE ${name} at ${Math.round(t - S.scan.t0)}: ${ms} ms`);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }));
+  for (const [name, all] of Object.entries(sums)) { all.sort((a, b) => a - b); logEvent(`PROBE sum ${name}: ${all.length} times, half under ${all[all.length >> 1]}, most ${all[all.length - 1]}`); }
+}
 async function quickLook(file, turn, size) {
-  let small;
+  let small; const t0 = performance.now(); probe();
   const eighths = size ? Math.ceil(8 * 300 / Math.max(...size)) : 9; // Chrome takes 1/8, 2/8 and 3/8, and wants to hear the exact size
   if (turn === 0 && eighths <= 3 && typeof ImageDecoder === 'function' && !WEBKIT) {
-    const d = new ImageDecoder({ data: file.stream(), type: 'image/jpeg', desiredWidth: Math.ceil(size[0] * eighths / 8), desiredHeight: Math.ceil(size[1] * eighths / 8) });
+    const bytes = await file.arrayBuffer(); quickLook.read = performance.now();
+    const d = new ImageDecoder({ data: bytes, type: 'image/jpeg', desiredWidth: Math.ceil(size[0] * eighths / 8), desiredHeight: Math.ceil(size[1] * eighths / 8) });
     try { small = (await d.decode()).image; } finally { d.close(); }
   } else if (file.size < 25e6) small = await inTurn(() => createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 300 }));
   else return null;
@@ -706,6 +733,7 @@ async function quickLook(file, turn, size) {
   k.width = Math.min(300, w); k.height = Math.round((small.displayHeight || small.height) * k.width / w);
   k.getContext('2d', { willReadFrequently: true }).drawImage(small, 0, 0, k.width, k.height); // (in plain memory: to get it back from the graphics chip takes longer than all the rest)
   small.close();
+  if (++looks <= 26) logEvent(`LOOK ${looks} at ${Math.round(t0 - S.scan.t0)}: read ${Math.round(quickLook.read - t0)}, whole ${Math.round(performance.now() - t0)}, scanned ${S.scan.done}`);
   return k.toDataURL('image/jpeg', 0.7); // at once. Chrome puts toBlob off until the page has nothing to do, on phones up to 4 s (canvas_async_blob_creator.cc)
 }
 function showPreview(p, it) {
