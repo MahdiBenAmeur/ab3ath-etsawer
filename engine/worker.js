@@ -796,7 +796,7 @@ function workingCopy(bmp, t) {
 
 /* Chrome can unpack a big JPEG at 1/8, 2/8 or 3/8 of its size: up to three times faster, and a 200 megapixel photo takes 12 MB
  * of memory instead of 800. Browsers that do not know how a frame is turned are left out: a photo could come out sideways. */
-const REDUCES = typeof ImageDecoder === 'function' && typeof VideoFrame === 'function' && 'rotation' in VideoFrame.prototype;
+const REDUCES = false && typeof ImageDecoder === 'function' && typeof VideoFrame === 'function' && 'rotation' in VideoFrame.prototype;
 async function openReduced(file, size) {
   const eighths = Math.ceil(8 * WORK_MAX / Math.max(size.w, size.h));
   if (!REDUCES || eighths > 3) return null;
