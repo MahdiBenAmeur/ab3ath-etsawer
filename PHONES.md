@@ -189,7 +189,7 @@ say whether it works, not how fast a real phone is.
 | 16 | Chrome 133, Chromium 162 | fine, up to the share sheet |
 | 7 to 11 with the Chrome they came with (69 to 83) | | too old, says that the browser needs an update |
 
-Builds 75 to 80 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
+Builds 75 to 81 with 100 photos, picked and sent by a robot: fine on Android 8 and 9 (Chrome 138), 10 with 2 GB, 11 and 14 (Chromium
 162), 12 (Chrome 91 and Chromium 162), 13 (109), 15 (124) and 16 (133). Build 76 with 100 photos on iOS 26.2, 26.5 and 27.2: fine.
 
 Not tested: iOS 15 (Apple does not offer its simulator any more), a real iPhone on iOS 26, and build 66's graphics engine on the chip of a real phone. Android 17's emulator gives no result.
@@ -434,3 +434,16 @@ All on 24 December 2026.
   Version 80 on iOS 26.2 is as 79. Version 79 on iOS 16.4, 17.5, 18.6, 26.2, 26.5 and 27.2: all right.
   Android 11's own robot has Chrome 83 and cannot scan (91 is the least); the page says "Update Chrome", which is right.
   PC 294 of 294 and 194 of 194 (new tests `oldword`, `nocopier`).
+- Round 84, version 81: iPhones get the quick pictures of the screen below as well. A probe (branches `spy84live`, `spy84below`, `spy84new`)
+  timed every opening: saving each quick picture as a JPEG held the page up for 70 to 140 ms in Safari, only to open it again. Now the opened
+  picture goes on the page as it is (a canvas with `bitmaprenderer`). 100 photos, medians 80 -> 81, twelve seen / fifty seen: iOS 17.5
+  13 / 67 -> 4 / 12 s, 18.6 4 / 34 -> 4 / 10 s, 26.2 (eight runs each) 5 / 53 -> 5 / 14 s, 27.2 6 / 53 -> 3 / 10 s, 16.4 (one run) 38 / 158 ->
+  15 / 42 s. HEIC without a small picture inside (26.5, 18.6): fifty after 35 to 76 -> 17 to 27 s, twelve about the same. The price: the scan
+  takes about a tenth longer (17.5 the same, 18.6 62 -> 76 s, 26.2 89 -> 99 s, 27.2 93 -> 97 s). Slow starts (twelve seen after more than 10 s)
+  come in both: 26.2 live once in eight, 81 twice in eight, both on the same Mac. Sort the lab's messages by `ms` before looking for
+  standstills: they arrive out of order, and the "25 to 41 s" of round 83 were partly that.
+  Chrome before 97 (Android 12 in the lab): it always draws on the graphics chip, and each scanner needed 5 to 6 s to get hold of that at its
+  first photo, one after the other, with the page waiting behind them. `firstPicture()` does it while the models load now, and the quick
+  pictures go on the page as they are (440 ms each to save). First / twelve / fifty seen: 18 to 26 / 18 to 42 / 33 to 74 -> 1 / 2 to 4 /
+  3 to 7 s. Android 8, 10, 13, 14 and 16 as before. PC 296 of 296 and 194 of 194 (new test `oldcanvas`).
+  The lab hides the simulator's own error messages now: twice Android 16's home screen hung and its message lay over the page.
