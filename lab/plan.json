@@ -1,33 +1,77 @@
 {
  "refs": {
-  "v86": "6d40cc023a0acc180e3768bbaa05456faf62b851",
-  "one": "9ad0d00571e626aac57ac3a7d3cc1cd5bdd7b50c",
-  "six": "848c5b3928ee6f219a837b29fac3bae34a53182e"
+  "v86": "6d40cc023a0acc180e3768bbaa05456faf62b851"
  },
  "ios": [
   {
-   "os": "macos-26",
+   "os": "macos-15-intel",
    "pick": "",
-   "runs": "26.2|iPhone 12 Pro|v86|n=24&ext=night.jpg&hold=1|f1;26.2|iPhone 12 Pro|one|n=24&ext=night.jpg&hold=1|f2;26.2|iPhone 12 Pro|six|n=24&ext=night.jpg&hold=1|f3;26.2|iPhone 12 Pro|v86|n=24&ext=night.jpg&hold=1|f4;26.2|iPhone 12 Pro|one|n=24&ext=night.jpg&hold=1|f5;26.2|iPhone 12 Pro|six|n=24&ext=night.jpg&hold=1|f6;26.2|iPhone 12 Pro|v86|n=24&ext=night.jpg&hold=1|f7;26.2|iPhone 12 Pro|one|n=24&ext=night.jpg&hold=1|f8;26.2|iPhone 12 Pro|six|n=24&ext=night.jpg&hold=1|f9"
-  },
-  {
-   "os": "macos-26",
-   "pick": "",
-   "runs": "26.2|iPhone 12 Pro|six|n=24&ext=night.jpg&hold=1|f1;26.2|iPhone 12 Pro|v86|n=24&ext=night.jpg&hold=1|f2;26.2|iPhone 12 Pro|one|n=24&ext=night.jpg&hold=1|f3;26.2|iPhone 12 Pro|six|n=24&ext=night.jpg&hold=1|f4;26.2|iPhone 12 Pro|v86|n=24&ext=night.jpg&hold=1|f5;26.2|iPhone 12 Pro|one|n=24&ext=night.jpg&hold=1|f6;26.2|iPhone 12 Pro|six|n=24&ext=night.jpg&hold=1|f7;26.2|iPhone 12 Pro|v86|n=24&ext=night.jpg&hold=1|f8;26.2|iPhone 12 Pro|one|n=24&ext=night.jpg&hold=1|f9"
+   "runs": "16.4|iPhone 12 Pro|v86|n=40&ext=night.jpg&hold=1|jpg"
   },
   {
    "os": "macos-15",
    "pick": "",
-   "runs": "17.5|iPhone 12 Pro|one|n=100&ext=night.jpg&hold=1|f1;17.5|iPhone 12 Pro|six|n=100&ext=night.jpg&hold=1|f2;17.5|iPhone 12 Pro|v86|n=100&ext=night.jpg&hold=1|f3;17.5|iPhone 12 Pro|one|n=100&ext=night.jpg&hold=1|f4;17.5|iPhone 12 Pro|six|n=100&ext=night.jpg&hold=1|f5;17.5|iPhone 12 Pro|v86|n=100&ext=night.jpg&hold=1|f6"
+   "runs": "17.5|iPhone 12 Pro|v86|n=100&ext=night.heic&hold=1|heic;18.6|iPhone 12 Pro|v86|n=100&ext=night.heic&hold=1|heic;18.5|iPhone 16|v86|n=100&ext=night.jpg&hold=1|jpg"
   },
   {
-   "os": "macos-15",
+   "os": "macos-26",
    "pick": "",
-   "runs": "18.6|iPhone 12 Pro|v86|n=100&ext=night.jpg&hold=1|f1;18.6|iPhone 12 Pro|six|n=100&ext=night.jpg&hold=1|f2;18.6|iPhone 12 Pro|one|n=100&ext=night.jpg&hold=1|f3;18.6|iPhone 12 Pro|v86|n=100&ext=night.jpg&hold=1|f4;18.6|iPhone 12 Pro|six|n=100&ext=night.jpg&hold=1|f5;18.6|iPhone 12 Pro|one|n=100&ext=night.jpg&hold=1|f6"
+   "runs": "26.2|iPhone 12 Pro|v86|n=100&ext=night.heic&hold=1|heic;26.4|iPhone 12 Pro|v86|n=100&ext=night.jpg&hold=1|jpg;26.5|iPhone 17|v86|n=100&ext=night.jpg&hold=1|jpg;26.5|iPhone 17|v86|n=100&ext=night.heic&hold=1|heic"
+  },
+  {
+   "os": "xcode-27",
+   "pick": "",
+   "runs": "27.0|iPhone 12 Pro|v86|n=100&ext=night.jpg&hold=1|jpg;27.2|iPhone 17|v86|n=100&ext=night.jpg&hold=1|jpg;27.2|iPhone 12 Pro|v86|n=100&ext=night.heic&hold=1|heic"
   }
  ],
  "mac": [],
- "android": [],
+ "android": [
+  {
+   "api": "26",
+   "ram": "4096",
+   "runs": "v86|hand=1&many=1|h1|1465706"
+  },
+  {
+   "api": "28",
+   "ram": "2048",
+   "runs": "v86|hand=1&many=1|h1|1465706"
+  },
+  {
+   "api": "29",
+   "ram": "2048",
+   "runs": "v86|hand=1&many=1|h1|new"
+  },
+  {
+   "api": "30",
+   "ram": "3072",
+   "runs": "v86|hand=1&many=1|h1|new"
+  },
+  {
+   "api": "31",
+   "ram": "3072",
+   "runs": "v86|hand=1&many=1&wait=290|h1|chrome"
+  },
+  {
+   "api": "33",
+   "ram": "4096",
+   "runs": "v86|hand=1&many=1&plain=1|h1|chrome"
+  },
+  {
+   "api": "34",
+   "ram": "3072",
+   "runs": "v86|hand=1&many=1|h1|new"
+  },
+  {
+   "api": "35",
+   "ram": "4096",
+   "runs": "v86|hand=1&many=1|h1|chrome"
+  },
+  {
+   "api": "36",
+   "ram": "4096",
+   "runs": "v86|hand=1&many=1|h1|new"
+  }
+ ],
  "pick": [],
  "words": []
 }
