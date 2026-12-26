@@ -558,6 +558,7 @@ function scanFiles(files) {
   const first = S.photos.length, added = files.map((file) => asPhoto(S.nextPhoto++, file));
   S.photos.push(...added);
   logEvent(S.scan.running ? `${files.length} more photos` : `Scanning ${files.length} photos`);
+  if (WEBKIT && !S.scan.running && S.engine.state === 'ready' && !isHeic(files[0])) lookFirst();
   startScan(added, first);
   Night.add(added);
   previews(added);
@@ -658,7 +659,7 @@ async function previews(photos) {
 function begins(p, bytes) {
   let it = null;
   try { it = preview(bytes); } catch (_) { /* damaged notes */ }
-  if (it && it.picture) showPreview(p, it);
+  if (it && it.picture) { showPreview(p, it); if (!looking && ahead) ahead.leave(); }
   else { p.plain = { turn: it ? it.turn : undefined, size: jpegSize(new DataView(bytes)) }; quickLooks(); }
 }
 /** Width and height as they are stored. null: another kind of picture, or they come later in the file. */
@@ -683,16 +684,32 @@ async function quickLooks() {
     const { turn, size } = p.plain;
     p.plain = null;
     try { showPreview(p, { picture: await quickLook(p.file, turn, size), turn: 0 }); } catch (_) { /* it is seen when it is scanned */ }
+    if (ahead && !S.photos.some(wantsLook)) ahead.leave();
   }
   looking = false;
 }
 /** The scanners open one photo at a time (engine/worker.js), and so does the page: with two at once Safari 17.5 took 52 s for one.
  *  They never wait longer than 5 s for the page. */
-function inTurn(open) {
+async function inTurn(open) {
   if (!navigator.locks) return open();
+  const a = ahead;
+  if (a) { await a.mine; if (ahead === a) { a.left--; try { return await open(); } finally { if (!a.left) a.leave(); } } }
   return new Promise((ok, no) => {
     navigator.locks.request('ab3ath-open', () => { const it = open(); it.then(ok, no); return Promise.race([it.catch(() => {}), new Promise((r) => setTimeout(r, 5000))]); }).catch(no);
   });
+}
+/** The scanners are ready and would each open a photo before the page shows its first one: it opens the first few before them. They wait
+ *  1.5 s at most, and 0.6 s when no photo needs it. */
+const AHEAD = 6;
+let ahead = null;
+function lookFirst() {
+  if (!navigator.locks || ahead) return;
+  const a = { left: AHEAD };
+  const over = new Promise((leave) => { a.leave = () => { if (ahead === a) ahead = null; leave(); }; });
+  a.mine = new Promise((mine) => {
+    navigator.locks.request('ab3ath-open', () => { mine(); setTimeout(() => { if (a.left === AHEAD) a.leave(); }, 600); setTimeout(a.leave, 1500); return over; }).catch(() => { a.leave(); mine(); });
+  });
+  ahead = a;
 }
 /** Chrome before 97 always draws on the graphics chip, and to get a picture back from there takes long: 440 ms on a simulated Android 12. */
 let saves;
